@@ -51,6 +51,11 @@ st.markdown("""
 def load_data():
     url = "http://198.244.151.163:8000/ucl_players"
     df = pd.read_parquet(url)
+    for col in ['Top 1K', 'Top 5K', 'Captain']:
+        if col in df.columns:
+            df[col] = pd.to_numeric(df[col], errors='coerce').fillna(0.0)
+        else:
+            df[col] = 0.0
     for c in ['injury_name', 'expected_return']:
         if c in df.columns:
             df[c] = df[c].fillna("").astype(str).replace({'None': '', 'nan': '', 'NaN': ''})
@@ -67,7 +72,7 @@ except Exception as e:
 
 display_columns = [
     "Player", "Age", "Pos", "Pl Pos", "Team", "Team Name", "Price", "Foot",
-    "TM Value", "Selected", "Mins", "G", "A",
+    "TM Value", "Selected", "Top 1K", "Top 5K", "Captain", "Mins", "G", "A",
     "POTM", "PPM", "Value", "In", "Out", "In 24", "Out 24",
     "injury_name", "expected_return"
 ]
@@ -406,6 +411,9 @@ format_map = {
     "Price": ("NumberColumn", "%.1f", "Price"),
     "TM Value": ("NumberColumn", "%.1f", "TM Value"),
     "Selected": ("NumberColumn", "%.1f", "Sel %"),
+    "Top 1K": ("NumberColumn", "%.1f", "Top 1K"),
+    "Top 5K": ("NumberColumn", "%.1f", "Top 5K"),
+    "Captain": ("NumberColumn", "%.1f", "Cap"),
     "PPM": ("NumberColumn", "%.1f", "PPM"),
     "Value": ("NumberColumn", "%.1f", "Value"),
     "Age": ("NumberColumn", None, "Age"),
@@ -447,13 +455,15 @@ for col in existing_display_cols:
         bw = min(bw, 130)
     elif col == "expected_return":
         bw = min(bw, 110)
+    elif col in ["Top 1K", "Top 5K"]:
+        bw = max(bw, 54)
     else:
         bw = min(bw, 50)
     base_widths[col] = max(bw, 12)
 
 inv_weights = {col: 1.0 / (w ** 0.5) for col, w in base_widths.items()}
 sum_inv_weights = sum(inv_weights.values())
-TOTAL_PADDING_BUDGET = 550
+TOTAL_PADDING_BUDGET = 600
 
 smart_column_config = {}
 
@@ -470,6 +480,8 @@ for col in existing_display_cols:
         calc_w = max(calc_w, 135)
     elif col == "expected_return":
         calc_w = max(calc_w, 120)
+    elif col in ["Top 1K", "Top 5K"]:
+        calc_w = max(calc_w, 54)
     else:
         calc_w = max(calc_w, 52)
 
