@@ -613,10 +613,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .cs-table th, .cs-table td {
     padding: 7px 8px;
     border-bottom: 1px solid var(--border);
-    text-align: left;
+    text-align: center;
+    vertical-align: middle;
   }
   .cs-table th { color: var(--muted); font-weight: 700; }
   .cs-table tr:hover td { background: var(--card-2); cursor: pointer; }
+  .cs-crests { display: inline-flex; align-items: center; justify-content: center; gap: 3px; }
+  .cs-vs { color: var(--muted); font-size: 10px; }
+  .cs-score { color: var(--gold); font-size: 14px; font-weight: 800; }
 
   /* Master-Detail Workbench */
   .workbench {
@@ -1263,6 +1267,15 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .matrix-controls .fact-chk-desk { display: none; }
     .legend-sq { width: 8px; height: 8px; border-width: 1.8px; margin-right: 2px; }
     .legend-plateau-svg { width: 9px; height: 9px; margin-right: 2px; }
+    .cheatsheet-wrap { padding: 8px 5px; overflow-x: hidden; }
+    .cs-table { min-width: 0; width: 100%; font-size: 9.5px; table-layout: auto; }
+    .cs-table th, .cs-table td { padding: 5px 2px; line-height: 1.15; }
+    .cs-col-1x2 { display: none; }
+    .cs-table .crest-wrap { width: 16px; height: 16px; }
+    .cs-table .badge { font-size: 8.4px; padding: 1px 4px; gap: 2px; }
+    .cs-stack { display: flex; flex-direction: column; align-items: center; line-height: 1.15; }
+    .cs-stack .cs-sep { display: none; }
+    .cs-score { font-size: 11px !important; }
     .detail-pane { gap: 7px; }
     .inspector-head { gap: 4px; flex-wrap: nowrap; }
     .inspector-title { font-size: 13.5px; gap: 5px; flex-wrap: wrap; min-width: 0; }
@@ -1396,6 +1409,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
   @media (max-width: 375px) {
     .matrix-legend-items { font-size: 7.8px; gap: 1.5px; }
+    .cs-table { font-size: 8.8px; }
+    .cs-table .badge { font-size: 7.8px; padding: 1px 3px; }
   }
 </style>
 </head>
@@ -2067,31 +2082,41 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             <table class="cs-table tabular">
               <thead>
                 <tr>
-                  <th>Час (Kyiv)</th>
+                  <th>Час<span class="desk-inline"> (Kyiv)</span></th>
                   <th>Матч</th>
                   <th>xG</th>
-                  <th>П1 / Х / П2</th>
-                  <th>Прогноз (${state.strategy === "smart" ? "Smart EV" : "Classic EV"})</th>
+                  <th class="cs-col-1x2">П1 / Х / П2</th>
+                  <th>Прогноз</th>
                   <th>S-EV</th>
                   <th>EV</th>
-                  <th>P% / R%</th>
-                  <th>Popular / Бонус</th>
+                  <th><span class="desk-inline">P% / R%</span><span class="mob-inline">P/R</span></th>
+                  <th><span class="desk-inline">Popular / Бонус</span><span class="mob-inline">Бонус</span></th>
                 </tr>
               </thead>
               <tbody>
                 ${sortedMaster.map(({ idx, m, a }) => {
                   const k = a.bestVisible;
+                  const timeStr = formatKyivTime(m);
+                  const tParts = timeStr.split(" ");
+                  const hw = Number(m.market_probs?.home_win ?? 0).toFixed(1);
+                  const dw = Number(m.market_probs?.draw ?? 0).toFixed(1);
+                  const aw = Number(m.market_probs?.away_win ?? 0).toFixed(1);
+                  const prV = Number(m.prob_matrix[k] || 0).toFixed(1);
+                  const rkV = Number(m.risk_matrix[k] ?? 0).toFixed(1);
                   return `
                     <tr data-pick-match="${idx}">
-                      <td>${formatKyivTime(m)}</td>
-                      <td><b>${m.home_team}</b> – <b>${m.away_team}</b></td>
-                      <td>${Number(m.xg_home).toFixed(2)} – ${Number(m.xg_away).toFixed(2)}</td>
-                      <td>${(m.market_probs?.home_win ?? 0)}% / ${(m.market_probs?.draw ?? 0)}% / ${(m.market_probs?.away_win ?? 0)}%</td>
-                      <td><b style="color:var(--gold);font-size:14px;">${k}</b> ${boosterRankMap.has(idx) ? (["🥇","🥈","🥉"][boosterRankMap.get(idx)]) : ""}</td>
+                      <td>${tParts.length === 2 ? `<div class="cs-stack"><span>${tParts[0]}</span><span class="cs-sep"> </span><span>${tParts[1]}</span></div>` : timeStr}</td>
+                      <td>
+                        <span class="desk-inline"><b>${m.home_team}</b> – <b>${m.away_team}</b></span>
+                        <span class="mob-inline"><span class="cs-crests" title="${m.home_team} – ${m.away_team}">${crestHTML(m.home_logo, m.home_short)}<span class="cs-vs">–</span>${crestHTML(m.away_logo, m.away_short)}</span></span>
+                      </td>
+                      <td><div class="cs-stack"><span>${Number(m.xg_home).toFixed(2)}</span><span class="cs-sep"> – </span><span>${Number(m.xg_away).toFixed(2)}</span></div></td>
+                      <td class="cs-col-1x2">${hw}% / ${dw}% / ${aw}%</td>
+                      <td><b class="cs-score">${k}</b>${boosterRankMap.has(idx) ? " " + (["🥇","🥈","🥉"][boosterRankMap.get(idx)]) : ""}</td>
                       <td style="color:var(--primary);font-weight:800;">${(a.smartM[k] || 0).toFixed(2)}</td>
                       <td style="font-weight:700;">${(m.ev_matrix[k] || 0).toFixed(2)}</td>
-                      <td>${m.prob_matrix[k]}% / ${m.risk_matrix[k]}%</td>
-                      <td>${crowdBadgeHTML(m, a, k)}</td>
+                      <td><div class="cs-stack"><span>${prV}%</span><span class="cs-sep"> / </span><span>${rkV}%</span></div></td>
+                      <td><span class="desk-inline">${crowdBadgeHTML(m, a, k, false)}</span><span class="mob-inline">${crowdBadgeHTML(m, a, k, true)}</span></td>
                     </tr>
                   `;
                 }).join("")}
