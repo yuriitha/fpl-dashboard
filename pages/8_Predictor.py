@@ -1,7 +1,9 @@
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 import json
 import math
 import re
+import time
 import numpy as np
 import requests
 import streamlit as st
@@ -88,7 +90,26 @@ def ensure_enriched_match(match):
     m.setdefault("start_at", m.get("match_date", ""))
     m.setdefault("match_date", "")
     m.setdefault("status", "")
-    m.setdefault("actual_score", None)
+    raw_actual = m.get("actual_score")
+    valid_actual = None
+    if raw_actual:
+        not_kicked_off = False
+        s_at = str(m.get("start_at") or "").strip()
+        if "T" in s_at:
+            try:
+                if datetime.fromisoformat(s_at.replace("Z", "+00:00")).timestamp() > time.time():
+                    not_kicked_off = True
+            except Exception:
+                pass
+        if not not_kicked_off:
+            m_ac = re.match(r"^\s*(\d{1,2})\s*[-:]\s*(\d{1,2})\s*$", str(raw_actual))
+            if m_ac:
+                g1, g2 = m_ac.group(1), m_ac.group(2)
+                if not ((len(g1) > 1 and g1.startswith("0")) or (len(g2) > 1 and g2.startswith("0"))):
+                    h_ac, a_ac = int(g1), int(g2)
+                    if not (h_ac > 14 or a_ac > 14 or (h_ac >= 10 and a_ac >= 10)):
+                        valid_actual = f"{h_ac}-{a_ac}"
+    m["actual_score"] = valid_actual
     if "popular_details" not in m or not isinstance(m.get("popular_details"), dict):
         m["popular_details"] = {s: None for s in pops}
 
@@ -707,8 +728,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     gap: 10px;
     min-width: 0;
   }
+  .hero-center { min-width: 0; flex: 1 1 auto; }
+  .hero-badges { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
   .hero-title { font-size: 17px; font-weight: 800; line-height: 1.2; }
   .hero-sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+  .mob-inline { display: none; }
 
   .prob-bar {
     height: 8px;
@@ -737,6 +761,20 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     gap: 8px;
     font-size: 12px;
     color: var(--muted);
+  }
+  .matrix-legend-items {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .legend-sq {
+    display: inline-block;
+    width: 11px;
+    height: 11px;
+    border: 2.5px solid;
+    vertical-align: middle;
+    margin-right: 4px;
   }
   .matrix-scroll {
     width: 100%;
@@ -1016,7 +1054,27 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   /* Compact full 7x7 Matrix on Mobile (zero horizontal scroll) */
   @media (max-width: 640px) {
-    .detail-box { padding: 10px 6px; }
+    .desk-inline { display: none !important; }
+    .mob-inline { display: inline !important; }
+    .detail-box { padding: 7px 6px; gap: 5px; }
+    .hero-top { gap: 4px; }
+    .hero-teams { width: 100%; gap: 6px; }
+    .crest-wrap-lg { width: 24px; height: 24px; }
+    .hero-title { font-size: 13.8px; line-height: 1.15; }
+    .hero-sub { font-size: 11px; line-height: 1.2; margin-top: 1px; }
+    .hero-badges { gap: 5px; }
+    .hero-badges .badge { font-size: 10.5px; padding: 1.5px 7px; }
+    .prob-bar { height: 5px; }
+    .prob-meta { font-size: 10px; gap: 4px; margin-top: 3px; line-height: 1.2; }
+    .matrix-controls { margin-bottom: 3px !important; justify-content: flex-start; }
+    .matrix-legend-items { gap: 4px 6px; font-size: 9.5px; }
+    .matrix-controls .cell-sev,
+    .matrix-controls .cell-pop-mini,
+    .matrix-controls .mid-fact-legend { font-size: 8.6px !important; padding: 0.5px 3.5px; }
+    .matrix-controls .s-prefix,
+    .matrix-controls .cell-pop-mini svg,
+    .matrix-controls .fact-chk-desk { display: none; }
+    .legend-sq { width: 9px; height: 9px; border-width: 2px; margin-right: 2px; }
     table.heatmap {
       width: 100%;
       min-width: 0;
@@ -1131,8 +1189,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     ];
 
     const TIER_META = [
-      { pts: 15, color: "#f59e0b", label: "Точний + Underdog +5", desc: "Точний рахунок поза топом натовпу" },
-      { pts: 10, color: "#eab308", label: "Точний (Popular)", desc: "Точний рахунок з топу натовпу (без +5)" },
+      { pts: 15, color: "#f59e0b", label: "Точний + Underdog", desc: "Точний рахунок поза Popular" },
+      { pts: 10, color: "#eab308", label: "Точний (Popular)", desc: "Точний рахунок із Popular (без +5)" },
       { pts: 6,  color: "#10b981", label: "Результат + різниця", desc: "Вірний П1/Х/П2 і різниця голів" },
       { pts: 5,  color: "#06b6d4", label: "Результат + голи", desc: "Вірний результат і голи 1 команди" },
       { pts: 3,  color: "#3b82f6", label: "Лише результат", desc: "Вгадано переможця або нічию" },
@@ -1305,6 +1363,22 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return ev * Math.pow(safety, 1.0) * Math.pow(1 + prob / 100, 0.75);
     }
 
+    function getActualScore(m) {
+      const raw = m && m.actual_score ? String(m.actual_score).trim() : "";
+      if (!raw) return null;
+      if (m.start_at && String(m.start_at).includes("T")) {
+        const ts = Date.parse(m.start_at);
+        if (!isNaN(ts) && ts > Date.now()) return null;
+      }
+      const mm = raw.match(/^(\d{1,2})-(\d{1,2})$/);
+      if (!mm) return null;
+      const g1 = mm[1], g2 = mm[2];
+      if ((g1.length > 1 && g1.startsWith("0")) || (g2.length > 1 && g2.startsWith("0"))) return null;
+      const h = Number(g1), a = Number(g2);
+      if (h > 14 || a > 14 || (h >= 10 && a >= 10)) return null;
+      return `${h}-${a}`;
+    }
+
     function scoreActualPoints(predScore, actualScore, popsSet) {
       if (!predScore || !actualScore) return null;
       const [hp, ap] = predScore.split("-").map(Number);
@@ -1389,9 +1463,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     function crowdBadgeHTML(m, a, scoreKey) {
       if (a.pops.has(scoreKey)) {
         const pct = a.popDetails[scoreKey];
-        return `<span class="badge badge-pop">👥 Натовп ${pct != null ? pct + "%" : "(Popular)"}</span>`;
+        return `<span class="badge badge-pop">👥 Popular${pct != null ? " " + pct + "%" : ""}</span>`;
       }
-      return `<span class="badge badge-underdog">✨ +5 Underdog</span>`;
+      return `<span class="badge badge-underdog">✨ Underdog Bonus</span>`;
     }
 
     const POP_ICON_SVG = `<svg width="9" height="9" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5.5 7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Zm5 1a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM1 13.5c0-2 2-3.5 4.5-3.5s4.5 1.5 4.5 3.5V14H1v-.5Zm10.2.5H15v-.5c0-1.5-1.4-2.7-3.3-2.9.6.7 1 1.6 1 2.9v.5Z"/></svg>`;
@@ -1438,6 +1512,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         state.colorBy === "prob" ? [Math.min(...prVals), Math.max(...prVals)] :
         [Math.min(...smVals), Math.max(...smVals)];
 
+      const actScore = getActualScore(m);
       let rowsHtml = "";
       for (let ag = 0; ag <= maxG; ag++) {
         rowsHtml += `<tr><th>${ag}</th>`;
@@ -1449,7 +1524,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           const risk = rkM[key];
           const isPop = a.pops.has(key);
           const popPct = a.popDetails[key];
-          const isFact = (m.actual_score === key);
+          const isFact = (actScore === key);
           const colorVal = state.colorBy === "ev" ? ev : state.colorBy === "prob" ? prob : sev;
           const bg = heatColor(colorVal, minV, maxV);
 
@@ -1464,7 +1539,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             : `<span></span>`;
           let rightBadges = "";
           if (isPop) {
-            rightBadges += `<span class="cell-pop-mini" title="Вибір натовпу UEFA">${POP_ICON_SVG}<span>${popPct != null ? popPct + "%" : "Pop"}</span></span>`;
+            rightBadges += `<span class="cell-pop-mini" title="Popular вибір UEFA">${POP_ICON_SVG}<span>${popPct != null ? popPct + "%" : "Pop"}</span></span>`;
           }
 
           let midVal = "";
@@ -1489,7 +1564,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           }
 
           const midInner = isFact
-            ? `<span class="mid-fact-pill" title="Фактичний результат (${m.actual_score})"><span class="fact-chk-desk">✓</span><span>${midVal}</span></span>`
+            ? `<span class="mid-fact-pill" title="Результат (${actScore})"><span class="fact-chk-desk">✓</span><span>${midVal}</span></span>`
             : midVal;
 
           rowsHtml += `
@@ -1507,12 +1582,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return `
         <div>
           <div class="matrix-controls" style="margin-bottom:6px;">
-            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-              <span><span class="cell-sev" style="pointer-events:none;font-size:10.5px;">S 2.55</span> Smart EV</span>
-              <span><span class="cell-pop-mini" style="pointer-events:none;font-size:10.5px;">${POP_ICON_SVG}<span>19%</span></span> Натовп (<u>підкр.</u>)</span>
-              <span><span class="mid-fact-legend"><span class="fact-chk-desk">✓</span><span>3.17</span></span> Факт</span>
-              <span><span style="display:inline-block;width:11px;height:11px;border:2.5px solid var(--opt-ring);vertical-align:middle;margin-right:4px;"></span>Оптимальний вибір</span>
-              <span><span style="display:inline-block;width:11px;height:11px;border:2.5px solid var(--sel-outer);vertical-align:middle;margin-right:4px;"></span>Обраний прогноз</span>
+            <div class="matrix-legend-items">
+              <span><span class="cell-sev" style="pointer-events:none;font-size:10.5px;"><span class="s-prefix">S </span>2.55</span> <span class="desk-inline">Smart EV</span><span class="mob-inline">S-EV</span></span>
+              <span><span class="cell-pop-mini" style="pointer-events:none;font-size:10.5px;">${POP_ICON_SVG}<span>19%</span></span> Popular<span class="desk-inline"> (<u>підкр.</u>)</span></span>
+              <span><span class="mid-fact-legend"><span class="fact-chk-desk">✓</span><span>3.17</span></span> Результат</span>
+              <span><span class="legend-sq" style="border-color:var(--opt-ring);"></span><span class="desk-inline">Оптимальний вибір</span><span class="mob-inline">Оптим.</span></span>
+              <span><span class="legend-sq" style="border-color:var(--sel-outer);"></span><span class="desk-inline">Обраний прогноз</span><span class="mob-inline">Обраний</span></span>
             </div>
           </div>
           <div class="matrix-scroll">
@@ -1576,7 +1651,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const cProb = am.prob_matrix[cellKey] || 0;
       const cRisk = am.risk_matrix[cellKey] ?? 0;
       const cSafety = +(100 - cRisk).toFixed(1);
-      const actualPtsForCell = am.actual_score ? scoreActualPoints(cellKey, am.actual_score, aa.pops) : null;
+      const amActual = getActualScore(am);
+      const actualPtsForCell = amActual ? scoreActualPoints(cellKey, amActual, aa.pops) : null;
 
       const mp = am.market_probs || { home_win: 0, draw: 0, away_win: 0, over_2_5: 0, btts: 0, cs_home: 0, cs_away: 0 };
       const crowdEntries = Object.entries(aa.popDetails).sort((x, y) => (y[1] || 0) - (x[1] || 0));
@@ -1587,17 +1663,17 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         <section class="card toolbar">
           <div class="toolbar-top">
             <div class="toolbar-left">
-              <select id="sel-tour" class="sel" title="Турнір">
+              <select id="sel-tour" class="sel" title="Tournament">
                 ${TOURNAMENTS.map(t => `<option value="${t}" ${t === state.tour ? "selected" : ""}>${t}</option>`).join("")}
               </select>
-              <select id="sel-md" class="sel" title="Тур (Matchday)">
-                ${availMds.map(md => `<option value="${md}" ${Number(md) === Number(state.md) ? "selected" : ""}>MD ${md}${Number(md) === Number(currMd) ? " (Поточний)" : ""}</option>`).join("")}
+              <select id="sel-md" class="sel" title="Matchday">
+                ${availMds.map(md => `<option value="${md}" ${Number(md) === Number(state.md) ? "selected" : ""}>MD ${md}${Number(md) === Number(currMd) ? " 🟢" : ""}</option>`).join("")}
               </select>
-              <select id="sel-strategy" class="sel" title="Основна стратегія відбору">
-                <option value="smart" ${state.strategy === "smart" ? "selected" : ""}>🧠 Збалансована (Smart EV)</option>
-                <option value="ev" ${state.strategy === "ev" ? "selected" : ""}>🎯 Класична (Max EV)</option>
+              <select id="sel-strategy" class="sel" title="Стратегія відбору">
+                <option value="smart" ${state.strategy === "smart" ? "selected" : ""}>Smart EV</option>
+                <option value="ev" ${state.strategy === "ev" ? "selected" : ""}>Classic EV</option>
               </select>
-              <button type="button" id="btn-cheatsheet" class="btn ${state.showCheatSheet ? "active" : ""}">📄 Шпаргалка туру</button>
+              <button type="button" id="btn-cheatsheet" class="btn ${state.showCheatSheet ? "active" : ""}">📄 Короткий огляд</button>
               <button type="button" id="btn-copy" class="btn">${state.copied ? "✅ Скопійовано!" : "📋 Копіювати прогнози"}</button>
             </div>
             <div class="toolbar-right">
@@ -1612,7 +1688,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 Колір матриці:
                 <select id="sel-color" class="sel">
                   <option value="smart" ${state.colorBy === "smart" ? "selected" : ""}>Smart EV (S-EV)</option>
-                  <option value="ev" ${state.colorBy === "ev" ? "selected" : ""}>Класичний EV</option>
+                  <option value="ev" ${state.colorBy === "ev" ? "selected" : ""}>Classic EV</option>
                   <option value="prob" ${state.colorBy === "prob" ? "selected" : ""}>Ймовірність (P%)</option>
                 </select>
               </label>
@@ -1654,16 +1730,16 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             <div class="kpi-sub">Середній ризик нуля ${(100 - avgSafety).toFixed(1)}%</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-label">Матчів із +5 Underdog</div>
+            <div class="kpi-label">Матчів із Underdog Bonus</div>
             <div class="kpi-val" style="color:var(--gold);">${underdogCnt} / ${items.length}</div>
-            <div class="kpi-sub">Поза топ-вибором натовпу</div>
+            <div class="kpi-sub">Поза топ-вибором Popular</div>
           </div>
         </section>
 
         ${state.showCheatSheet ? `
           <section class="card cheatsheet-wrap">
             <div class="section-head">
-              <div class="section-title">📄 Шпаргалка туру — ${state.tour} MD${state.md} (${items.length} матчів, клік відкриває матч)</div>
+              <div class="section-title">Короткий огляд туру — ${state.tour} MD${state.md}</div>
               <button type="button" id="btn-close-cs" class="sort-btn">Згорнути ✕</button>
             </div>
             <table class="cs-table tabular">
@@ -1673,11 +1749,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   <th>Матч</th>
                   <th>xG</th>
                   <th>П1 / Х / П2</th>
-                  <th>Прогноз (${state.strategy === "smart" ? "Smart" : "Max EV"})</th>
+                  <th>Прогноз (${state.strategy === "smart" ? "Smart EV" : "Classic EV"})</th>
                   <th>S-EV</th>
                   <th>EV</th>
                   <th>P% / R%</th>
-                  <th>Натовп / Бонус</th>
+                  <th>Popular / Бонус</th>
                 </tr>
               </thead>
               <tbody>
@@ -1704,9 +1780,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
         <!-- Top 3 Booster 2x Podium -->
         <section>
-          <div class="section-head">
-            <div class="section-title">🔥 Топ-3 кандидати на Booster 2× (натисніть для розбору)</div>
-          </div>
           <div class="booster-grid tabular">
             ${boosterRanking.slice(0, 3).map((b, rankIdx) => {
               const medals = ["🥇 Top-1 Booster 2×", "🥈 Top-2 Booster 2×", "🥉 Top-3 Booster 2×"];
@@ -1752,7 +1825,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             </div>
             <div>
               <b style="color:var(--text);">Усі можливі бали за 1 матч (UEFA Predictor):</b><br/>
-              • <b>+3</b> за вірний результат (П1 / Х / П2), <b>+2</b> за точні голи господарів, <b>+2</b> за точні голи гостей, <b>+3</b> за вірну різницю м'ячів, <b>+5</b> Underdog-бонус за точний непопулярний рахунок.<br/>
+              • <b>+3</b> за вірний результат (П1 / Х / П2), <b>+2</b> за точні голи господарів, <b>+2</b> за точні голи гостей, <b>+3</b> за вірну різницю м'ячів, <b>+5</b> Underdog Bonus за точний рахунок поза Popular.<br/>
               • Єдині можливі суми: <b>0, 2, 3, 5, 6, 10, 15</b> (або подвоєні <b>0, 4, 6, 10, 12, 20, 30</b> із Booster 2×).
             </div>
           </div>
@@ -1794,7 +1867,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 const rk = m.risk_matrix[k] ?? 0;
                 const isActive = idx === state.activeMatchIdx;
                 const bRank = boosterRankMap.get(idx);
-                const actPts = m.actual_score ? scoreActualPoints(k, m.actual_score, a.pops) : null;
+                const actScore = getActualScore(m);
+                const actPts = actScore ? scoreActualPoints(k, actScore, a.pops) : null;
                 return `
                   <button type="button" class="match-item tabular ${isActive ? "active" : ""}" data-pick-match="${idx}">
                     <div class="mi-row1">
@@ -1811,7 +1885,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                     </div>
                     <div class="mi-row2">
                       <span><b style="color:var(--primary)">S-EV ${sev.toFixed(2)}</b> · EV <b style="color:var(--text)">${ev.toFixed(2)}</b> · R${Math.round(rk)}%</span>
-                      ${m.actual_score ? `<span class="badge badge-fact">${m.actual_score} (+${actPts})</span>` : ""}
+                      ${actScore ? `<span class="badge badge-fact">${actScore} (+${actPts})</span>` : ""}
                     </div>
                   </button>
                 `;
@@ -1826,14 +1900,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               <div class="hero-top">
                 <div class="hero-teams">
                   ${crestHTML(am.home_logo, am.home_short, true)}
-                  <div>
+                  <div class="hero-center">
                     <div class="hero-title">${am.home_team} (${Number(am.xg_home).toFixed(2)}) vs ${am.away_team} (${Number(am.xg_away).toFixed(2)})</div>
-                    <div class="hero-sub">Старт: <b>${formatKyivTime(am)} Kyiv</b> · Сухий матч: ${am.home_short} <b>${mp.cs_home}%</b> / ${am.away_short} <b>${mp.cs_away}%</b></div>
+                    <div class="hero-sub"><span class="desk-inline">Старт: </span><b>${formatKyivTime(am)}<span class="desk-inline"> Kyiv</span></b> · <span class="desk-inline">Сухий матч: </span><span class="mob-inline">СМ: </span>${am.home_short} <b>${mp.cs_home}%</b> / ${am.away_short} <b>${mp.cs_away}%</b></div>
                   </div>
                   ${crestHTML(am.away_logo, am.away_short, true)}
                 </div>
-                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-                  ${am.actual_score ? `<span class="badge badge-fact">✅ Факт матчу: ${am.actual_score}</span>` : ""}
+                <div class="hero-badges">
+                  ${amActual ? `<span class="badge badge-fact">Результат: ${amActual}</span>` : ""}
                   ${crowdBadgeHTML(am, aa, cellKey)}
                 </div>
               </div>
@@ -1845,8 +1919,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   <div style="width:${mp.away_win}%;background:#f59e0b;" title="П2 ${mp.away_win}%"></div>
                 </div>
                 <div class="prob-meta">
-                  <span>П1 (${am.home_short}) <b style="color:var(--text)">${mp.home_win}%</b> · Нічия <b style="color:var(--text)">${mp.draw}%</b> · П2 (${am.away_short}) <b style="color:var(--text)">${mp.away_win}%</b></span>
-                  <span>ТБ 2.5 <b style="color:var(--text)">${mp.over_2_5}%</b> · Обидві заб'ють <b style="color:var(--text)">${mp.btts}%</b></span>
+                  <span>П1<span class="desk-inline"> (${am.home_short})</span> <b style="color:var(--text)">${mp.home_win}%</b> · <span class="desk-inline">Нічия</span><span class="mob-inline">Х</span> <b style="color:var(--text)">${mp.draw}%</b> · П2<span class="desk-inline"> (${am.away_short})</span> <b style="color:var(--text)">${mp.away_win}%</b></span>
+                  <span>ТБ 2.5 <b style="color:var(--text)">${mp.over_2_5}%</b> · <span class="desk-inline">Обидві заб'ють</span><span class="mob-inline">ОЗ</span> <b style="color:var(--text)">${mp.btts}%</b></span>
                 </div>
               </div>
 
@@ -1858,9 +1932,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             <div class="card detail-box">
               <div class="inspector-head">
                 <div class="inspector-title">
-                  <span>🔬 Розбір прогнозу</span>
+                  <span>Розподіл очок прогнозу</span>
                   <span style="padding:2px 10px;border-radius:8px;background:var(--card-2);border:1px solid var(--gold);color:var(--gold);font-size:20px;">${cellKey}</span>
-                  ${actualPtsForCell !== null ? `<span class="badge badge-fact">За фактом ${am.actual_score}: +${actualPtsForCell * multView} оч.</span>` : ""}
+                  ${actualPtsForCell !== null ? `<span class="badge badge-fact">Результат ${amActual}: +${actualPtsForCell * multView} оч.</span>` : ""}
                 </div>
                 <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
                   <button type="button" id="btn-toggle-2x" class="btn ${state.boosterPreview2x ? "active" : ""}">⚡ Booster 2× (${state.boosterPreview2x ? "Увімкнено ×2" : "Вимкнено ×1"})</button>
@@ -1907,14 +1981,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               </div>
             </div>
 
-            <!-- UEFA Crowd vs Market -->
+            <!-- UEFA Popular vs Market -->
             <div class="card detail-box">
               <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
-                <span style="font-size:13.5px;font-weight:800;">👥 Найпопулярніші прогнози натовпу UEFA vs Бонус +5</span>
+                <span style="font-size:13.5px;font-weight:800;">👥 Popular прогнози UEFA vs Underdog Bonus</span>
                 <span style="font-size:12px;color:var(--muted);">
                   ${aa.pops.has(cellKey)
-                    ? `Обраний рахунок <b>${cellKey}</b> входить у топ натовпу — при влучанні буде <b>10 очок</b> (без +5)`
-                    : `Обраний рахунок <b>${cellKey}</b> поза топом натовпу — при влучанні дає <b>15 очок</b> (+5 Underdog Bonus)`}
+                    ? `Обраний рахунок <b>${cellKey}</b> входить у Popular — при влучанні буде <b>10 очок</b> (без +5)`
+                    : `Обраний рахунок <b>${cellKey}</b> поза Popular — при влучанні дає <b>15 очок</b> (+5 Underdog Bonus)`}
                 </span>
               </div>
               <div class="crowd-bars">
@@ -1926,7 +2000,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                     </div>
                     <div class="crowd-bar-bg"><div style="width:${pct || 35}%;height:100%;background:var(--gold);border-radius:999px;"></div></div>
                   </div>
-                `).join("") : `<div style="font-size:12.5px;color:var(--muted);">Дані популярності натовпу відсутні для цього матчу.</div>`}
+                `).join("") : `<div style="font-size:12.5px;color:var(--muted);">Дані Popular відсутні для цього матчу.</div>`}
               </div>
             </div>
           </div>
@@ -1996,7 +2070,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           const bTag = idx === topB.idx ? " [BOOSTER 2x]" : "";
           return `${m.home_team} vs ${m.away_team}: ${k} (S-EV ${(a.smartM[k] || 0).toFixed(2)}, EV ${(m.ev_matrix[k] || 0).toFixed(2)})${bTag}`;
         });
-        const text = `${ds.tournament} MD${ds.matchday} (${state.strategy === "smart" ? "Smart EV" : "Max EV"}):\n` + lines.join("\n");
+        const text = `${ds.tournament} MD${ds.matchday} (${state.strategy === "smart" ? "Smart EV" : "Classic EV"}):\n` + lines.join("\n");
         if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
         state.copied = true;
         render();
