@@ -834,6 +834,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     vertical-align: middle;
     margin-right: 4px;
   }
+  .legend-plateau {
+    border-style: dashed !important;
+    border-color: var(--opt-ring) !important;
+  }
   .matrix-scroll {
     width: 100%;
     overflow-x: auto;
@@ -896,6 +900,16 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     box-shadow: inset 0 0 0 3px var(--sel-outer), inset 0 0 0 5.5px #facc15, 0 2px 8px rgba(0, 0, 0, 0.25);
     z-index: 4;
   }
+  table.heatmap td.cell-plateau::after {
+    content: "";
+    position: absolute;
+    inset: 2px;
+    border: 1.5px dashed var(--opt-ring);
+    border-radius: 3px;
+    pointer-events: none;
+    opacity: 0.85;
+  }
+  table.heatmap td.cell-plateau.cell-selected::after { display: none; }
   table.heatmap td.cell-dim { opacity: 0.36; filter: grayscale(70%); }
 
   .cell-inner {
@@ -1077,6 +1091,70 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .tier-desc { font-size: 11.5px; color: var(--muted); line-height: 1.2; }
   .tier-ev { font-size: 11.5px; font-weight: 700; color: var(--primary); margin-top: auto; padding-top: 2px; }
 
+  /* Plateau & Closeness Strip */
+  .plateau-box {
+    border-top: 1px solid var(--border);
+    padding-top: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .plateau-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 8px;
+  }
+  .plateau-title { font-size: 12px; font-weight: 800; color: var(--muted); }
+  .plateau-badge {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 1px 7px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+  .closeness-close { background: rgba(245, 158, 11, 0.14); color: var(--gold); border-color: rgba(245, 158, 11, 0.35); }
+  .closeness-mid { background: rgba(2, 132, 199, 0.13); color: var(--primary); border-color: rgba(2, 132, 199, 0.32); }
+  .closeness-clear { background: rgba(22, 163, 74, 0.13); color: var(--green); border-color: rgba(22, 163, 74, 0.32); }
+  .plateau-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+    gap: 6px;
+  }
+  .plateau-item {
+    all: unset;
+    box-sizing: border-box;
+    width: 100%;
+    padding: 6px 9px;
+    border-radius: 8px;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    cursor: pointer;
+    transition: border-color 0.14s ease, background 0.14s ease;
+  }
+  .plateau-item:hover { border-color: var(--primary); }
+  .plateau-item.active {
+    border-color: var(--primary);
+    box-shadow: inset 0 0 0 1px var(--primary);
+  }
+  .plateau-item.outside { border-style: dashed; opacity: 0.84; }
+  .plateau-item-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 800;
+  }
+  .plateau-sc { color: var(--text); }
+  .plateau-tag { font-size: 10.5px; font-weight: 700; color: var(--muted); }
+  .plateau-meta { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
   /* Popular Picks Panel */
   .pop-head {
     display: flex;
@@ -1196,6 +1274,20 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .tier-card.tier-last { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; padding: 4px 8px; }
     .tier-card.tier-last .tier-top { gap: 8px; }
     .tier-card.tier-last .tier-bot { flex: 0 1 auto; gap: 8px; }
+    .plateau-box { padding-top: 6px; gap: 4px; }
+    .plateau-title { font-size: 10.8px; }
+    .plateau-badge { font-size: 9.8px; padding: 0.5px 5.5px; }
+    .plateau-grid { grid-template-columns: 1fr; gap: 3.5px; }
+    .plateau-item {
+      padding: 4px 7px;
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .plateau-item-top { gap: 4px; font-size: 11.5px; flex-shrink: 0; }
+    .plateau-tag { font-size: 9.5px; }
+    .plateau-meta { font-size: 10px; text-align: right; }
     .pop-title { font-size: 13px; }
     .pop-sub { font-size: 10.8px; }
     .crowd-bars { gap: 5px; }
@@ -1591,15 +1683,44 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const optSmart = keys.reduce((a, b) => smartM[b] > smartM[a] ? b : a);
       const optEV = keys.reduce((a, b) => (evM[b] || 0) > (evM[a] || 0) ? b : a);
 
-      let bestVisible;
-      if (!isSmart) {
-        bestVisible = pool.reduce((a, b) => (evM[b] || 0) > (evM[a] || 0) ? b : a);
-      } else {
-        const maxPoolEV = Math.max(...pool.map(k => evM[k] || 0));
-        const plateau = pool.filter(k => (evM[k] || 0) >= maxPoolEV - 0.15);
-        const candPool = plateau.length ? plateau : pool;
-        bestVisible = candPool.reduce((a, b) => smartM[b] > smartM[a] ? b : a);
+      const maxPoolEV = Math.max(...pool.map(k => evM[k] || 0));
+      const rawPlateau = isSmart
+        ? pool.filter(k => (evM[k] || 0) >= maxPoolEV - 0.15)
+        : [pool.reduce((a, b) => (evM[b] || 0) > (evM[a] || 0) ? b : a)];
+      const plateauList = (rawPlateau.length ? rawPlateau : pool)
+        .slice()
+        .sort((a, b) => isSmart ? ((smartM[b] || 0) - (smartM[a] || 0)) : ((evM[b] || 0) - (evM[a] || 0)));
+      const plateauSet = new Set(plateauList);
+      const bestVisible = plateauList[0];
+
+      const altKeys = plateauList.slice(0, 3);
+      if (isSmart && plateauList.length < 2 && pool.length > 1) {
+        const outsidePool = pool.filter(k => !plateauSet.has(k));
+        if (outsidePool.length) {
+          const higherSev = outsidePool.filter(k => (smartM[k] || 0) > (smartM[bestVisible] || 0));
+          const runnerPool = higherSev.length ? higherSev : outsidePool;
+          const runnerUp = runnerPool.reduce((a, b) =>
+            higherSev.length
+              ? ((smartM[b] || 0) > (smartM[a] || 0) ? b : a)
+              : ((evM[b] || 0) > (evM[a] || 0) ? b : a)
+          );
+          altKeys.push(runnerUp);
+        }
       }
+      const plateauAlts = altKeys.map(k => ({
+        key: k,
+        inPlateau: plateauSet.has(k),
+        ev: evM[k] || 0,
+        sev: smartM[k] || 0,
+        risk: rkM[k] ?? 50,
+        bc: hasCrowdEdge ? (bcM[k] ?? null) : null,
+        dEv: (evM[k] || 0) - maxPoolEV,
+        dSev: (smartM[k] || 0) - (smartM[bestVisible] || 0),
+        isPop: pops.has(k),
+      }));
+      const plateauGap = plateauList.length >= 2
+        ? (isSmart ? ((smartM[plateauList[0]] || 0) - (smartM[plateauList[1]] || 0)) : ((evM[plateauList[0]] || 0) - (evM[plateauList[1]] || 0)))
+        : null;
 
       const safePool = keys.filter(k => k !== bestVisible);
       const safe = (safePool.length ? safePool : keys).reduce((a, b) => (rkM[b] ?? 100) < (rkM[a] ?? 100) ? b : a);
@@ -1609,7 +1730,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       const capScore = calcCapScore(evM[bestVisible] || 0, prM[bestVisible] || 0, rkM[bestVisible] ?? 50);
 
-      return { smartM, bcM, pops, popDetails, optSmart, optEV, bestVisible, safe, diff, capScore };
+      return { smartM, bcM, pops, popDetails, optSmart, optEV, bestVisible, safe, diff, capScore, plateauSet, plateauAlts, plateauCount: plateauList.length, plateauGap };
     }
 
     function crestHTML(url, shortCode, large = false) {
@@ -1703,6 +1824,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           const classes = [];
           if (risk != null && risk > state.maxRisk) classes.push("cell-dim");
           if (key === a.bestVisible) classes.push("cell-optimal");
+          else if (state.strategy === "smart" && a.plateauSet && a.plateauSet.has(key)) classes.push("cell-plateau");
           if (key === selectedKey) classes.push("cell-selected");
 
           // Top row: left Smart EV pill (in sev_ev_pr mode), right side Popular badge
@@ -1739,8 +1861,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             ? `<span class="mid-fact-pill" title="Результат (${actScore})"><span class="fact-chk-desk">✓</span><span>${midVal}</span></span>`
             : midVal;
 
+          const bcVal = a.bcM && a.bcM[key] != null ? `, ≥Pop ${Number(a.bcM[key]).toFixed(1)}%` : "";
           rowsHtml += `
-            <td class="${classes.join(" ")}" style="background:${bg};" data-cell="${key}" title="${m.home_short} ${key} ${m.away_short}: Smart EV ${sev.toFixed(2)}, EV ${ev.toFixed(2)}, P ${prob.toFixed(1)}%, R ${risk}%">
+            <td class="${classes.join(" ")}" style="background:${bg};" data-cell="${key}" title="${m.home_short} ${key} ${m.away_short}: Smart EV ${sev.toFixed(2)}, EV ${ev.toFixed(2)}, P ${prob.toFixed(1)}%, R ${risk}%${bcVal}">
               <div class="cell-inner">
                 <div class="cell-top-row">${leftTop}<span class="cell-badges-top">${rightBadges}</span></div>
                 <div class="cell-mid-row ${isPop ? "pop-underline" : ""}">${midInner}</div>
@@ -1759,6 +1882,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               <span><span class="cell-pop-mini" style="pointer-events:none;font-size:10.5px;">${POP_ICON_SVG}<span>19%</span></span> Popular<span class="desk-inline"> (<u>підкр.</u>)</span></span>
               <span><span class="mid-fact-legend"><span class="fact-chk-desk">✓</span><span>3.17</span></span> Результат</span>
               <span><span class="legend-sq" style="border-color:var(--opt-ring);"></span><span class="desk-inline">Оптимальний вибір</span><span class="mob-inline">Оптим.</span></span>
+              ${state.strategy === "smart" ? '<span><span class="legend-sq legend-plateau"></span><span class="desk-inline">Плато ΔEV≤0.15</span><span class="mob-inline">Плато</span></span>' : ""}
               <span><span class="legend-sq" style="border-color:var(--sel-outer);"></span><span class="desk-inline">Обраний прогноз</span><span class="mob-inline">Обраний</span></span>
             </div>
           </div>
@@ -1823,6 +1947,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const cProb = am.prob_matrix[cellKey] || 0;
       const cRisk = am.risk_matrix[cellKey] ?? 0;
       const cSafety = +(100 - cRisk).toFixed(1);
+      const cBeatPop = aa.bcM && aa.bcM[cellKey] != null ? Number(aa.bcM[cellKey]) : null;
       const amActual = getActualScore(am);
       const actualPtsForCell = amActual ? scoreActualPoints(cellKey, amActual, aa.pops) : null;
 
@@ -2118,6 +2243,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 <span><span class="desk-inline">Точний рахунок:</span><span class="mob-inline">P</span> <b>${cProb}%</b></span>
                 <span><span class="desk-inline">Надійність:</span><span class="mob-inline">Над.</span> <b style="color:var(--green);">${cSafety}%</b></span>
                 <span><span class="desk-inline">Ризик 0 очок:</span><span class="mob-inline">Ризик</span> <b style="color:var(--red);">${cRisk}%</b></span>
+                ${cBeatPop !== null ? `<span><span class="desk-inline">≥ Popular:</span><span class="mob-inline">≥Pop</span> <b style="color:${cBeatPop >= 50 ? "var(--green)" : "var(--muted)"};">${cBeatPop.toFixed(1)}%</b></span>` : ""}
               </div>
 
               <!-- Stacked 7-tier Bar -->
@@ -2153,6 +2279,45 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   `;
                 }).join("")}
               </div>
+
+              ${state.strategy === "smart" && aa.plateauAlts && aa.plateauAlts.length ? (() => {
+                const gap = aa.plateauGap;
+                let closeCls = "closeness-clear";
+                let closeTxt = "Чіткий лідер";
+                if (gap !== null) {
+                  if (gap <= 0.06) { closeCls = "closeness-close"; closeTxt = `Близький вибір · ΔS ${gap.toFixed(2)}`; }
+                  else if (gap <= 0.14) { closeCls = "closeness-mid"; closeTxt = `Помірна перевага · ΔS ${gap.toFixed(2)}`; }
+                  else { closeCls = "closeness-clear"; closeTxt = `Впевнений лідер · ΔS ${gap.toFixed(2)}`; }
+                }
+                return `
+                  <div class="plateau-box">
+                    <div class="plateau-head">
+                      <span class="plateau-title">Близькі альтернативи (плато ΔEV ≤ 0.15)</span>
+                      <span class="plateau-badge ${closeCls}">${closeTxt}</span>
+                    </div>
+                    <div class="plateau-grid">
+                      ${aa.plateauAlts.map((alt, aIdx) => {
+                        const tag = aIdx === 0
+                          ? "Топ"
+                          : (alt.inPlateau
+                              ? `ΔS ${alt.dSev >= 0 ? "+" : ""}${alt.dSev.toFixed(2)}`
+                              : `поза плато ΔEV ${alt.dEv.toFixed(2)}`);
+                        const popTag = alt.isPop ? "👥" : "<b style='color:var(--green)'>+5</b>";
+                        const bcTag = alt.bc !== null ? ` · ≥Pop ${alt.bc.toFixed(0)}%` : "";
+                        return `
+                          <button type="button" class="plateau-item ${alt.key === cellKey ? "active" : ""} ${alt.inPlateau ? "" : "outside"}" data-cell="${alt.key}" title="Натисніть, щоб переглянути ${alt.key}">
+                            <span class="plateau-item-top">
+                              <span class="plateau-sc">${alt.key}</span>
+                              <span class="plateau-tag">${tag}</span>
+                            </span>
+                            <span class="plateau-meta">S <b>${alt.sev.toFixed(2)}</b> · EV ${alt.ev.toFixed(2)} · R${Number(alt.risk).toFixed(0)}%${bcTag} ${popTag}</span>
+                          </button>
+                        `;
+                      }).join("")}
+                    </div>
+                  </div>
+                `;
+              })() : ""}
             </div>
 
             <!-- UEFA Popular Picks vs Underdog Bonus -->
