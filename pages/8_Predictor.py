@@ -1034,26 +1034,25 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       letter-spacing: -0.02em;
     }
     .axis-corner .ac-sep { display: none; }
-    .cell-inner { padding: 3px 1.5px; }
-    .cell-top-row { height: 12px; gap: 1px; }
-    .cell-badges-top { gap: 1px; }
-    .cell-sev {
-      font-size: 7.4px;
-      padding: 0 1.5px;
+    .heatmap .cell-inner { padding: 4.5px 4px 3.5px 4px; }
+    .heatmap .cell-top-row { height: 12px; gap: 1px; }
+    .heatmap .cell-badges-top { gap: 1px; }
+    .heatmap .cell-sev {
+      font-size: 6.6px;
+      padding: 0.5px 1.2px;
+      border: none;
       border-radius: 2.5px;
-      letter-spacing: -0.03em;
+      letter-spacing: -0.02em;
     }
-    .cell-sev .s-sp { display: none; }
-    .cell-pop-mini {
-      font-size: 7.2px;
-      padding: 0 1.5px;
+    .heatmap .cell-pop-mini {
+      font-size: 6.5px;
+      padding: 0.5px 1.2px;
+      border: none;
       border-radius: 2.5px;
     }
-    .cell-pop-mini svg { display: none; }
-    .cell-badges-top.is-pop-fact .cell-pop-mini { display: none; }
-    .cell-fact-mini {
-      font-size: 7.2px;
-      padding: 0 1.5px;
+    .heatmap .cell-fact-mini {
+      font-size: 6.5px;
+      padding: 0.5px 1.2px;
       border-radius: 2.5px;
     }
     .cell-mid-row {
@@ -1379,8 +1378,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     // ======================== 7x7 UNIFORM-HEIGHT MATRIX ========================
-    const POP_ICON_SVG = `<svg width="9" height="9" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5.5 7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Zm5 1a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM1 13.5c0-2 2-3.5 4.5-3.5s4.5 1.5 4.5 3.5V14H1v-.5Zm10.2.5H15v-.5c0-1.5-1.4-2.7-3.3-2.9.6.7 1 1.6 1 2.9v.5Z"/></svg>`;
-
     function renderMatrix(m, a, selectedKey) {
       const maxG = 6; // Always 7x7 (0-6 goals)
       const evM = m.ev_matrix || {};
@@ -1416,17 +1413,16 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           if (key === a.bestVisible) classes.push("cell-optimal");
           if (key === selectedKey) classes.push("cell-selected");
 
-          // Top row: left S-EV pill (in sev_ev_pr mode), right side Popular/Actual badges
+          // Top row: left Smart EV pill (in sev_ev_pr mode), right side Popular/Actual badges
           const leftTop = state.cellMode === "sev_ev_pr"
-            ? `<span class="cell-sev">S<span class="s-sp"> </span>${sev.toFixed(2)}</span>`
+            ? `<span class="cell-sev" title="Smart EV">${sev.toFixed(2)}</span>`
             : `<span></span>`;
           let rightBadges = "";
-          if (isPop && isFact) {
-            rightBadges = `<span class="cell-pop-mini">${POP_ICON_SVG}${popPct != null ? popPct + "%" : ""}</span><span class="cell-fact-mini">✓</span>`;
-          } else if (isFact) {
-            rightBadges = `<span class="cell-fact-mini">✓ ФАКТ</span>`;
-          } else if (isPop) {
-            rightBadges = `<span class="cell-pop-mini">${POP_ICON_SVG}${popPct != null ? popPct + "%" : ""}</span>`;
+          if (isPop) {
+            rightBadges += `<span class="cell-pop-mini" title="Вибір натовпу UEFA">${popPct != null ? popPct + "%" : "Pop"}</span>`;
+          }
+          if (isFact) {
+            rightBadges += `<span class="cell-fact-mini" title="Фактичний результат">✓</span>`;
           }
 
           let midVal = "";
@@ -1443,17 +1439,17 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             midVal = `${ev.toFixed(2)}`;
             botVal = prHtml;
           } else if (state.cellMode === "sev_only") {
-            midVal = `S ${sev.toFixed(2)}`;
+            midVal = `${sev.toFixed(2)}`;
             botVal = `<span class="pr-lbl">EV</span> <span class="pr-val">${ev.toFixed(2)}</span>`;
           } else {
             midVal = `P ${prob.toFixed(1)}%`;
-            botVal = `<span class="pr-lbl">S</span> <span class="pr-val">${sev.toFixed(2)}</span>`;
+            botVal = `<span class="pr-lbl">Smart</span> <span class="pr-val">${sev.toFixed(2)}</span>`;
           }
 
           rowsHtml += `
             <td class="${classes.join(" ")}" style="background:${bg};" data-cell="${key}" title="${m.home_short} ${key} ${m.away_short}: Smart EV ${sev.toFixed(2)}, EV ${ev.toFixed(2)}, P ${prob.toFixed(1)}%, R ${risk}%">
               <div class="cell-inner">
-                <div class="cell-top-row">${leftTop}<span class="cell-badges-top ${isPop && isFact ? "is-pop-fact" : ""}">${rightBadges}</span></div>
+                <div class="cell-top-row">${leftTop}<span class="cell-badges-top">${rightBadges}</span></div>
                 <div class="cell-mid-row ${isPop ? "pop-underline" : ""}">${midVal}</div>
                 <div class="cell-bot-row">${botVal}</div>
               </div>
@@ -1465,10 +1461,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return `
         <div>
           <div class="matrix-controls" style="margin-bottom:6px;">
-            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <span><span class="cell-sev" style="pointer-events:none;font-size:10.5px;">2.55</span> Smart EV</span>
+              <span><span class="cell-pop-mini" style="pointer-events:none;font-size:10.5px;">19%</span> Натовп (<u>підкр.</u>)</span>
+              <span><span class="cell-fact-mini" style="pointer-events:none;font-size:10.5px;">✓</span> Факт</span>
               <span><span style="display:inline-block;width:11px;height:11px;border:2.5px solid var(--opt-ring);vertical-align:middle;margin-right:4px;"></span>Оптимальний вибір</span>
               <span><span style="display:inline-block;width:11px;height:11px;border:2.5px solid var(--sel-outer);vertical-align:middle;margin-right:4px;"></span>Обраний прогноз</span>
-              <span><u>Підкреслено</u> = Натовп</span>
             </div>
           </div>
           <div class="matrix-scroll">
