@@ -1578,7 +1578,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return tourMap[String(state.md)] || Object.values(tourMap)[0] || { tournament: state.tour, matchday: state.md, last_updated: "Unknown", matches: [] };
     }
 
-    function calcCrraUtility(distObj, gamma = 0.82) {
+    function calcCrraUtility(distObj, gamma = 0.82, mult = 1) {
       if (!distObj) return null;
       const tiers = [0, 2, 3, 5, 6, 10, 15];
       let sumProb = 0;
@@ -1588,14 +1588,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const p = (distObj[String(pts)] || 0) / 100;
         if (p > 0) {
           sumProb += p;
-          u += p * Math.pow(1 + pts, gamma);
+          u += p * Math.pow(1 + mult * pts, gamma);
         }
       }
       return sumProb > 0 ? u : null;
     }
 
     function calcSmartEV(ev, prob, risk, distObj = null, beatCrowd = null) {
-      const crra = calcCrraUtility(distObj, 0.82);
+      const crra = calcCrraUtility(distObj, 0.82, 1);
       const base = crra !== null
         ? crra
         : (ev * Math.pow(Math.max(0, (100 - risk) / 100), 0.80) * Math.pow(1 + prob / 100, 0.50));
@@ -1604,9 +1604,15 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return base * probBoost * crowdTilt;
     }
 
-    function calcCapScore(ev, prob, risk) {
-      const safety = Math.max(0, (100 - risk) / 100);
-      return ev * Math.pow(safety, 0.85) * Math.pow(1 + prob / 100, 0.80);
+    function calcCapScore(ev, prob, risk, distObj = null, beatCrowd = null) {
+      const gamma = 0.75;
+      const u1 = calcCrraUtility(distObj, gamma, 1);
+      const u2 = calcCrraUtility(distObj, gamma, 2);
+      const ceGain = (u1 !== null && u2 !== null)
+        ? (Math.pow(u2, 1 / gamma) - Math.pow(u1, 1 / gamma))
+        : (ev * Math.max(0, (100 - risk) / 100));
+      const crowdTilt = beatCrowd != null ? (1 + 0.20 * ((beatCrowd - 50) / 100)) : 1;
+      return ceGain * crowdTilt;
     }
 
     function getActualScore(m) {
@@ -1728,7 +1734,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const diffPool = keys.filter(k => !pops.has(k) && k !== bestVisible && k !== safe);
       const diff = (diffPool.length ? diffPool : keys).reduce((a, b) => (isSmart ? smartM[b] > smartM[a] : (evM[b] || 0) > (evM[a] || 0)) ? b : a);
 
-      const capScore = calcCapScore(evM[bestVisible] || 0, prM[bestVisible] || 0, rkM[bestVisible] ?? 50);
+      const capScore = calcCapScore(
+        evM[bestVisible] || 0,
+        prM[bestVisible] || 0,
+        rkM[bestVisible] ?? 50,
+        pdM[bestVisible] || null,
+        hasCrowdEdge ? (bcM[bestVisible] ?? 50) : null
+      );
 
       return { smartM, bcM, pops, popDetails, optSmart, optEV, bestVisible, safe, diff, capScore, plateauSet, plateauAlts, plateauCount: plateauList.length, plateauGap };
     }
@@ -2119,7 +2131,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               <b style="color:var(--text);">CRRA(0.82) Smart EV &amp; Booster 2×:</b><br/>
               • <b>Smart EV</b> оцінює весь 7-рівневий розподіл очок <code>{0, 2, 3, 5, 6, 10, 15}</code> через функцію корисності CRRA <code>Σ P(pts)·(1+pts)^0.82 × (1+Prob)^0.65 × (1 + 0.40·(P(≥ Popular) − 0.50))</code> і обирає лідер у плато <code>ΔEV ≤ 0.15</code> (безпосередній захист від 0 очок без перекосу на ризиковані рахунки).<br/>
               • Імовірності рахуються по розширеній сітці <code>0..15</code> голів із Power de-vigging гострих ринків та адаптивним <code>Dixon-Coles ρ</code> для кожного матчу.<br/>
-              • <b>Booster 2×</b> подвоює бали за один матч туру (від <code>0</code> до <code>30</code> очок), ранжується індексом <code>EV × Safety^0.85 × (1 + Prob)^0.80</code>.
+              • <b>Booster 2×</b> подвоює бали за один матч туру (від <code>0</code> до <code>30</code> очок), ранжується за приростом гарантованого еквіваленту <code>CRRA CE-Gain (γ = 0.75) × (1 + 0.20·(P(≥ Popular) − 0.50))</code> у реальних очках.
             </div>
             <div>
               <b style="color:var(--text);">Усі можливі бали за 1 матч (UEFA Predictor):</b><br/>
