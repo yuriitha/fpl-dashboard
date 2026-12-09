@@ -7,7 +7,7 @@ import requests
 import streamlit as st
 import streamlit.components.v1 as components
 
-st.set_page_config(page_title="Predictor", layout="wide", initial_sidebar_state="expanded")
+st.set_page_config(page_title="Predictor", layout="wide", initial_sidebar_state="auto")
 
 st.markdown("""
 <style>
@@ -20,6 +20,8 @@ st.markdown("""
     .block-container {
         padding-top: 3.8rem !important;
         padding-bottom: 1rem !important;
+        padding-left: 1.5rem !important;
+        padding-right: 1.5rem !important;
         max-width: 100% !important;
     }
     @media (max-width: 640px) {
@@ -540,7 +542,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   /* Master-Detail Workbench */
   .workbench {
     display: grid;
-    grid-template-columns: minmax(290px, 34%) minmax(0, 1fr);
+    grid-template-columns: minmax(275px, 31%) minmax(0, 1fr);
     gap: 14px;
     align-items: start;
   }
@@ -572,6 +574,43 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     color: var(--primary-fg);
     border-color: var(--primary);
   }
+  /* Mobile Match Switcher (<= 760px) */
+  .mob-nav-bar { display: none; }
+  .mob-switcher-row {
+    display: flex;
+    align-items: stretch;
+    gap: 6px;
+    width: 100%;
+  }
+  .mob-arrow-btn {
+    flex: 0 0 38px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: border-color 0.15s ease;
+  }
+  .mob-arrow-btn:hover { border-color: var(--primary); }
+  .mob-match-select {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: 100%;
+    text-overflow: ellipsis;
+    background: var(--card);
+    border: 1.5px solid var(--primary);
+  }
+  .mob-list-btn {
+    width: 100%;
+    justify-content: center;
+    background: var(--card);
+  }
+
   .master-list {
     display: flex;
     flex-direction: column;
@@ -689,39 +728,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     margin-top: 5px;
   }
 
-  /* 4 Strategy Pick Cards */
-  .picks-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 8px;
-  }
-  .pick-card {
-    padding: 9px 10px;
-    border-radius: 10px;
-    background: var(--card-2);
-    border: 1px solid var(--border);
-    text-align: left;
-    cursor: pointer;
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    transition: border-color 0.14s ease;
-    min-width: 0;
-  }
-  .pick-card:hover { border-color: var(--primary); }
-  .pick-card.selected {
-    border: 2.5px solid var(--sel-outer);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
-  }
-  .pick-card.opt-smart { border-top: 3px solid var(--primary); }
-  .pick-card.opt-ev { border-top: 3px solid var(--gold); }
-  .pick-card.opt-safe { border-top: 3px solid var(--green); }
-  .pick-card.opt-diff { border-top: 3px solid var(--purple); }
-  .pick-label { font-size: 12px; font-weight: 700; color: var(--muted); }
-  .pick-score-row { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; }
-  .pick-score { font-size: 19px; font-weight: 900; }
-  .pick-stats { font-size: 12px; color: var(--muted); }
-
   /* Strictly 7x7 Uniform-Row Matrix */
   .matrix-controls {
     display: flex;
@@ -740,7 +746,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
   table.heatmap {
     width: 100%;
-    min-width: 750px;
+    min-width: 620px;
     border-collapse: collapse;
     text-align: center;
     table-layout: fixed;
@@ -760,14 +766,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     height: 36px;
   }
   table.heatmap thead th:first-child {
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 700;
-    letter-spacing: 0.02em;
-    width: 54px;
+    letter-spacing: 0.01em;
+    width: 44px;
   }
   table.heatmap tbody th {
     height: 72px;
-    width: 54px;
+    width: 44px;
   }
   table.heatmap td {
     height: 72px;
@@ -776,9 +782,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     color: var(--cell-text);
     text-shadow: var(--cell-shadow);
   }
-  table.heatmap td:hover {
-    z-index: 2;
-    outline: 2px solid var(--sel-outer);
+  @media (hover: hover) {
+    table.heatmap td:hover {
+      z-index: 2;
+      outline: 2px solid var(--sel-outer);
+    }
   }
   table.heatmap td.cell-optimal {
     box-shadow: inset 0 0 0 2.5px var(--opt-ring), inset 0 0 0 4.5px var(--sel-inner);
@@ -798,7 +806,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     height: 72px;
     min-height: 72px;
     max-height: 72px;
-    padding: 7px 7px 6px 7px;
+    padding: 6px 4.5px 5px 4.5px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -846,16 +854,31 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     line-height: 1.1;
     text-shadow: none;
   }
-  .cell-fact-mini {
-    display: inline-block;
-    padding: 1px 3.5px;
-    border-radius: 4px;
+  .mid-fact-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 1px 6px;
+    border-radius: 999px;
     background: var(--cell-fact-bg);
     color: var(--cell-fact-fg);
-    font-weight: 800;
-    font-size: 9.5px;
-    line-height: 1.1;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    line-height: 1.05;
     text-shadow: none;
+  }
+  .fact-chk-desk { font-size: 12px; font-weight: 900; }
+  .mid-fact-legend {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--cell-fact-bg);
+    color: var(--cell-fact-fg);
+    font-size: 10.5px;
+    font-weight: 800;
+    line-height: 1.25;
   }
   .cell-mid-row {
     font-size: 19.5px;
@@ -972,7 +995,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   /* Responsive Breakpoints */
   @media (max-width: 1120px) {
     .workbench { grid-template-columns: minmax(250px, 37%) minmax(0, 1fr); }
-    .picks-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .tiers-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
@@ -983,17 +1005,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .booster-grid { grid-template-columns: 1fr; }
     .guide-body { grid-template-columns: 1fr; }
     .workbench { grid-template-columns: 1fr; }
-    .master-list.swipe-mode {
-      flex-direction: row;
-      overflow-x: auto;
-      scroll-snap-type: x mandatory;
-      padding-bottom: 6px;
-      gap: 8px;
-    }
-    .master-list.swipe-mode .match-item {
-      flex: 0 0 238px;
-      scroll-snap-align: start;
-    }
+    .mob-nav-bar { display: flex; flex-direction: column; gap: 6px; }
+    .master-list { display: none; }
+    .master-list.mob-open { display: flex; flex-direction: column; gap: 8px; }
     .tiers-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .crowd-bars { grid-template-columns: 1fr; }
     .crest-wrap-lg { width: 32px; height: 32px; }
@@ -1044,17 +1058,20 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       border-radius: 2.5px;
       letter-spacing: -0.02em;
     }
+    .heatmap .cell-sev .s-prefix { display: none; }
     .heatmap .cell-pop-mini {
       font-size: 6.5px;
       padding: 0.5px 1.2px;
       border: none;
       border-radius: 2.5px;
     }
-    .heatmap .cell-fact-mini {
-      font-size: 6.5px;
-      padding: 0.5px 1.2px;
-      border-radius: 2.5px;
+    .heatmap .cell-pop-mini svg { display: none; }
+    .heatmap .mid-fact-pill {
+      padding: 0.5px 3.5px;
+      border-radius: 5px;
+      font-size: 12px;
     }
+    .heatmap .fact-chk-desk { display: none; }
     .cell-mid-row {
       font-size: 13.5px;
       line-height: 1.05;
@@ -1139,7 +1156,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       boosterPreview2x: false,
       filtersOpen: false,
       showCheatSheet: false,
-      swipeAllOpen: false,
+      mobListOpen: false,
       copied: false,
       isLight: true,
       themeSig: ""
@@ -1377,6 +1394,34 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return `<span class="badge badge-underdog">✨ +5 Underdog</span>`;
     }
 
+    const POP_ICON_SVG = `<svg width="9" height="9" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5.5 7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Zm5 1a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM1 13.5c0-2 2-3.5 4.5-3.5s4.5 1.5 4.5 3.5V14H1v-.5Zm10.2.5H15v-.5c0-1.5-1.4-2.7-3.3-2.9.6.7 1 1.6 1 2.9v.5Z"/></svg>`;
+
+    function getSortedItems(items) {
+      const arr = [...items];
+      if (state.sortBy === "sev") {
+        arr.sort((x, y) => (y.a.smartM[y.a.bestVisible] || 0) - (x.a.smartM[x.a.bestVisible] || 0));
+      } else if (state.sortBy === "booster") {
+        arr.sort((x, y) => y.a.capScore - x.a.capScore);
+      } else {
+        arr.sort((x, y) => String(x.m.start_at || "").localeCompare(String(y.m.start_at || "")) || x.idx - y.idx);
+      }
+      return arr;
+    }
+
+    function stepActiveMatch(delta) {
+      const ds = getActiveDataset();
+      const items = (ds.matches || []).map((m, idx) => ({ idx, m, a: analyzeMatch(m) }));
+      if (!items.length) return;
+      const sorted = getSortedItems(items);
+      const pos = sorted.findIndex(it => it.idx === state.activeMatchIdx);
+      const cur = pos >= 0 ? pos : 0;
+      const next = (cur + delta + sorted.length) % sorted.length;
+      state.activeMatchIdx = sorted[next].idx;
+      state.selectedCell = null;
+      state.mobListOpen = false;
+      render();
+    }
+
     // ======================== 7x7 UNIFORM-HEIGHT MATRIX ========================
     function renderMatrix(m, a, selectedKey) {
       const maxG = 6; // Always 7x7 (0-6 goals)
@@ -1413,16 +1458,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           if (key === a.bestVisible) classes.push("cell-optimal");
           if (key === selectedKey) classes.push("cell-selected");
 
-          // Top row: left Smart EV pill (in sev_ev_pr mode), right side Popular/Actual badges
+          // Top row: left Smart EV pill (in sev_ev_pr mode), right side Popular badge
           const leftTop = state.cellMode === "sev_ev_pr"
-            ? `<span class="cell-sev" title="Smart EV">${sev.toFixed(2)}</span>`
+            ? `<span class="cell-sev" title="Smart EV"><span class="s-prefix">S </span>${sev.toFixed(2)}</span>`
             : `<span></span>`;
           let rightBadges = "";
           if (isPop) {
-            rightBadges += `<span class="cell-pop-mini" title="Вибір натовпу UEFA">${popPct != null ? popPct + "%" : "Pop"}</span>`;
-          }
-          if (isFact) {
-            rightBadges += `<span class="cell-fact-mini" title="Фактичний результат">✓</span>`;
+            rightBadges += `<span class="cell-pop-mini" title="Вибір натовпу UEFA">${POP_ICON_SVG}<span>${popPct != null ? popPct + "%" : "Pop"}</span></span>`;
           }
 
           let midVal = "";
@@ -1446,11 +1488,15 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             botVal = `<span class="pr-lbl">Smart</span> <span class="pr-val">${sev.toFixed(2)}</span>`;
           }
 
+          const midInner = isFact
+            ? `<span class="mid-fact-pill" title="Фактичний результат (${m.actual_score})"><span class="fact-chk-desk">✓</span><span>${midVal}</span></span>`
+            : midVal;
+
           rowsHtml += `
             <td class="${classes.join(" ")}" style="background:${bg};" data-cell="${key}" title="${m.home_short} ${key} ${m.away_short}: Smart EV ${sev.toFixed(2)}, EV ${ev.toFixed(2)}, P ${prob.toFixed(1)}%, R ${risk}%">
               <div class="cell-inner">
                 <div class="cell-top-row">${leftTop}<span class="cell-badges-top">${rightBadges}</span></div>
-                <div class="cell-mid-row ${isPop ? "pop-underline" : ""}">${midVal}</div>
+                <div class="cell-mid-row ${isPop ? "pop-underline" : ""}">${midInner}</div>
                 <div class="cell-bot-row">${botVal}</div>
               </div>
             </td>`;
@@ -1462,9 +1508,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         <div>
           <div class="matrix-controls" style="margin-bottom:6px;">
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-              <span><span class="cell-sev" style="pointer-events:none;font-size:10.5px;">2.55</span> Smart EV</span>
-              <span><span class="cell-pop-mini" style="pointer-events:none;font-size:10.5px;">19%</span> Натовп (<u>підкр.</u>)</span>
-              <span><span class="cell-fact-mini" style="pointer-events:none;font-size:10.5px;">✓</span> Факт</span>
+              <span><span class="cell-sev" style="pointer-events:none;font-size:10.5px;">S 2.55</span> Smart EV</span>
+              <span><span class="cell-pop-mini" style="pointer-events:none;font-size:10.5px;">${POP_ICON_SVG}<span>19%</span></span> Натовп (<u>підкр.</u>)</span>
+              <span><span class="mid-fact-legend"><span class="fact-chk-desk">✓</span><span>3.17</span></span> Факт</span>
               <span><span style="display:inline-block;width:11px;height:11px;border:2.5px solid var(--opt-ring);vertical-align:middle;margin-right:4px;"></span>Оптимальний вибір</span>
               <span><span style="display:inline-block;width:11px;height:11px;border:2.5px solid var(--sel-outer);vertical-align:middle;margin-right:4px;"></span>Обраний прогноз</span>
             </div>
@@ -1499,14 +1545,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const boosterRankMap = new Map();
       boosterRanking.slice(0, 3).forEach((it, rankIdx) => boosterRankMap.set(it.idx, rankIdx));
 
-      const sortedMaster = [...items];
-      if (state.sortBy === "sev") {
-        sortedMaster.sort((x, y) => (y.a.smartM[y.a.bestVisible] || 0) - (x.a.smartM[x.a.bestVisible] || 0));
-      } else if (state.sortBy === "booster") {
-        sortedMaster.sort((x, y) => y.a.capScore - x.a.capScore);
-      } else {
-        sortedMaster.sort((x, y) => String(x.m.start_at || "").localeCompare(String(y.m.start_at || "")) || x.idx - y.idx);
-      }
+      const sortedMaster = getSortedItems(items);
 
       if (state.activeMatchIdx >= items.length) state.activeMatchIdx = 0;
       const activeItem = items[state.activeMatchIdx];
@@ -1721,21 +1760,33 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
         <!-- Variant C Master-Detail Workbench -->
         <section class="workbench">
-          <!-- Left Master List -->
+          <!-- Left Master List + Mobile Match Switcher -->
           <aside class="master-pane">
             <div class="master-head">
               <span class="section-title">Матчі туру (${items.length})</span>
-              <div style="display:flex;gap:6px;align-items:center;">
-                <div class="sort-pills">
-                  <button type="button" class="sort-btn ${state.sortBy === "time" ? "active" : ""}" data-sort="time">🕒 Час</button>
-                  <button type="button" class="sort-btn ${state.sortBy === "sev" ? "active" : ""}" data-sort="sev">🧠 S-EV</button>
-                  <button type="button" class="sort-btn ${state.sortBy === "booster" ? "active" : ""}" data-sort="booster">⭐ 2×</button>
-                </div>
-                <button type="button" id="btn-swipe-toggle" class="sort-btn mobile-only">${state.swipeAllOpen ? "Стрічка ↔" : "Списком ▾"}</button>
+              <div class="sort-pills">
+                <button type="button" class="sort-btn ${state.sortBy === "time" ? "active" : ""}" data-sort="time">🕒 Час</button>
+                <button type="button" class="sort-btn ${state.sortBy === "sev" ? "active" : ""}" data-sort="sev">🧠 S-EV</button>
+                <button type="button" class="sort-btn ${state.sortBy === "booster" ? "active" : ""}" data-sort="booster">⭐ 2×</button>
               </div>
             </div>
 
-            <div class="master-list ${state.swipeAllOpen ? "" : "swipe-mode"}">
+            <div class="mob-nav-bar">
+              <div class="mob-switcher-row">
+                <button type="button" id="btn-prev-match" class="mob-arrow-btn" title="Попередній матч" aria-label="Попередній матч">◀</button>
+                <select id="sel-mob-match" class="sel mob-match-select" aria-label="Вибір матчу туру">
+                  ${sortedMaster.map(({ idx, m, a }, pos) => {
+                    const k = a.bestVisible;
+                    const sev = a.smartM[k] || 0;
+                    return `<option value="${idx}" ${idx === state.activeMatchIdx ? "selected" : ""}>Матч ${pos + 1}/${sortedMaster.length}: ${m.home_team} – ${m.away_team} (${k} · S-EV ${sev.toFixed(2)})</option>`;
+                  }).join("")}
+                </select>
+                <button type="button" id="btn-next-match" class="mob-arrow-btn" title="Наступний матч" aria-label="Наступний матч">▶</button>
+              </div>
+              <button type="button" id="btn-mob-list-toggle" class="btn mob-list-btn ${state.mobListOpen ? "active" : ""}">📋 Усі матчі туру списком (${sortedMaster.length}) — ${state.mobListOpen ? "Згорнути ▲" : "Відкрити перелік ▾"}</button>
+            </div>
+
+            <div class="master-list ${state.mobListOpen ? "mob-open" : ""}">
               ${sortedMaster.map(({ idx, m, a }) => {
                 const k = a.bestVisible;
                 const sev = a.smartM[k] || 0;
@@ -1797,29 +1848,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   <span>П1 (${am.home_short}) <b style="color:var(--text)">${mp.home_win}%</b> · Нічия <b style="color:var(--text)">${mp.draw}%</b> · П2 (${am.away_short}) <b style="color:var(--text)">${mp.away_win}%</b></span>
                   <span>ТБ 2.5 <b style="color:var(--text)">${mp.over_2_5}%</b> · Обидві заб'ють <b style="color:var(--text)">${mp.btts}%</b></span>
                 </div>
-              </div>
-
-              <!-- 4 Clickable Strategy Pick Cards -->
-              <div class="picks-grid">
-                ${[
-                  { cls: "opt-smart", label: "🧠 Smart EV (Топ)", key: aa.optSmart },
-                  { cls: "opt-ev",    label: "🎯 Max EV", key: aa.optEV },
-                  { cls: "opt-safe",  label: "🛡️ Safest Alt", key: aa.safe },
-                  { cls: "opt-diff",  label: "⚡ Differential", key: aa.diff }
-                ].map(card => {
-                  const ck = card.key;
-                  const sel = ck === cellKey ? "selected" : "";
-                  return `
-                    <button type="button" class="pick-card ${card.cls} ${sel}" data-cell="${ck}">
-                      <div class="pick-label">${card.label}</div>
-                      <div class="pick-score-row">
-                        <span class="pick-score">${ck}</span>
-                        <span style="font-size:12px;font-weight:800;color:var(--primary);">S-EV ${(aa.smartM[ck] || 0).toFixed(2)}</span>
-                      </div>
-                      <div class="pick-stats">EV ${(am.ev_matrix[ck] || 0).toFixed(2)} · P ${am.prob_matrix[ck]}% · R ${am.risk_matrix[ck]}%</div>
-                    </button>
-                  `;
-                }).join("")}
               </div>
 
               <!-- Interactive 7x7 Heatmap -->
@@ -1914,6 +1942,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       if (pickBtn) {
         state.activeMatchIdx = Number(pickBtn.dataset.pickMatch);
         state.selectedCell = null;
+        state.mobListOpen = false;
         render();
         return;
       }
@@ -1944,9 +1973,17 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         render();
         return;
       }
-      if (e.target.closest("#btn-swipe-toggle")) {
-        state.swipeAllOpen = !state.swipeAllOpen;
+      if (e.target.closest("#btn-mob-list-toggle")) {
+        state.mobListOpen = !state.mobListOpen;
         render();
+        return;
+      }
+      if (e.target.closest("#btn-prev-match")) {
+        stepActiveMatch(-1);
+        return;
+      }
+      if (e.target.closest("#btn-next-match")) {
+        stepActiveMatch(1);
         return;
       }
       if (e.target.closest("#btn-copy")) {
@@ -1968,7 +2005,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     });
 
     document.addEventListener("change", (e) => {
-      if (e.target.id === "sel-tour") {
+      if (e.target.id === "sel-mob-match") {
+        state.activeMatchIdx = Number(e.target.value);
+        state.selectedCell = null;
+        state.mobListOpen = false;
+        render();
+      } else if (e.target.id === "sel-tour") {
         state.tour = e.target.value;
         state.md = (META[state.tour] && META[state.tour].current_matchday) || 1;
         state.activeMatchIdx = 0;
