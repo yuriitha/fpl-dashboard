@@ -266,7 +266,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     padding: 0;
     background: var(--bg);
     color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     font-size: 14px;
     line-height: 1.4;
     overflow-x: hidden;
@@ -732,13 +734,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
   table.heatmap {
     width: 100%;
-    min-width: 650px;
+    min-width: 750px;
     border-collapse: collapse;
     text-align: center;
     table-layout: fixed;
   }
-  table.heatmap thead tr { height: 34px; }
-  table.heatmap tbody tr { height: 66px; }
+  table.heatmap thead tr { height: 36px; }
+  table.heatmap tbody tr { height: 72px; }
   table.heatmap th, table.heatmap td {
     border: 1px solid var(--cell-border);
     padding: 0;
@@ -748,15 +750,21 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     background: var(--card-2);
     color: var(--text);
     font-weight: 800;
-    font-size: 12.5px;
-    height: 34px;
+    font-size: 14.5px;
+    height: 36px;
+  }
+  table.heatmap thead th:first-child {
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    width: 54px;
   }
   table.heatmap tbody th {
-    height: 66px;
-    width: 44px;
+    height: 72px;
+    width: 54px;
   }
   table.heatmap td {
-    height: 66px;
+    height: 72px;
     cursor: pointer;
     position: relative;
     color: var(--cell-text);
@@ -778,13 +786,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     box-shadow: inset 0 0 0 3px var(--sel-outer), inset 0 0 0 5.5px #facc15, 0 2px 8px rgba(0, 0, 0, 0.25);
     z-index: 4;
   }
-  table.heatmap td.cell-dim { opacity: 0.30; filter: grayscale(75%); }
+  table.heatmap td.cell-dim { opacity: 0.36; filter: grayscale(70%); }
 
   .cell-inner {
-    height: 66px;
-    min-height: 66px;
-    max-height: 66px;
-    padding: 4px 4px;
+    height: 72px;
+    min-height: 72px;
+    max-height: 72px;
+    padding: 7px 7px 6px 7px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -792,7 +800,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     overflow: hidden;
   }
   .cell-top-row {
-    height: 17px;
+    height: 16px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -813,50 +821,60 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     color: var(--cell-sev-fg);
     border: 1px solid var(--cell-pill-border);
     font-weight: 700;
-    font-size: 11px;
+    font-size: 10px;
+    letter-spacing: -0.01em;
     line-height: 1.1;
     text-shadow: none;
   }
   .cell-pop-mini {
-    display: inline-block;
-    padding: 1px 4px;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 1px 3.5px;
     border-radius: 4px;
     background: var(--cell-pop-bg);
     color: var(--cell-pop-fg);
     border: 1px solid var(--cell-pill-border);
     font-weight: 700;
-    font-size: 10.5px;
+    font-size: 9.5px;
     line-height: 1.1;
     text-shadow: none;
   }
   .cell-fact-mini {
     display: inline-block;
-    padding: 1px 4px;
+    padding: 1px 3.5px;
     border-radius: 4px;
     background: var(--cell-fact-bg);
     color: var(--cell-fact-fg);
     font-weight: 800;
-    font-size: 10.5px;
+    font-size: 9.5px;
     line-height: 1.1;
     text-shadow: none;
   }
   .cell-mid-row {
-    font-size: 17.5px;
-    font-weight: 900;
+    font-size: 19.5px;
+    font-weight: 800;
     line-height: 1.05;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.025em;
     text-align: center;
     white-space: nowrap;
   }
   .cell-bot-row {
-    font-size: 9.8px;
-    font-weight: 600;
-    line-height: 1.05;
+    font-size: 10.2px;
+    line-height: 1.1;
+    letter-spacing: -0.01em;
     text-align: center;
     white-space: nowrap;
-    opacity: 0.86;
   }
-  .pop-underline { text-decoration: underline; text-decoration-color: #d97706; }
+  .pr-lbl { font-weight: 500; opacity: 0.72; }
+  .pr-val { font-weight: 700; opacity: 0.94; }
+  .pr-sep { font-weight: 400; opacity: 0.45; margin: 0 3px; }
+  .pop-underline {
+    text-decoration: underline;
+    text-decoration-color: var(--opt-ring);
+    text-decoration-thickness: 1.75px;
+    text-underline-offset: 3px;
+  }
 
   /* Points Distribution Inspector */
   .inspector-head {
@@ -1269,6 +1287,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     // ======================== 7x7 UNIFORM-HEIGHT MATRIX ========================
+    const POP_ICON_SVG = `<svg width="9" height="9" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5.5 7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Zm5 1a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM1 13.5c0-2 2-3.5 4.5-3.5s4.5 1.5 4.5 3.5V14H1v-.5Zm10.2.5H15v-.5c0-1.5-1.4-2.7-3.3-2.9.6.7 1 1.6 1 2.9v.5Z"/></svg>`;
+
     function renderMatrix(m, a, selectedKey) {
       const maxG = 6; // Always 7x7 (0-6 goals)
       const evM = m.ev_matrix || {};
@@ -1310,31 +1330,32 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             : `<span></span>`;
           let rightBadges = "";
           if (isPop && isFact) {
-            rightBadges = `<span class="cell-pop-mini">👥${popPct != null ? popPct + "%" : ""}</span><span class="cell-fact-mini">✓</span>`;
+            rightBadges = `<span class="cell-pop-mini">${POP_ICON_SVG}${popPct != null ? popPct + "%" : ""}</span><span class="cell-fact-mini">✓</span>`;
           } else if (isFact) {
             rightBadges = `<span class="cell-fact-mini">✓ ФАКТ</span>`;
           } else if (isPop) {
-            rightBadges = `<span class="cell-pop-mini">👥${popPct != null ? popPct + "%" : ""}</span>`;
+            rightBadges = `<span class="cell-pop-mini">${POP_ICON_SVG}${popPct != null ? popPct + "%" : ""}</span>`;
           }
 
           let midVal = "";
           let botVal = "";
           const riskStr = risk != null ? Number(risk).toFixed(1) + "%" : "—";
+          const prHtml = `<span class="pr-lbl">P</span> <span class="pr-val">${prob.toFixed(1)}%</span><span class="pr-sep">·</span><span class="pr-lbl">R</span> <span class="pr-val">${riskStr}</span>`;
           if (state.cellMode === "sev_ev_pr") {
             midVal = `${ev.toFixed(2)}`;
-            botVal = `<span>P ${prob.toFixed(1)}%</span> <span>R ${riskStr}</span>`;
+            botVal = prHtml;
           } else if (state.cellMode === "sev_pr") {
             midVal = `${sev.toFixed(2)}`;
-            botVal = `<span>P ${prob.toFixed(1)}%</span> <span>R ${riskStr}</span>`;
+            botVal = prHtml;
           } else if (state.cellMode === "ev_pr") {
             midVal = `${ev.toFixed(2)}`;
-            botVal = `<span>P ${prob.toFixed(1)}%</span> <span>R ${riskStr}</span>`;
+            botVal = prHtml;
           } else if (state.cellMode === "sev_only") {
             midVal = `S ${sev.toFixed(2)}`;
-            botVal = `EV ${ev.toFixed(2)}`;
+            botVal = `<span class="pr-lbl">EV</span> <span class="pr-val">${ev.toFixed(2)}</span>`;
           } else {
             midVal = `P ${prob.toFixed(1)}%`;
-            botVal = `S ${sev.toFixed(2)}`;
+            botVal = `<span class="pr-lbl">S</span> <span class="pr-val">${sev.toFixed(2)}</span>`;
           }
 
           rowsHtml += `
