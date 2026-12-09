@@ -247,12 +247,18 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     --purple: #7e22ce;
     --shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
     --cell-text: #0f172a;
-    --cell-sev-bg: rgba(2, 132, 199, 0.16);
+    --cell-shadow: none;
+    --cell-border: rgba(15, 23, 42, 0.18);
+    --cell-sev-bg: rgba(255, 255, 255, 0.86);
     --cell-sev-fg: #0369a1;
-    --cell-pop-bg: rgba(245, 158, 11, 0.24);
+    --cell-pop-bg: rgba(255, 255, 255, 0.86);
     --cell-pop-fg: #92400e;
+    --cell-pill-border: rgba(15, 23, 42, 0.16);
     --cell-fact-bg: #10b981;
     --cell-fact-fg: #052e16;
+    --sel-outer: #0f172a;
+    --sel-inner: #ffffff;
+    --opt-ring: #d97706;
   }
   * { box-sizing: border-box; }
   html, body {
@@ -696,8 +702,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
   .pick-card:hover { border-color: var(--primary); }
   .pick-card.selected {
-    border: 2px solid var(--primary);
-    box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.25);
+    border: 2.5px solid var(--sel-outer);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
   }
   .pick-card.opt-smart { border-top: 3px solid var(--primary); }
   .pick-card.opt-ev { border-top: 3px solid var(--gold); }
@@ -713,7 +719,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     gap: 8px;
     font-size: 12px;
     color: var(--muted);
@@ -722,11 +728,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     width: 100%;
     overflow-x: auto;
     border-radius: 10px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--cell-border);
   }
   table.heatmap {
     width: 100%;
-    min-width: 600px;
+    min-width: 650px;
     border-collapse: collapse;
     text-align: center;
     table-layout: fixed;
@@ -734,7 +740,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   table.heatmap thead tr { height: 34px; }
   table.heatmap tbody tr { height: 64px; }
   table.heatmap th, table.heatmap td {
-    border: 1px solid var(--border);
+    border: 1px solid var(--cell-border);
     padding: 0;
     vertical-align: middle;
   }
@@ -754,17 +760,23 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     cursor: pointer;
     position: relative;
     color: var(--cell-text);
+    text-shadow: var(--cell-shadow);
   }
   table.heatmap td:hover {
     z-index: 2;
-    outline: 2px solid var(--primary);
+    outline: 2px solid var(--sel-outer);
   }
   table.heatmap td.cell-optimal {
-    box-shadow: inset 0 0 0 2.5px #f59e0b;
+    box-shadow: inset 0 0 0 2.5px var(--opt-ring), inset 0 0 0 4.5px var(--sel-inner);
+    z-index: 2;
   }
   table.heatmap td.cell-selected {
-    box-shadow: inset 0 0 0 3px var(--primary), 0 0 0 1px var(--primary);
-    z-index: 3;
+    box-shadow: inset 0 0 0 3px var(--sel-outer), inset 0 0 0 5.5px var(--sel-inner), 0 2px 8px rgba(0, 0, 0, 0.25);
+    z-index: 4;
+  }
+  table.heatmap td.cell-optimal.cell-selected {
+    box-shadow: inset 0 0 0 3px var(--sel-outer), inset 0 0 0 5.5px #facc15, 0 2px 8px rgba(0, 0, 0, 0.25);
+    z-index: 4;
   }
   table.heatmap td.cell-dim { opacity: 0.30; filter: grayscale(75%); }
 
@@ -772,7 +784,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     height: 64px;
     min-height: 64px;
     max-height: 64px;
-    padding: 4px 5px;
+    padding: 4px 4px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -799,9 +811,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     border-radius: 4px;
     background: var(--cell-sev-bg);
     color: var(--cell-sev-fg);
+    border: 1px solid var(--cell-pill-border);
     font-weight: 700;
     font-size: 11px;
-    line-height: 1.15;
+    line-height: 1.1;
+    text-shadow: none;
   }
   .cell-pop-mini {
     display: inline-block;
@@ -809,9 +823,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     border-radius: 4px;
     background: var(--cell-pop-bg);
     color: var(--cell-pop-fg);
+    border: 1px solid var(--cell-pill-border);
     font-weight: 700;
     font-size: 10.5px;
-    line-height: 1.15;
+    line-height: 1.1;
+    text-shadow: none;
   }
   .cell-fact-mini {
     display: inline-block;
@@ -821,7 +837,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     color: var(--cell-fact-fg);
     font-weight: 800;
     font-size: 10.5px;
-    line-height: 1.15;
+    line-height: 1.1;
+    text-shadow: none;
   }
   .cell-mid-row {
     font-size: 14px;
@@ -971,19 +988,19 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     const PALETTE_DARK = [
       [15, 23, 42],
       [30, 58, 138],
-      [2, 132, 199],
+      [3, 105, 161],
       [13, 148, 136],
-      [16, 185, 129],
-      [245, 158, 11]
+      [5, 150, 105],
+      [217, 119, 6]
     ];
 
     const PALETTE_LIGHT = [
-      [241, 245, 249],
-      [219, 234, 254],
-      [186, 230, 253],
-      [167, 243, 208],
-      [110, 231, 183],
-      [253, 224, 71]
+      [226, 232, 240],
+      [147, 197, 253],
+      [82, 203, 250],
+      [52, 211, 153],
+      [250, 204, 21],
+      [247, 144, 29]
     ];
 
     const TIER_META = [
@@ -1092,10 +1109,16 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         r.setProperty("--purple", "#7e22ce");
         r.setProperty("--shadow", "0 2px 10px rgba(15, 23, 42, 0.06)");
         r.setProperty("--cell-text", "#0f172a");
-        r.setProperty("--cell-sev-bg", "rgba(2, 132, 199, 0.16)");
+        r.setProperty("--cell-shadow", "none");
+        r.setProperty("--cell-border", "rgba(15, 23, 42, 0.18)");
+        r.setProperty("--cell-sev-bg", "rgba(255, 255, 255, 0.86)");
         r.setProperty("--cell-sev-fg", "#0369a1");
-        r.setProperty("--cell-pop-bg", "rgba(245, 158, 11, 0.24)");
+        r.setProperty("--cell-pop-bg", "rgba(255, 255, 255, 0.86)");
         r.setProperty("--cell-pop-fg", "#92400e");
+        r.setProperty("--cell-pill-border", "rgba(15, 23, 42, 0.16)");
+        r.setProperty("--sel-outer", "#0f172a");
+        r.setProperty("--sel-inner", "#ffffff");
+        r.setProperty("--opt-ring", "#d97706");
       } else {
         r.setProperty("--card", "#161b26");
         r.setProperty("--border", "rgba(250, 250, 250, 0.16)");
@@ -1108,10 +1131,16 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         r.setProperty("--purple", "#c084fc");
         r.setProperty("--shadow", "0 4px 14px rgba(0, 0, 0, 0.25)");
         r.setProperty("--cell-text", "#f8fafc");
-        r.setProperty("--cell-sev-bg", "rgba(15, 23, 42, 0.72)");
+        r.setProperty("--cell-shadow", "0 1px 2px rgba(0, 0, 0, 0.45)");
+        r.setProperty("--cell-border", "rgba(255, 255, 255, 0.14)");
+        r.setProperty("--cell-sev-bg", "rgba(15, 23, 42, 0.78)");
         r.setProperty("--cell-sev-fg", "#38bdf8");
-        r.setProperty("--cell-pop-bg", "rgba(245, 158, 11, 0.26)");
+        r.setProperty("--cell-pop-bg", "rgba(15, 23, 42, 0.78)");
         r.setProperty("--cell-pop-fg", "#fde68a");
+        r.setProperty("--cell-pill-border", "rgba(255, 255, 255, 0.14)");
+        r.setProperty("--sel-outer", "#ffffff");
+        r.setProperty("--sel-inner", "#0f172a");
+        r.setProperty("--opt-ring", "#facc15");
       }
 
       if (shouldRerender && changed) {
@@ -1219,7 +1248,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     function heatColor(val, minV, maxV) {
       const pal = state.isLight ? PALETTE_LIGHT : PALETTE_DARK;
-      const alpha = state.isLight ? 0.88 : 0.62;
+      const alpha = state.isLight ? 0.92 : 0.78;
       const t = maxV === minV ? 0.5 : Math.max(0, Math.min(1, (val - minV) / (maxV - minV)));
       const pos = t * (pal.length - 1);
       const i = Math.min(pal.length - 2, Math.floor(pos));
@@ -1289,20 +1318,21 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
           let midVal = "";
           let botVal = "";
+          const riskStr = risk != null ? Number(risk).toFixed(1) + "%" : "—";
           if (state.cellMode === "sev_ev_pr") {
             midVal = `${ev.toFixed(2)}`;
-            botVal = `${prob.toFixed(1)}% · R${risk != null ? Math.round(risk) : "?"}`;
+            botVal = `<span>P ${prob.toFixed(1)}%</span> <span>R ${riskStr}</span>`;
           } else if (state.cellMode === "sev_pr") {
             midVal = `${sev.toFixed(2)}`;
-            botVal = `P ${prob.toFixed(1)}% · R${risk != null ? Math.round(risk) : "?"}`;
+            botVal = `<span>P ${prob.toFixed(1)}%</span> <span>R ${riskStr}</span>`;
           } else if (state.cellMode === "ev_pr") {
             midVal = `${ev.toFixed(2)}`;
-            botVal = `P ${prob.toFixed(1)}% · R${risk != null ? Math.round(risk) : "?"}`;
+            botVal = `<span>P ${prob.toFixed(1)}%</span> <span>R ${riskStr}</span>`;
           } else if (state.cellMode === "sev_only") {
-            midVal = `${sev.toFixed(2)}`;
+            midVal = `S ${sev.toFixed(2)}`;
             botVal = `EV ${ev.toFixed(2)}`;
           } else {
-            midVal = `${prob.toFixed(1)}%`;
+            midVal = `P ${prob.toFixed(1)}%`;
             botVal = `S ${sev.toFixed(2)}`;
           }
 
@@ -1321,10 +1351,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return `
         <div>
           <div class="matrix-controls" style="margin-bottom:6px;">
-            <span>Матриця <b style="color:var(--text)">7×7</b> (0–6 голів) · клік на клітинку відкриває розбір очок</span>
-            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-              <span><span style="display:inline-block;width:10px;height:10px;border:2px solid #f59e0b;vertical-align:middle;"></span> Топ вибір</span>
-              <span><span style="display:inline-block;width:10px;height:10px;border:2px solid var(--primary);vertical-align:middle;"></span> Обрано</span>
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+              <span><span style="display:inline-block;width:11px;height:11px;border:2.5px solid var(--opt-ring);vertical-align:middle;margin-right:4px;"></span>Оптимальний вибір</span>
+              <span><span style="display:inline-block;width:11px;height:11px;border:2.5px solid var(--sel-outer);vertical-align:middle;margin-right:4px;"></span>Обраний прогноз</span>
               <span><u>Підкреслено</u> = Натовп</span>
             </div>
           </div>
