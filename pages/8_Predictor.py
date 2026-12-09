@@ -22,6 +22,12 @@ st.markdown("""
         padding-bottom: 1rem !important;
         max-width: 100% !important;
     }
+    @media (max-width: 640px) {
+        .block-container {
+            padding-left: 0.35rem !important;
+            padding-right: 0.35rem !important;
+        }
+    }
     iframe[title="st.iframe"] {
         width: 100% !important;
         border: none !important;
@@ -993,6 +999,92 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .crest-wrap-lg { width: 32px; height: 32px; }
     .hero-title { font-size: 15.5px; }
   }
+
+  /* Compact full 7x7 Matrix on Mobile (zero horizontal scroll) */
+  @media (max-width: 640px) {
+    .detail-box { padding: 10px 6px; }
+    table.heatmap {
+      width: 100%;
+      min-width: 0;
+    }
+    table.heatmap thead tr { height: 28px; }
+    table.heatmap th {
+      height: 28px;
+      font-size: 11.5px;
+    }
+    table.heatmap thead th:first-child,
+    table.heatmap tbody th {
+      width: 24px;
+      font-size: 11px;
+    }
+    table.heatmap tbody tr,
+    table.heatmap tbody th,
+    table.heatmap td,
+    .cell-inner {
+      height: 58px;
+      min-height: 58px;
+      max-height: 58px;
+    }
+    .axis-corner {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      line-height: 1.05;
+      font-size: 7.8px;
+      letter-spacing: -0.02em;
+    }
+    .axis-corner .ac-sep { display: none; }
+    .cell-inner { padding: 3px 1.5px; }
+    .cell-top-row { height: 12px; gap: 1px; }
+    .cell-badges-top { gap: 1px; }
+    .cell-sev {
+      font-size: 7.4px;
+      padding: 0 1.5px;
+      border-radius: 2.5px;
+      letter-spacing: -0.03em;
+    }
+    .cell-sev .s-sp { display: none; }
+    .cell-pop-mini {
+      font-size: 7.2px;
+      padding: 0 1.5px;
+      border-radius: 2.5px;
+    }
+    .cell-pop-mini svg { display: none; }
+    .cell-badges-top.is-pop-fact .cell-pop-mini { display: none; }
+    .cell-fact-mini {
+      font-size: 7.2px;
+      padding: 0 1.5px;
+      border-radius: 2.5px;
+    }
+    .cell-mid-row {
+      font-size: 13.5px;
+      line-height: 1.05;
+      letter-spacing: -0.03em;
+    }
+    .pop-underline {
+      text-underline-offset: 2px;
+      text-decoration-thickness: 1.5px;
+    }
+    .cell-bot-row {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      font-size: 8.2px;
+      line-height: 1.08;
+      letter-spacing: -0.02em;
+    }
+    .pr-sep { display: none; }
+    .pr-pair { display: block; }
+    table.heatmap td.cell-optimal {
+      box-shadow: inset 0 0 0 1.8px var(--opt-ring), inset 0 0 0 3px var(--sel-inner);
+    }
+    table.heatmap td.cell-selected {
+      box-shadow: inset 0 0 0 2px var(--sel-outer), inset 0 0 0 3.4px var(--sel-inner);
+    }
+    table.heatmap td.cell-optimal.cell-selected {
+      box-shadow: inset 0 0 0 2px var(--sel-outer), inset 0 0 0 3.4px #facc15;
+    }
+  }
 </style>
 </head>
 <body>
@@ -1326,7 +1418,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
           // Top row: left S-EV pill (in sev_ev_pr mode), right side Popular/Actual badges
           const leftTop = state.cellMode === "sev_ev_pr"
-            ? `<span class="cell-sev">S ${sev.toFixed(2)}</span>`
+            ? `<span class="cell-sev">S<span class="s-sp"> </span>${sev.toFixed(2)}</span>`
             : `<span></span>`;
           let rightBadges = "";
           if (isPop && isFact) {
@@ -1340,7 +1432,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           let midVal = "";
           let botVal = "";
           const riskStr = risk != null ? Number(risk).toFixed(1) + "%" : "—";
-          const prHtml = `<span class="pr-lbl">P</span> <span class="pr-val">${prob.toFixed(1)}%</span><span class="pr-sep">·</span><span class="pr-lbl">R</span> <span class="pr-val">${riskStr}</span>`;
+          const prHtml = `<span class="pr-pair"><span class="pr-lbl">P</span> <span class="pr-val">${prob.toFixed(1)}%</span></span><span class="pr-sep">·</span><span class="pr-pair"><span class="pr-lbl">R</span> <span class="pr-val">${riskStr}</span></span>`;
           if (state.cellMode === "sev_ev_pr") {
             midVal = `${ev.toFixed(2)}`;
             botVal = prHtml;
@@ -1361,7 +1453,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           rowsHtml += `
             <td class="${classes.join(" ")}" style="background:${bg};" data-cell="${key}" title="${m.home_short} ${key} ${m.away_short}: Smart EV ${sev.toFixed(2)}, EV ${ev.toFixed(2)}, P ${prob.toFixed(1)}%, R ${risk}%">
               <div class="cell-inner">
-                <div class="cell-top-row">${leftTop}<span class="cell-badges-top">${rightBadges}</span></div>
+                <div class="cell-top-row">${leftTop}<span class="cell-badges-top ${isPop && isFact ? "is-pop-fact" : ""}">${rightBadges}</span></div>
                 <div class="cell-mid-row ${isPop ? "pop-underline" : ""}">${midVal}</div>
                 <div class="cell-bot-row">${botVal}</div>
               </div>
@@ -1383,7 +1475,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             <table class="heatmap">
               <thead>
                 <tr>
-                  <th>${m.away_short} \\ ${m.home_short}</th>
+                  <th><span class="axis-corner"><span class="ac-a">${m.away_short}</span><span class="ac-sep"> \\ </span><span class="ac-h">${m.home_short}</span></span></th>
                   ${Array.from({ length: maxG + 1 }, (_, h) => `<th>${h}</th>`).join("")}
                 </tr>
               </thead>
