@@ -49,7 +49,7 @@ API_BASE = "http://198.244.151.163:8000"
 POINT_TIERS = (0, 2, 3, 5, 6, 10, 15)
 
 
-def _dixon_coles_adjustment(h, a, xg_home, xg_away, rho=-0.08):
+def _dixon_coles_adjustment(h, a, xg_home, xg_away, rho=-0.025):
     if h == 0 and a == 0:
         return max(0.0, 1.0 - rho * xg_home * xg_away)
     if h == 1 and a == 0:
@@ -67,7 +67,7 @@ def _poisson_pmf(k, lam):
     return (lam ** k) * math.exp(-lam) / math.factorial(k)
 
 
-def _build_dc_matrix(xg_h, xg_a, max_g_true=10, rho=-0.08):
+def _build_dc_matrix(xg_h, xg_a, max_g_true=15, rho=-0.025):
     probs = np.zeros((max_g_true + 1, max_g_true + 1))
     for h in range(max_g_true + 1):
         ph = _poisson_pmf(h, xg_h)
@@ -115,6 +115,7 @@ def ensure_enriched_match(match):
                     if not (h_ac > 14 or a_ac > 14 or (h_ac >= 10 and a_ac >= 10)):
                         valid_actual = f"{h_ac}-{a_ac}"
     m["actual_score"] = valid_actual
+    m.setdefault("dc_rho", -0.025)
     if "popular_details" not in m or not isinstance(m.get("popular_details"), dict):
         m["popular_details"] = {s: None for s in pops}
 
@@ -122,9 +123,12 @@ def ensure_enriched_match(match):
         not m.get("prob_matrix")
         or not m.get("market_probs")
         or not m.get("pts_dist")
+        or not m.get("beat_crowd_matrix")
     )
     if need_dc:
-        dc = _build_dc_matrix(xg_h, xg_a, max_g_true=10, rho=-0.08)
+        max_gt = 15
+        rho_val = float(m["dc_rho"] if m["dc_rho"] is not None else -0.025)
+        dc = _build_dc_matrix(xg_h, xg_a, max_g_true=max_gt, rho=rho_val)
         if not m.get("prob_matrix"):
             m["prob_matrix"] = {
                 f"{h}-{a}": round(float(dc[h, a]) * 100, 1)
@@ -135,10 +139,10 @@ def ensure_enriched_match(match):
                 "home_win": round(float(np.sum(np.tril(dc, -1))) * 100, 1),
                 "draw": round(float(np.sum(np.diag(dc))) * 100, 1),
                 "away_win": round(float(np.sum(np.triu(dc, 1))) * 100, 1),
-                "over_2_5": round(float(sum(dc[h, a] for h in range(11) for a in range(11) if h + a > 2)) * 100, 1),
-                "btts": round(float(sum(dc[h, a] for h in range(1, 11) for a in range(1, 11))) * 100, 1),
-                "cs_home": round(float(sum(dc[h, 0] for h in range(11))) * 100, 1),
-                "cs_away": round(float(sum(dc[0, a] for a in range(11))) * 100, 1),
+                "over_2_5": round(float(sum(dc[h, a] for h in range(max_gt + 1) for a in range(max_gt + 1) if h + a > 2)) * 100, 1),
+                "btts": round(float(sum(dc[h, a] for h in range(1, max_gt + 1) for a in range(1, max_gt + 1))) * 100, 1),
+                "cs_home": round(float(sum(dc[h, 0] for h in range(max_gt + 1))) * 100, 1),
+                "cs_away": round(float(sum(dc[0, a] for a in range(max_gt + 1))) * 100, 1),
             }
         if not m.get("pts_dist"):
             pts_dist = {}
@@ -147,8 +151,8 @@ def ensure_enriched_match(match):
                     key = f"{hp}-{ap}"
                     is_pop = key in pops
                     buckets = {str(k): 0.0 for k in POINT_TIERS}
-                    for ht in range(11):
-                        for at in range(11):
+                    for ht in range(max_gt + 1):
+                        for at in range(max_gt + 1):
                             p_true = float(dc[ht, at])
                             pts = 0
                             if (hp - ap > 0) - (hp - ap < 0) == (ht - at > 0) - (ht - at < 0):
@@ -164,6 +168,48 @@ def ensure_enriched_match(match):
                             buckets[str(pts)] = buckets.get(str(pts), 0.0) + p_true
                     pts_dist[key] = {k: round(v * 100, 1) for k, v in buckets.items()}
             m["pts_dist"] = pts_dist
+        if not m.get("beat_crowd_matrix"):
+            pts_sheets = {}
+            for hp in range(7):
+                for ap in range(7):
+                    key = f"{hp}-{ap}"
+                    is_pop = key in pops
+                    sheet = np.zeros((max_gt + 1, max_gt + 1), dtype=float)
+                    for ht in range(max_gt + 1):
+                        for at in range(max_gt + 1):
+                            pts = 0
+                            if (hp - ap > 0) - (hp - ap < 0) == (ht - at > 0) - (ht - at < 0):
+                                pts += 3
+                            if hp == ht:
+                                pts += 2
+                            if ap == at:
+                                pts += 2
+                            if (hp - ap) == (ht - at):
+                                pts += 3
+                            if hp == ht and ap == at and not is_pop:
+                                pts += 5
+                            sheet[ht, at] = pts
+                    pts_sheets[key] = sheet
+            pop_det = m["popular_details"]
+            zipf_w = [0.40, 0.27, 0.18, 0.10, 0.05]
+            valid_pops = sorted(
+                [k for k in pops if k in pts_sheets],
+                key=lambda k: -(pop_det.get(k) or 0),
+            )
+            if valid_pops:
+                raw_w = [float(pop_det.get(k) or 0) for k in valid_pops]
+                ws = np.array(raw_w, dtype=float) if sum(raw_w) > 0 else np.array(zipf_w[:len(valid_pops)], dtype=float)
+                ws /= ws.sum()
+                crowd_sheet = sum(w * pts_sheets[k] for w, k in zip(ws, valid_pops))
+            else:
+                top_k = max(m["prob_matrix"], key=m["prob_matrix"].get)
+                crowd_sheet = pts_sheets[top_k]
+            beat_m = {}
+            for key, sheet in pts_sheets.items():
+                diff = sheet - crowd_sheet
+                win_mask = (diff > 1e-6).astype(float) + 0.5 * (np.abs(diff) <= 1e-6).astype(float)
+                beat_m[key] = round(float(np.sum(dc * win_mask)) * 100, 1)
+            m["beat_crowd_matrix"] = beat_m
 
     return m
 
@@ -1440,14 +1486,18 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return tourMap[String(state.md)] || Object.values(tourMap)[0] || { tournament: state.tour, matchday: state.md, last_updated: "Unknown", matches: [] };
     }
 
-    function calcSmartEV(ev, prob, risk) {
+    function calcSmartEV(ev, prob, risk, isPop) {
       const safety = Math.max(0, (100 - risk) / 100);
-      return ev * Math.pow(safety, 1.0) * Math.pow(1 + prob / 100, 1.25);
+      const exactPts = isPop ? 10 : 15;
+      const eExact = (prob / 100) * (exactPts / 10);
+      return ev * Math.pow(safety, 0.70) * Math.pow(1 + eExact, 0.80);
     }
 
-    function calcCapScore(ev, prob, risk) {
+    function calcCapScore(ev, prob, risk, isPop) {
       const safety = Math.max(0, (100 - risk) / 100);
-      return ev * Math.pow(safety, 1.0) * Math.pow(1 + prob / 100, 0.75);
+      const exactPts = isPop ? 10 : 15;
+      const eExact = (prob / 100) * (exactPts / 10);
+      return ev * Math.pow(safety, 0.85) * Math.pow(1 + eExact, 0.60);
     }
 
     function getActualScore(m) {
@@ -1500,12 +1550,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const evM = m.ev_matrix || {};
       const rkM = m.risk_matrix || {};
       const prM = m.prob_matrix || {};
+      const bcM = m.beat_crowd_matrix || {};
       const pops = new Set(m.popular_scores || []);
       const popDetails = m.popular_details || {};
       const keys = Object.keys(evM);
       const smartM = {};
       keys.forEach(k => {
-        smartM[k] = calcSmartEV(evM[k] || 0, prM[k] || 0, rkM[k] ?? 50);
+        smartM[k] = calcSmartEV(evM[k] || 0, prM[k] || 0, rkM[k] ?? 50, pops.has(k));
       });
 
       const isSmart = state.strategy === "smart";
@@ -1514,7 +1565,20 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       const optSmart = keys.reduce((a, b) => smartM[b] > smartM[a] ? b : a);
       const optEV = keys.reduce((a, b) => (evM[b] || 0) > (evM[a] || 0) ? b : a);
-      const bestVisible = pool.reduce((a, b) => (isSmart ? smartM[b] > smartM[a] : (evM[b] || 0) > (evM[a] || 0)) ? b : a);
+
+      let bestVisible;
+      if (!isSmart) {
+        bestVisible = pool.reduce((a, b) => (evM[b] || 0) > (evM[a] || 0) ? b : a);
+      } else {
+        const maxPoolEV = Math.max(...pool.map(k => evM[k] || 0));
+        const plateau = pool.filter(k => (evM[k] || 0) >= maxPoolEV - 0.10);
+        const candPool = plateau.length ? plateau : pool;
+        const hasCrowdEdge = Object.keys(bcM).length > 0;
+        const edgeScore = (k) => hasCrowdEdge
+          ? (((bcM[k] ?? 50) - (rkM[k] ?? 50)) / 100) + 0.02 * (smartM[k] || 0)
+          : (smartM[k] || 0);
+        bestVisible = candPool.reduce((a, b) => edgeScore(b) > edgeScore(a) ? b : a);
+      }
 
       const safePool = keys.filter(k => k !== bestVisible);
       const safe = (safePool.length ? safePool : keys).reduce((a, b) => (rkM[b] ?? 100) < (rkM[a] ?? 100) ? b : a);
@@ -1522,9 +1586,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const diffPool = keys.filter(k => !pops.has(k) && k !== bestVisible && k !== safe);
       const diff = (diffPool.length ? diffPool : keys).reduce((a, b) => (isSmart ? smartM[b] > smartM[a] : (evM[b] || 0) > (evM[a] || 0)) ? b : a);
 
-      const capScore = calcCapScore(evM[bestVisible] || 0, prM[bestVisible] || 0, rkM[bestVisible] ?? 50);
+      const capScore = calcCapScore(evM[bestVisible] || 0, prM[bestVisible] || 0, rkM[bestVisible] ?? 50, pops.has(bestVisible));
 
-      return { smartM, pops, popDetails, optSmart, optEV, bestVisible, safe, diff, capScore };
+      return { smartM, bcM, pops, popDetails, optSmart, optEV, bestVisible, safe, diff, capScore };
     }
 
     function crestHTML(url, shortCode, large = false) {
@@ -1906,9 +1970,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           <summary>ℹ️ Як працює Smart EV, Booster 2× та шкала реальних очок (0, 2, 3, 5, 6, 10, 15)</summary>
           <div class="guide-body">
             <div>
-              <b style="color:var(--text);">Smart EV &amp; Booster 2×:</b><br/>
-              • <b>Smart EV</b> зважує очікувані очки (EV) на надійність <code>(100 − Risk)/100</code> та ймовірність точного рахунку <code>(1 + Prob/100)^1.25</code>, зменшуючи просадки через нульові матчі.<br/>
-              • <b>Booster 2×</b> подвоює бали за один матч туру (від <code>0</code> до <code>30</code> очок), ранжується індексом <code>EV × Safety × (1 + Prob)^0.75</code>.
+              <b style="color:var(--text);">Smart EV (Pareto + Plateau Edge) &amp; Booster 2×:</b><br/>
+              • <b>Smart EV</b> оцінює кожну клітинку за Парето-формулою <code>EV × Safety^0.70 × (1 + P_exact × Pts_exact / 1000)^0.80</code>, а для вибору піку на плато рівних значень (<code>ΔEV ≤ 0.10</code>) максимізує перевагу над <code>Popular</code> (<code>P(≥ Popular) − Risk</code>).<br/>
+              • Імовірності рахуються по розширеній сітці <code>0..15</code> голів із Power de-vigging гострих ринків та адаптивним <code>Dixon-Coles ρ</code> для кожного матчу.<br/>
+              • <b>Booster 2×</b> подвоює бали за один матч туру (від <code>0</code> до <code>30</code> очок), ранжується індексом <code>EV × Safety^0.85 × (1 + E_exact)^0.60</code>.
             </div>
             <div>
               <b style="color:var(--text);">Усі можливі бали за 1 матч (UEFA Predictor):</b><br/>
