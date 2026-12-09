@@ -738,7 +738,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     table-layout: fixed;
   }
   table.heatmap thead tr { height: 34px; }
-  table.heatmap tbody tr { height: 64px; }
+  table.heatmap tbody tr { height: 66px; }
   table.heatmap th, table.heatmap td {
     border: 1px solid var(--cell-border);
     padding: 0;
@@ -752,11 +752,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     height: 34px;
   }
   table.heatmap tbody th {
-    height: 64px;
+    height: 66px;
     width: 44px;
   }
   table.heatmap td {
-    height: 64px;
+    height: 66px;
     cursor: pointer;
     position: relative;
     color: var(--cell-text);
@@ -781,9 +781,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   table.heatmap td.cell-dim { opacity: 0.30; filter: grayscale(75%); }
 
   .cell-inner {
-    height: 64px;
-    min-height: 64px;
-    max-height: 64px;
+    height: 66px;
+    min-height: 66px;
+    max-height: 66px;
     padding: 4px 4px;
     display: flex;
     flex-direction: column;
@@ -841,19 +841,20 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     text-shadow: none;
   }
   .cell-mid-row {
-    font-size: 14px;
+    font-size: 17.5px;
     font-weight: 900;
-    line-height: 1.1;
+    line-height: 1.05;
+    letter-spacing: -0.01em;
     text-align: center;
     white-space: nowrap;
   }
   .cell-bot-row {
-    font-size: 11.5px;
+    font-size: 9.8px;
     font-weight: 600;
-    line-height: 1.1;
+    line-height: 1.05;
     text-align: center;
     white-space: nowrap;
-    opacity: 0.9;
+    opacity: 0.86;
   }
   .pop-underline { text-decoration: underline; text-decoration-color: #d97706; }
 
