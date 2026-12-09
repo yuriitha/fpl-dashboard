@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 import json
 import math
 import re
@@ -17,13 +18,14 @@ st.markdown("""
         display: none !important;
     }
     .block-container {
-        padding-top: 1.5rem !important;
+        padding-top: 3.8rem !important;
         padding-bottom: 1rem !important;
         max-width: 100% !important;
     }
     iframe[title="st.iframe"] {
         width: 100% !important;
         border: none !important;
+        background: transparent !important;
     }
 </style>
 """, unsafe_allow_html=True)
@@ -132,19 +134,7 @@ def ensure_enriched_match(match):
     return m
 
 
-@st.cache_data(ttl=60)
-def fetch_manifest():
-    try:
-        r = requests.get(f"{API_BASE}/predictor_manifest", timeout=5)
-        if r.status_code == 200:
-            return r.json()
-    except Exception:
-        pass
-    return None
-
-
-@st.cache_data(ttl=60)
-def fetch_predictor_data(tour, md):
+def _fetch_single_md(tour, md):
     try:
         r = requests.get(f"{API_BASE}/predictor/{tour.lower()}/{md}", timeout=5)
         if r.status_code == 200:
@@ -160,61 +150,81 @@ def fetch_predictor_data(tour, md):
     return None
 
 
-manifest = fetch_manifest()
-tournaments_meta = manifest.get("tournaments", {}) if manifest else {}
+@st.cache_data(ttl=60)
+def load_all_predictor_bundle():
+    manifest = None
+    try:
+        r = requests.get(f"{API_BASE}/predictor_manifest", timeout=5)
+        if r.status_code == 200:
+            manifest = r.json()
+    except Exception:
+        pass
 
-if tournaments_meta:
-    available_tournaments = [
-        t for t in ["UCL", "UEL", "UECL", "UWCL"]
-        if t in tournaments_meta and tournaments_meta[t].get("matchdays")
-    ]
-else:
-    available_tournaments = []
-    for t in ["UCL", "UEL", "UECL", "UWCL"]:
-        try:
-            r = requests.get(f"{API_BASE}/predictor_{t.lower()}", timeout=3)
-            if r.status_code == 200:
-                available_tournaments.append(t)
-                tournaments_meta[t] = {"matchdays": [1], "current_matchday": 1}
-        except Exception:
-            pass
+    tournaments_meta = manifest.get("tournaments", {}) if manifest else {}
+    if tournaments_meta:
+        available_tournaments = [
+            t for t in ["UCL", "UEL", "UECL", "UWCL"]
+            if t in tournaments_meta and tournaments_meta[t].get("matchdays")
+        ]
+    else:
+        available_tournaments = []
+        for t in ["UCL", "UEL", "UECL", "UWCL"]:
+            try:
+                r = requests.get(f"{API_BASE}/predictor_{t.lower()}", timeout=3)
+                if r.status_code == 200:
+                    available_tournaments.append(t)
+                    tournaments_meta[t] = {"matchdays": [1], "current_matchday": 1}
+            except Exception:
+                pass
 
-if not available_tournaments:
+    if not available_tournaments:
+        return None
+
+    jobs = []
+    for tour in available_tournaments:
+        for md in tournaments_meta.get(tour, {}).get("matchdays", []):
+            jobs.append((tour, int(md)))
+
+    datasets = {tour: {} for tour in available_tournaments}
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(lambda jm: _fetch_single_md(jm[0], jm[1]), jobs))
+
+    for (tour, md), raw_data in zip(jobs, results):
+        if raw_data and raw_data.get("matches"):
+            datasets[tour][str(md)] = {
+                "tournament": raw_data.get("tournament", tour),
+                "matchday": int(raw_data.get("matchday", md)),
+                "last_updated": raw_data.get("last_updated", "Unknown"),
+                "matches": [ensure_enriched_match(m) for m in raw_data.get("matches", [])],
+            }
+
+    # Prune tournaments/matchdays without valid loaded data
+    valid_tours = []
+    valid_meta = {}
+    for tour in available_tournaments:
+        loaded_mds = sorted(int(k) for k in datasets[tour].keys())
+        if loaded_mds:
+            valid_tours.append(tour)
+            orig_curr = tournaments_meta.get(tour, {}).get("current_matchday", loaded_mds[-1])
+            curr_md = orig_curr if orig_curr in loaded_mds else loaded_mds[-1]
+            valid_meta[tour] = {"matchdays": loaded_mds, "current_matchday": curr_md}
+
+    if not valid_tours:
+        return None
+
+    return {
+        "tournaments": valid_tours,
+        "meta": valid_meta,
+        "datasets": datasets,
+    }
+
+
+bundle = load_all_predictor_bundle()
+if not bundle:
     st.warning("Немає даних Predictor. Перевірте доступність API бекенду.")
     st.stop()
 
-col_tour, col_md, col_spacer = st.columns([1.4, 1.8, 5.8])
-with col_tour:
-    selected_tournament = st.selectbox("Турнір", available_tournaments, label_visibility="collapsed")
-
-tour_info = tournaments_meta.get(selected_tournament, {})
-available_matchdays = tour_info.get("matchdays", [1])
-current_md = tour_info.get("current_matchday", available_matchdays[-1] if available_matchdays else 1)
-default_md_idx = available_matchdays.index(current_md) if current_md in available_matchdays else (len(available_matchdays) - 1)
-
-with col_md:
-    selected_md = st.selectbox(
-        "Тур",
-        available_matchdays,
-        index=default_md_idx,
-        format_func=lambda md: f"MD {md} (Поточний)" if md == current_md else f"MD {md}",
-        key=f"md_selector_{selected_tournament}_{current_md}",
-        label_visibility="collapsed",
-    )
-
-raw_data = fetch_predictor_data(selected_tournament, selected_md)
-if not raw_data or not raw_data.get("matches"):
-    st.warning(f"Немає даних для {selected_tournament} MD {selected_md}.")
-    st.stop()
-
-enriched_matches = [ensure_enriched_match(m) for m in raw_data.get("matches", [])]
-payload = {
-    "tournament": raw_data.get("tournament", selected_tournament),
-    "matchday": raw_data.get("matchday", selected_md),
-    "last_updated": raw_data.get("last_updated", "Unknown"),
-    "matches": enriched_matches,
-}
-payload_json = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
+bundle_json = json.dumps(bundle, ensure_ascii=False).replace("</", "<\\/")
 
 HTML_TEMPLATE = r"""<!DOCTYPE html>
 <html lang="uk">
@@ -223,25 +233,32 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <style>
   :root {
-    --bg: #0e1117;
-    --card: #161b26;
-    --card-2: #1c2333;
-    --border: rgba(148, 163, 184, 0.22);
-    --text: #f1f5f9;
-    --muted: #94a3b8;
-    --primary: #38bdf8;
-    --primary-fg: #082f49;
-    --gold: #f59e0b;
-    --green: #10b981;
-    --red: #f43f5e;
-    --purple: #c084fc;
-    --shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+    --bg: #ffffff;
+    --card: #ffffff;
+    --card-2: #f0f2f6;
+    --border: rgba(49, 51, 63, 0.16);
+    --text: #31333f;
+    --muted: #555867;
+    --primary: #0284c7;
+    --primary-fg: #ffffff;
+    --gold: #b45309;
+    --green: #047857;
+    --red: #be123c;
+    --purple: #7e22ce;
+    --shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+    --cell-text: #0f172a;
+    --cell-sev-bg: rgba(2, 132, 199, 0.16);
+    --cell-sev-fg: #0369a1;
+    --cell-pop-bg: rgba(245, 158, 11, 0.24);
+    --cell-pop-fg: #92400e;
+    --cell-fact-bg: #10b981;
+    --cell-fact-fg: #052e16;
   }
   * { box-sizing: border-box; }
   html, body {
     margin: 0;
     padding: 0;
-    background: transparent;
+    background: var(--bg);
     color: var(--text);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     font-size: 14px;
@@ -252,7 +269,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .app-shell {
     width: 100%;
     max-width: 100%;
-    padding: 2px 2px 12px 2px;
+    padding: 2px 2px 14px 2px;
     display: flex;
     flex-direction: column;
     gap: 14px;
@@ -358,29 +375,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .kpi-val { font-size: 20px; font-weight: 800; line-height: 1.15; }
   .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
 
-  /* Backtest Banner */
-  .backtest-bar {
-    padding: 10px 14px;
-    border-radius: 10px;
-    background: linear-gradient(90deg, rgba(16, 185, 129, 0.12), rgba(56, 189, 248, 0.10));
-    border: 1px solid rgba(16, 185, 129, 0.35);
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    font-size: 13px;
-  }
-  .bt-pills { display: flex; flex-wrap: wrap; gap: 8px; }
-  .bt-pill {
-    padding: 4px 10px;
-    border-radius: 999px;
-    background: var(--card);
-    border: 1px solid var(--border);
-    font-weight: 600;
-    font-size: 12.5px;
-  }
-
   /* Booster Podium */
   .section-head {
     display: flex;
@@ -413,8 +407,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     text-align: left;
   }
   .booster-card:hover { transform: translateY(-1px); }
-  .booster-card.rank-0 { border-color: rgba(250, 204, 21, 0.85); }
-  .booster-card.rank-1 { border-color: rgba(148, 163, 184, 0.65); }
+  .booster-card.rank-0 { border-color: rgba(245, 158, 11, 0.85); }
+  .booster-card.rank-1 { border-color: rgba(148, 163, 184, 0.70); }
   .booster-card.rank-2 { border-color: rgba(217, 119, 6, 0.70); }
   .booster-card.selected { box-shadow: 0 0 0 2px var(--primary); }
   .booster-top {
@@ -467,7 +461,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     white-space: nowrap;
   }
   .badge-underdog {
-    background: rgba(16, 185, 129, 0.16);
+    background: rgba(16, 185, 129, 0.14);
     color: var(--green);
     border: 1px solid rgba(16, 185, 129, 0.35);
   }
@@ -477,14 +471,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     border: 1px solid var(--border);
   }
   .badge-sev {
-    background: rgba(56, 189, 248, 0.16);
+    background: rgba(2, 132, 199, 0.14);
     color: var(--primary);
-    border: 1px solid rgba(56, 189, 248, 0.35);
+    border: 1px solid rgba(2, 132, 199, 0.35);
   }
   .badge-fact {
-    background: rgba(16, 185, 129, 0.20);
+    background: rgba(16, 185, 129, 0.16);
     color: var(--green);
-    border: 1px solid rgba(16, 185, 129, 0.45);
+    border: 1px solid rgba(16, 185, 129, 0.40);
   }
 
   /* Info Details */
@@ -714,7 +708,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .pick-score { font-size: 19px; font-weight: 900; }
   .pick-stats { font-size: 12px; color: var(--muted); }
 
-  /* Matrix */
+  /* Strictly 7x7 Uniform-Row Matrix */
   .matrix-controls {
     display: flex;
     flex-wrap: wrap;
@@ -732,17 +726,16 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
   table.heatmap {
     width: 100%;
+    min-width: 600px;
     border-collapse: collapse;
     text-align: center;
     table-layout: fixed;
-    min-width: 440px;
   }
-  table.heatmap.compact-5x5 {
-    min-width: 0;
-  }
+  table.heatmap thead tr { height: 34px; }
+  table.heatmap tbody tr { height: 64px; }
   table.heatmap th, table.heatmap td {
     border: 1px solid var(--border);
-    padding: 5px 3px;
+    padding: 0;
     vertical-align: middle;
   }
   table.heatmap th {
@@ -750,53 +743,102 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     color: var(--text);
     font-weight: 800;
     font-size: 12.5px;
+    height: 34px;
+  }
+  table.heatmap tbody th {
+    height: 64px;
+    width: 44px;
   }
   table.heatmap td {
+    height: 64px;
     cursor: pointer;
     position: relative;
-    transition: transform 0.1s ease;
+    color: var(--cell-text);
   }
   table.heatmap td:hover {
     z-index: 2;
-    outline: 2px solid rgba(255, 255, 255, 0.55);
+    outline: 2px solid var(--primary);
   }
   table.heatmap td.cell-optimal {
-    box-shadow: inset 0 0 0 2.5px #facc15;
+    box-shadow: inset 0 0 0 2.5px #f59e0b;
   }
   table.heatmap td.cell-selected {
-    box-shadow: inset 0 0 0 3px #38bdf8, 0 0 0 1px #38bdf8;
+    box-shadow: inset 0 0 0 3px var(--primary), 0 0 0 1px var(--primary);
     z-index: 3;
   }
-  table.heatmap td.cell-dim { opacity: 0.28; filter: grayscale(75%); }
-  .cell-main { font-size: 13.5px; font-weight: 900; line-height: 1.1; }
+  table.heatmap td.cell-dim { opacity: 0.30; filter: grayscale(75%); }
+
+  .cell-inner {
+    height: 64px;
+    min-height: 64px;
+    max-height: 64px;
+    padding: 4px 5px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: stretch;
+    overflow: hidden;
+  }
+  .cell-top-row {
+    height: 17px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2px;
+    white-space: nowrap;
+  }
+  .cell-badges-top {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    margin-left: auto;
+  }
   .cell-sev {
     display: inline-block;
-    margin-top: 2px;
-    padding: 1px 5px;
+    padding: 1px 4px;
     border-radius: 4px;
-    background: rgba(15, 23, 42, 0.72);
-    color: #38bdf8;
+    background: var(--cell-sev-bg);
+    color: var(--cell-sev-fg);
     font-weight: 700;
-    font-size: 12px;
-    line-height: 1.1;
-  }
-  .cell-sub {
-    margin-top: 2px;
-    font-size: 12px;
+    font-size: 11px;
     line-height: 1.15;
-    opacity: 0.92;
   }
-  .cell-tag-actual {
+  .cell-pop-mini {
     display: inline-block;
-    margin-top: 2px;
-    padding: 0 4px;
-    border-radius: 3px;
-    background: var(--green);
-    color: #052e16;
-    font-size: 12px;
-    font-weight: 900;
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: var(--cell-pop-bg);
+    color: var(--cell-pop-fg);
+    font-weight: 700;
+    font-size: 10.5px;
+    line-height: 1.15;
   }
-  .pop-underline { text-decoration: underline; text-decoration-color: #fbbf24; }
+  .cell-fact-mini {
+    display: inline-block;
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: var(--cell-fact-bg);
+    color: var(--cell-fact-fg);
+    font-weight: 800;
+    font-size: 10.5px;
+    line-height: 1.15;
+  }
+  .cell-mid-row {
+    font-size: 14px;
+    font-weight: 900;
+    line-height: 1.1;
+    text-align: center;
+    white-space: nowrap;
+  }
+  .cell-bot-row {
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.1;
+    text-align: center;
+    white-space: nowrap;
+    opacity: 0.9;
+  }
+  .pop-underline { text-decoration: underline; text-decoration-color: #d97706; }
 
   /* Points Distribution Inspector */
   .inspector-head {
@@ -881,7 +923,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .crowd-bar-bg {
     height: 6px;
     border-radius: 999px;
-    background: rgba(148, 163, 184, 0.2);
+    background: rgba(148, 163, 184, 0.22);
     overflow: hidden;
   }
 
@@ -914,8 +956,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .crowd-bars { grid-template-columns: 1fr; }
     .crest-wrap-lg { width: 32px; height: 32px; }
     .hero-title { font-size: 15.5px; }
-    table.heatmap td { padding: 4px 2px; }
-    .cell-main { font-size: 12.5px; }
   }
 </style>
 </head>
@@ -923,16 +963,27 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <div id="app" class="app-shell"></div>
 
   <script>
-    const DATA = __PAYLOAD_JSON__;
-    const MATCHES = DATA.matches || [];
+    const BUNDLE = __BUNDLE_JSON__;
+    const TOURNAMENTS = BUNDLE.tournaments || [];
+    const META = BUNDLE.meta || {};
+    const DATASETS = BUNDLE.datasets || {};
 
-    const PALETTE = [
+    const PALETTE_DARK = [
       [15, 23, 42],
       [30, 58, 138],
       [2, 132, 199],
       [13, 148, 136],
       [16, 185, 129],
       [245, 158, 11]
+    ];
+
+    const PALETTE_LIGHT = [
+      [241, 245, 249],
+      [219, 234, 254],
+      [186, 230, 253],
+      [167, 243, 208],
+      [110, 231, 183],
+      [253, 224, 71]
     ];
 
     const TIER_META = [
@@ -945,7 +996,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       { pts: 0,  color: "#f43f5e", label: "Нуль очок", desc: "Ні результат, ні голи команд не зійшлися" }
     ];
 
+    const defaultTour = TOURNAMENTS[0] || "UCL";
+    const defaultMd = (META[defaultTour] && META[defaultTour].current_matchday) || 1;
+
     const state = {
+      tour: defaultTour,
+      md: defaultMd,
       strategy: "smart",         // smart (default) | ev
       colorBy: "smart",          // smart (default) | ev | prob
       cellMode: "sev_ev_pr",     // sev_ev_pr | sev_pr | ev_pr | sev_only | prob_only
@@ -953,63 +1009,114 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       sortBy: "time",            // time | sev | booster
       activeMatchIdx: 0,
       selectedCell: null,
-      matrix7x7: window.innerWidth >= 640,
-      userToggledGrid: false,
       boosterPreview2x: false,
       filtersOpen: false,
       showCheatSheet: false,
       swipeAllOpen: false,
-      copied: false
+      copied: false,
+      isLight: true,
+      themeSig: ""
     };
 
     // ======================== THEME & AUTO-HEIGHT SYNC ========================
-    function parseRgb(str) {
-      const m = String(str || "").match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
-      return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+    function parseRgba(str) {
+      const m = String(str || "").match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([0-9.]+))?\)/);
+      if (!m) return null;
+      const a = m[4] !== undefined ? Number(m[4]) : 1;
+      return [Number(m[1]), Number(m[2]), Number(m[3]), a];
     }
 
-    function syncThemeFromParent() {
+    function detectParentTheme() {
+      let bgRgb = null;
+      let textRgb = null;
+      let secRgb = null;
       try {
         const doc = window.parent.document;
-        const appRoot = doc.querySelector('[data-testid="stAppViewContainer"]') || doc.body;
-        const cs = window.parent.getComputedStyle(appRoot);
-        const bgRgb = parseRgb(cs.backgroundColor);
-        const textRgb = parseRgb(cs.color);
-        if (bgRgb) {
-          const lum = (0.299 * bgRgb[0] + 0.587 * bgRgb[1] + 0.114 * bgRgb[2]) / 255;
-          const isLight = lum > 0.55;
-          const r = document.documentElement.style;
-          if (isLight) {
-            r.setProperty("--bg", "#ffffff");
-            r.setProperty("--card", "#f8fafc");
-            r.setProperty("--card-2", "#f1f5f9");
-            r.setProperty("--border", "rgba(15, 23, 42, 0.14)");
-            r.setProperty("--text", textRgb ? `rgb(${textRgb.join(",")})` : "#0f172a");
-            r.setProperty("--muted", "#475569");
-            r.setProperty("--primary", "#0284c7");
-            r.setProperty("--primary-fg", "#ffffff");
-            r.setProperty("--gold", "#b45309");
-            r.setProperty("--green", "#047857");
-            r.setProperty("--red", "#be123c");
-            r.setProperty("--purple", "#7e22ce");
-            r.setProperty("--shadow", "0 2px 10px rgba(15, 23, 42, 0.06)");
-          } else {
-            r.setProperty("--bg", "#0e1117");
-            r.setProperty("--card", "#161b26");
-            r.setProperty("--card-2", "#1e2636");
-            r.setProperty("--border", "rgba(148, 163, 184, 0.22)");
-            r.setProperty("--text", textRgb ? `rgb(${textRgb.join(",")})` : "#f1f5f9");
-            r.setProperty("--muted", "#94a3b8");
-            r.setProperty("--primary", "#38bdf8");
-            r.setProperty("--primary-fg", "#082f49");
-            r.setProperty("--gold", "#fbbf24");
-            r.setProperty("--green", "#10b981");
-            r.setProperty("--red", "#fb7185");
-            r.setProperty("--purple", "#c084fc");
-            r.setProperty("--shadow", "0 4px 14px rgba(0, 0, 0, 0.25)");
+        const candidates = [
+          doc.querySelector('[data-testid="stApp"]'),
+          doc.body,
+          doc.querySelector('[data-testid="stHeader"]'),
+          doc.querySelector('[data-testid="stAppViewContainer"]')
+        ];
+        for (const el of candidates) {
+          if (!el) continue;
+          const cs = window.parent.getComputedStyle(el);
+          const parsed = parseRgba(cs.backgroundColor);
+          if (parsed && parsed[3] >= 0.1) {
+            bgRgb = parsed;
+            textRgb = parseRgba(cs.color);
+            break;
           }
         }
+        const sb = doc.querySelector('[data-testid="stSidebar"] > div') || doc.querySelector('[data-testid="stSidebar"]');
+        if (sb) {
+          const parsedSb = parseRgba(window.parent.getComputedStyle(sb).backgroundColor);
+          if (parsedSb && parsedSb[3] >= 0.1) secRgb = parsedSb;
+        }
       } catch (_) {}
+
+      let isLight;
+      if (bgRgb) {
+        const lum = (0.299 * bgRgb[0] + 0.587 * bgRgb[1] + 0.114 * bgRgb[2]) / 255;
+        isLight = lum > 0.55;
+      } else {
+        isLight = !(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      }
+
+      const bgStr = bgRgb ? `rgb(${bgRgb[0]}, ${bgRgb[1]}, ${bgRgb[2]})` : (isLight ? "#ffffff" : "#0e1117");
+      const textStr = textRgb ? `rgb(${textRgb[0]}, ${textRgb[1]}, ${textRgb[2]})` : (isLight ? "#31333f" : "#fafafa");
+      const secStr = secRgb ? `rgb(${secRgb[0]}, ${secRgb[1]}, ${secRgb[2]})` : (isLight ? "#f0f2f6" : "#262730");
+      return { isLight, bgStr, textStr, secStr, sig: `${isLight}|${bgStr}|${secStr}` };
+    }
+
+    function applyTheme(shouldRerender = false) {
+      const info = detectParentTheme();
+      const changed = info.sig !== state.themeSig;
+      state.themeSig = info.sig;
+      state.isLight = info.isLight;
+
+      const r = document.documentElement.style;
+      r.setProperty("--bg", info.bgStr);
+      r.setProperty("--text", info.textStr);
+      r.setProperty("--card-2", info.secStr);
+
+      if (info.isLight) {
+        r.setProperty("--card", "#ffffff");
+        r.setProperty("--border", "rgba(49, 51, 63, 0.16)");
+        r.setProperty("--muted", "#555867");
+        r.setProperty("--primary", "#0284c7");
+        r.setProperty("--primary-fg", "#ffffff");
+        r.setProperty("--gold", "#b45309");
+        r.setProperty("--green", "#047857");
+        r.setProperty("--red", "#be123c");
+        r.setProperty("--purple", "#7e22ce");
+        r.setProperty("--shadow", "0 2px 10px rgba(15, 23, 42, 0.06)");
+        r.setProperty("--cell-text", "#0f172a");
+        r.setProperty("--cell-sev-bg", "rgba(2, 132, 199, 0.16)");
+        r.setProperty("--cell-sev-fg", "#0369a1");
+        r.setProperty("--cell-pop-bg", "rgba(245, 158, 11, 0.24)");
+        r.setProperty("--cell-pop-fg", "#92400e");
+      } else {
+        r.setProperty("--card", "#161b26");
+        r.setProperty("--border", "rgba(250, 250, 250, 0.16)");
+        r.setProperty("--muted", "#94a3b8");
+        r.setProperty("--primary", "#38bdf8");
+        r.setProperty("--primary-fg", "#082f49");
+        r.setProperty("--gold", "#fbbf24");
+        r.setProperty("--green", "#10b981");
+        r.setProperty("--red", "#fb7185");
+        r.setProperty("--purple", "#c084fc");
+        r.setProperty("--shadow", "0 4px 14px rgba(0, 0, 0, 0.25)");
+        r.setProperty("--cell-text", "#f8fafc");
+        r.setProperty("--cell-sev-bg", "rgba(15, 23, 42, 0.72)");
+        r.setProperty("--cell-sev-fg", "#38bdf8");
+        r.setProperty("--cell-pop-bg", "rgba(245, 158, 11, 0.26)");
+        r.setProperty("--cell-pop-fg", "#fde68a");
+      }
+
+      if (shouldRerender && changed) {
+        render();
+      }
     }
 
     function updateFrameHeight() {
@@ -1027,6 +1134,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     // ======================== MATH & DATA HELPERS ========================
+    function getActiveDataset() {
+      const tourMap = DATASETS[state.tour] || {};
+      return tourMap[String(state.md)] || Object.values(tourMap)[0] || { tournament: state.tour, matchday: state.md, last_updated: "Unknown", matches: [] };
+    }
+
     function calcSmartEV(ev, prob, risk) {
       const safety = Math.max(0, (100 - risk) / 100);
       return ev * Math.pow(safety, 1.0) * Math.pow(1 + prob / 100, 1.25);
@@ -1093,21 +1205,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const diffPool = keys.filter(k => !pops.has(k) && k !== bestVisible && k !== safe);
       const diff = (diffPool.length ? diffPool : keys).reduce((a, b) => (isSmart ? smartM[b] > smartM[a] : (evM[b] || 0) > (evM[a] || 0)) ? b : a);
 
-      const topCrowd = Object.entries(popDetails)
-        .sort((a, b) => (b[1] || 0) - (a[1] || 0))[0]?.[0] || (m.popular_scores || [])[0] || optEV;
+      const capScore = calcCapScore(evM[bestVisible] || 0, prM[bestVisible] || 0, rkM[bestVisible] ?? 50);
 
-      // Booster candidate uses active strategy's bestVisible pick
-      const bKey = bestVisible;
-      const capScore = calcCapScore(evM[bKey] || 0, prM[bKey] || 0, rkM[bKey] ?? 50);
-
-      return {
-        smartM, pops, popDetails, optSmart, optEV, bestVisible, safe, diff, topCrowd, capScore
-      };
-    }
-
-    const ANALYZED_CACHE = new Map();
-    function getAnalyzed() {
-      return MATCHES.map((m, idx) => ({ idx, m, a: analyzeMatch(m) }));
+      return { smartM, pops, popDetails, optSmart, optEV, bestVisible, safe, diff, capScore };
     }
 
     function crestHTML(url, shortCode, large = false) {
@@ -1118,14 +1218,16 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     function heatColor(val, minV, maxV) {
+      const pal = state.isLight ? PALETTE_LIGHT : PALETTE_DARK;
+      const alpha = state.isLight ? 0.88 : 0.62;
       const t = maxV === minV ? 0.5 : Math.max(0, Math.min(1, (val - minV) / (maxV - minV)));
-      const pos = t * (PALETTE.length - 1);
-      const i = Math.min(PALETTE.length - 2, Math.floor(pos));
+      const pos = t * (pal.length - 1);
+      const i = Math.min(pal.length - 2, Math.floor(pos));
       const f = pos - i;
-      const r = Math.round(PALETTE[i][0] + (PALETTE[i + 1][0] - PALETTE[i][0]) * f);
-      const g = Math.round(PALETTE[i][1] + (PALETTE[i + 1][1] - PALETTE[i][1]) * f);
-      const b = Math.round(PALETTE[i][2] + (PALETTE[i + 1][2] - PALETTE[i][2]) * f);
-      return `rgba(${r}, ${g}, ${b}, 0.62)`;
+      const r = Math.round(pal[i][0] + (pal[i + 1][0] - pal[i][0]) * f);
+      const g = Math.round(pal[i][1] + (pal[i + 1][1] - pal[i][1]) * f);
+      const b = Math.round(pal[i][2] + (pal[i + 1][2] - pal[i][2]) * f);
+      return `rgba(${r}, ${g}, ${b}, ${alpha})`;
     }
 
     function crowdBadgeHTML(m, a, scoreKey) {
@@ -1136,9 +1238,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return `<span class="badge badge-underdog">✨ +5 Underdog</span>`;
     }
 
-    // ======================== RENDER FUNCTIONS ========================
+    // ======================== 7x7 UNIFORM-HEIGHT MATRIX ========================
     function renderMatrix(m, a, selectedKey) {
-      const maxG = state.matrix7x7 ? 6 : 4;
+      const maxG = 6; // Always 7x7 (0-6 goals)
       const evM = m.ev_matrix || {};
       const rkM = m.risk_matrix || {};
       const prM = m.prob_matrix || {};
@@ -1163,6 +1265,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           const risk = rkM[key];
           const isPop = a.pops.has(key);
           const popPct = a.popDetails[key];
+          const isFact = (m.actual_score === key);
           const colorVal = state.colorBy === "ev" ? ev : state.colorBy === "prob" ? prob : sev;
           const bg = heatColor(colorVal, minV, maxV);
 
@@ -1171,41 +1274,46 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           if (key === a.bestVisible) classes.push("cell-optimal");
           if (key === selectedKey) classes.push("cell-selected");
 
-          let inner = "";
-          if (state.cellMode === "sev_ev_pr") {
-            inner = `
-              <div class="cell-sev">S ${sev.toFixed(2)}</div>
-              <div class="cell-main ${isPop ? "pop-underline" : ""}">${ev.toFixed(2)}</div>
-              <div class="cell-sub"><b>${prob.toFixed(1)}%</b> · R${risk != null ? Math.round(risk) : "?"}</div>
-            `;
-          } else if (state.cellMode === "sev_pr") {
-            inner = `
-              <div class="cell-main ${isPop ? "pop-underline" : ""}" style="color:#7dd3fc;">${sev.toFixed(2)}</div>
-              <div class="cell-sub">P ${prob.toFixed(1)}% · R${risk != null ? Math.round(risk) : "?"}</div>
-            `;
-          } else if (state.cellMode === "ev_pr") {
-            inner = `
-              <div class="cell-main ${isPop ? "pop-underline" : ""}">${ev.toFixed(2)}</div>
-              <div class="cell-sub">P ${prob.toFixed(1)}% · R${risk != null ? Math.round(risk) : "?"}</div>
-            `;
-          } else if (state.cellMode === "sev_only") {
-            inner = `
-              <div class="cell-main ${isPop ? "pop-underline" : ""}" style="color:#7dd3fc;">${sev.toFixed(2)}</div>
-              <div class="cell-sub">EV ${ev.toFixed(2)}</div>
-            `;
-          } else {
-            inner = `
-              <div class="cell-main ${isPop ? "pop-underline" : ""}">${prob.toFixed(1)}%</div>
-              <div class="cell-sub">S ${sev.toFixed(2)}</div>
-            `;
-          }
-          if (m.actual_score === key) {
-            inner += `<div class="cell-tag-actual">ФАКТ</div>`;
-          } else if (isPop && popPct != null && state.cellMode !== "prob_only") {
-            inner += `<div style="font-size:12px;color:#fcd34d;font-weight:700;line-height:1.1;">👥${popPct}%</div>`;
+          // Top row: left S-EV pill (in sev_ev_pr mode), right side Popular/Actual badges
+          const leftTop = state.cellMode === "sev_ev_pr"
+            ? `<span class="cell-sev">S ${sev.toFixed(2)}</span>`
+            : `<span></span>`;
+          let rightBadges = "";
+          if (isPop && isFact) {
+            rightBadges = `<span class="cell-pop-mini">👥${popPct != null ? popPct + "%" : ""}</span><span class="cell-fact-mini">✓</span>`;
+          } else if (isFact) {
+            rightBadges = `<span class="cell-fact-mini">✓ ФАКТ</span>`;
+          } else if (isPop) {
+            rightBadges = `<span class="cell-pop-mini">👥${popPct != null ? popPct + "%" : ""}</span>`;
           }
 
-          rowsHtml += `<td class="${classes.join(" ")}" style="background:${bg};" data-cell="${key}" title="${m.home_short} ${key} ${m.away_short}: Smart EV ${sev.toFixed(2)}, EV ${ev.toFixed(2)}, P ${prob.toFixed(1)}%, R ${risk}%">${inner}</td>`;
+          let midVal = "";
+          let botVal = "";
+          if (state.cellMode === "sev_ev_pr") {
+            midVal = `${ev.toFixed(2)}`;
+            botVal = `${prob.toFixed(1)}% · R${risk != null ? Math.round(risk) : "?"}`;
+          } else if (state.cellMode === "sev_pr") {
+            midVal = `${sev.toFixed(2)}`;
+            botVal = `P ${prob.toFixed(1)}% · R${risk != null ? Math.round(risk) : "?"}`;
+          } else if (state.cellMode === "ev_pr") {
+            midVal = `${ev.toFixed(2)}`;
+            botVal = `P ${prob.toFixed(1)}% · R${risk != null ? Math.round(risk) : "?"}`;
+          } else if (state.cellMode === "sev_only") {
+            midVal = `${sev.toFixed(2)}`;
+            botVal = `EV ${ev.toFixed(2)}`;
+          } else {
+            midVal = `${prob.toFixed(1)}%`;
+            botVal = `S ${sev.toFixed(2)}`;
+          }
+
+          rowsHtml += `
+            <td class="${classes.join(" ")}" style="background:${bg};" data-cell="${key}" title="${m.home_short} ${key} ${m.away_short}: Smart EV ${sev.toFixed(2)}, EV ${ev.toFixed(2)}, P ${prob.toFixed(1)}%, R ${risk}%">
+              <div class="cell-inner">
+                <div class="cell-top-row">${leftTop}<span class="cell-badges-top">${rightBadges}</span></div>
+                <div class="cell-mid-row ${isPop ? "pop-underline" : ""}">${midVal}</div>
+                <div class="cell-bot-row">${botVal}</div>
+              </div>
+            </td>`;
         }
         rowsHtml += `</tr>`;
       }
@@ -1213,18 +1321,15 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return `
         <div>
           <div class="matrix-controls" style="margin-bottom:6px;">
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <span>Сітка: <b style="color:var(--text)">${maxG + 1}×${maxG + 1}</b> (0–${maxG} голів)</span>
-              <button type="button" id="btn-grid-size" class="sort-btn">${state.matrix7x7 ? "Компакт 5×5" : "Повна 7×7"}</button>
-            </div>
+            <span>Матриця <b style="color:var(--text)">7×7</b> (0–6 голів) · клік на клітинку відкриває розбір очок</span>
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-              <span><span style="display:inline-block;width:10px;height:10px;border:2px solid #facc15;vertical-align:middle;"></span> Топ вибір</span>
-              <span><span style="display:inline-block;width:10px;height:10px;border:2px solid #38bdf8;vertical-align:middle;"></span> Обрано</span>
+              <span><span style="display:inline-block;width:10px;height:10px;border:2px solid #f59e0b;vertical-align:middle;"></span> Топ вибір</span>
+              <span><span style="display:inline-block;width:10px;height:10px;border:2px solid var(--primary);vertical-align:middle;"></span> Обрано</span>
               <span><u>Підкреслено</u> = Натовп</span>
             </div>
           </div>
           <div class="matrix-scroll">
-            <table class="heatmap ${state.matrix7x7 ? "" : "compact-5x5"}">
+            <table class="heatmap">
               <thead>
                 <tr>
                   <th>${m.away_short} \\ ${m.home_short}</th>
@@ -1238,17 +1343,21 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       `;
     }
 
+    // ======================== MAIN RENDER ========================
     function render() {
-      const items = getAnalyzed();
+      const ds = getActiveDataset();
+      const MATCHES = ds.matches || [];
+      const items = MATCHES.map((m, idx) => ({ idx, m, a: analyzeMatch(m) }));
       if (!items.length) return;
 
-      // Top 3 Boosters (ranked by calcCapScore on bestVisible pick)
-      const boosterRanking = [...items]
-        .sort((x, y) => y.a.capScore - x.a.capScore);
+      const tourMeta = META[state.tour] || { matchdays: [state.md], current_matchday: state.md };
+      const availMds = tourMeta.matchdays || [state.md];
+      const currMd = tourMeta.current_matchday;
+
+      const boosterRanking = [...items].sort((x, y) => y.a.capScore - x.a.capScore);
       const boosterRankMap = new Map();
       boosterRanking.slice(0, 3).forEach((it, rankIdx) => boosterRankMap.set(it.idx, rankIdx));
 
-      // Sort Master List
       const sortedMaster = [...items];
       if (state.sortBy === "sev") {
         sortedMaster.sort((x, y) => (y.a.smartM[y.a.bestVisible] || 0) - (x.a.smartM[x.a.bestVisible] || 0));
@@ -1266,21 +1375,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         ? state.selectedCell
         : aa.bestVisible;
 
-      // Tour KPI calculations (with Top-1 Booster 2x)
+      // Tour KPI totals (no Backtest bar)
       const top1BoosterIdx = boosterRanking[0]?.idx ?? 0;
       let totalSev = 0, totalEv = 0, sumSafety = 0, underdogCnt = 0;
-      let finCnt = 0, actSmart = 0, actEv = 0, actCrowd = 0;
-
-      // Booster IDs per strategy for fair Backtest comparison
-      const bestBoosterSmartIdx = [...items].sort((x, y) =>
-        calcCapScore(y.m.ev_matrix[y.a.optSmart] || 0, y.m.prob_matrix[y.a.optSmart] || 0, y.m.risk_matrix[y.a.optSmart] ?? 50) -
-        calcCapScore(x.m.ev_matrix[x.a.optSmart] || 0, x.m.prob_matrix[x.a.optSmart] || 0, x.m.risk_matrix[x.a.optSmart] ?? 50)
-      )[0]?.idx ?? 0;
-      const bestBoosterEvIdx = [...items].sort((x, y) =>
-        calcCapScore(y.m.ev_matrix[y.a.optEV] || 0, y.m.prob_matrix[y.a.optEV] || 0, y.m.risk_matrix[y.a.optEV] ?? 50) -
-        calcCapScore(x.m.ev_matrix[x.a.optEV] || 0, x.m.prob_matrix[x.a.optEV] || 0, x.m.risk_matrix[x.a.optEV] ?? 50)
-      )[0]?.idx ?? 0;
-
       items.forEach(({ idx, m, a }) => {
         const k = a.bestVisible;
         const mult = idx === top1BoosterIdx ? 2 : 1;
@@ -1288,13 +1385,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         totalEv += (m.ev_matrix[k] || 0) * mult;
         sumSafety += 100 - (m.risk_matrix[k] ?? 50);
         if (!a.pops.has(k)) underdogCnt += 1;
-
-        if (m.actual_score) {
-          finCnt += 1;
-          actSmart += (scoreActualPoints(a.optSmart, m.actual_score, a.pops) || 0) * (idx === bestBoosterSmartIdx ? 2 : 1);
-          actEv += (scoreActualPoints(a.optEV, m.actual_score, a.pops) || 0) * (idx === bestBoosterEvIdx ? 2 : 1);
-          actCrowd += (scoreActualPoints(a.topCrowd, m.actual_score, a.pops) || 0) * (idx === top1BoosterIdx ? 2 : 1);
-        }
       });
       const avgSafety = (sumSafety / items.length).toFixed(1);
 
@@ -1308,18 +1398,21 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const cSafety = +(100 - cRisk).toFixed(1);
       const actualPtsForCell = am.actual_score ? scoreActualPoints(cellKey, am.actual_score, aa.pops) : null;
 
-      // Market probs for selected match
       const mp = am.market_probs || { home_win: 0, draw: 0, away_win: 0, over_2_5: 0, btts: 0, cs_home: 0, cs_away: 0 };
-
-      // Crowd list for selected match
       const crowdEntries = Object.entries(aa.popDetails).sort((x, y) => (y[1] || 0) - (x[1] || 0));
 
       const app = document.getElementById("app");
       app.innerHTML = `
-        <!-- Toolbar -->
+        <!-- Unified Toolbar (Tournament + Matchday + Strategy + Actions) -->
         <section class="card toolbar">
           <div class="toolbar-top">
             <div class="toolbar-left">
+              <select id="sel-tour" class="sel" title="Турнір">
+                ${TOURNAMENTS.map(t => `<option value="${t}" ${t === state.tour ? "selected" : ""}>${t}</option>`).join("")}
+              </select>
+              <select id="sel-md" class="sel" title="Тур (Matchday)">
+                ${availMds.map(md => `<option value="${md}" ${Number(md) === Number(state.md) ? "selected" : ""}>MD ${md}${Number(md) === Number(currMd) ? " (Поточний)" : ""}</option>`).join("")}
+              </select>
               <select id="sel-strategy" class="sel" title="Основна стратегія відбору">
                 <option value="smart" ${state.strategy === "smart" ? "selected" : ""}>🧠 Збалансована (Smart EV)</option>
                 <option value="ev" ${state.strategy === "ev" ? "selected" : ""}>🎯 Класична (Max EV)</option>
@@ -1328,7 +1421,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               <button type="button" id="btn-copy" class="btn">${state.copied ? "✅ Скопійовано!" : "📋 Копіювати прогнози"}</button>
             </div>
             <div class="toolbar-right">
-              <span style="font-size:12px;color:var(--muted);">Оновлено: <b style="color:var(--text)">${DATA.last_updated}</b></span>
+              <span style="font-size:12px;color:var(--muted);">Оновлено: <b style="color:var(--text)">${ds.last_updated}</b></span>
               <button type="button" id="btn-filters" class="btn mobile-only ${state.filtersOpen ? "active" : ""}">⚙️ Фільтри</button>
             </div>
           </div>
@@ -1387,21 +1480,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           </div>
         </section>
 
-        ${finCnt > 0 ? `
-          <section class="backtest-bar tabular">
-            <div><b>✅ Факт / Backtest (${finCnt}/${items.length} завершено, з урахуванням 2×):</b></div>
-            <div class="bt-pills">
-              <span class="bt-pill" style="border-color:var(--primary);">🧠 Smart EV: <b style="color:var(--green);">${actSmart} оч.</b></span>
-              <span class="bt-pill">🎯 Max EV: <b>${actEv} оч.</b></span>
-              <span class="bt-pill">👥 Натовп UEFA: <b>${actCrowd} оч.</b></span>
-            </div>
-          </section>
-        ` : ""}
-
         ${state.showCheatSheet ? `
           <section class="card cheatsheet-wrap">
             <div class="section-head">
-              <div class="section-title">📄 Шпаргалка туру — всі ${items.length} матчів (клік відкриває матч)</div>
+              <div class="section-title">📄 Шпаргалка туру — ${state.tour} MD${state.md} (${items.length} матчів, клік відкриває матч)</div>
               <button type="button" id="btn-close-cs" class="sort-btn">Згорнути ✕</button>
             </div>
             <table class="cs-table tabular">
@@ -1416,13 +1498,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   <th>EV</th>
                   <th>P% / R%</th>
                   <th>Натовп / Бонус</th>
-                  ${finCnt > 0 ? "<th>Факт</th>" : ""}
                 </tr>
               </thead>
               <tbody>
                 ${sortedMaster.map(({ idx, m, a }) => {
                   const k = a.bestVisible;
-                  const actP = m.actual_score ? scoreActualPoints(k, m.actual_score, a.pops) : null;
                   return `
                     <tr data-pick-match="${idx}">
                       <td>${formatKyivTime(m)}</td>
@@ -1434,7 +1514,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                       <td style="font-weight:700;">${(m.ev_matrix[k] || 0).toFixed(2)}</td>
                       <td>${m.prob_matrix[k]}% / ${m.risk_matrix[k]}%</td>
                       <td>${crowdBadgeHTML(m, a, k)}</td>
-                      ${finCnt > 0 ? `<td>${m.actual_score ? `<span class="badge badge-fact">${m.actual_score} (+${actP})</span>` : "—"}</td>` : ""}
                     </tr>
                   `;
                 }).join("")}
@@ -1569,7 +1648,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
               <div>
                 <div class="prob-bar">
-                  <div style="width:${mp.home_win}%;background:#38bdf8;" title="П1 ${mp.home_win}%"></div>
+                  <div style="width:${mp.home_win}%;background:#0284c7;" title="П1 ${mp.home_win}%"></div>
                   <div style="width:${mp.draw}%;background:#94a3b8;" title="Нічия ${mp.draw}%"></div>
                   <div style="width:${mp.away_win}%;background:#f59e0b;" title="П2 ${mp.away_win}%"></div>
                 </div>
@@ -1602,7 +1681,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 }).join("")}
               </div>
 
-              <!-- Interactive Heatmap -->
+              <!-- Interactive 7x7 Heatmap -->
               ${renderMatrix(am, aa, cellKey)}
             </div>
 
@@ -1719,12 +1798,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         render();
         return;
       }
-      if (e.target.closest("#btn-grid-size")) {
-        state.userToggledGrid = true;
-        state.matrix7x7 = !state.matrix7x7;
-        render();
-        return;
-      }
       if (e.target.closest("#btn-toggle-2x")) {
         state.boosterPreview2x = !state.boosterPreview2x;
         render();
@@ -1736,14 +1809,16 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         return;
       }
       if (e.target.closest("#btn-copy")) {
-        const items = getAnalyzed();
+        const ds = getActiveDataset();
+        const items = (ds.matches || []).map((m, idx) => ({ idx, m, a: analyzeMatch(m) }));
+        if (!items.length) return;
         const topB = [...items].sort((x, y) => y.a.capScore - x.a.capScore)[0];
         const lines = items.map(({ idx, m, a }) => {
           const k = a.bestVisible;
           const bTag = idx === topB.idx ? " [BOOSTER 2x]" : "";
           return `${m.home_team} vs ${m.away_team}: ${k} (S-EV ${(a.smartM[k] || 0).toFixed(2)}, EV ${(m.ev_matrix[k] || 0).toFixed(2)})${bTag}`;
         });
-        const text = `${DATA.tournament} MD${DATA.matchday} (${state.strategy === "smart" ? "Smart EV" : "Max EV"}):\n` + lines.join("\n");
+        const text = `${ds.tournament} MD${ds.matchday} (${state.strategy === "smart" ? "Smart EV" : "Max EV"}):\n` + lines.join("\n");
         if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
         state.copied = true;
         render();
@@ -1752,7 +1827,18 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     });
 
     document.addEventListener("change", (e) => {
-      if (e.target.id === "sel-strategy") {
+      if (e.target.id === "sel-tour") {
+        state.tour = e.target.value;
+        state.md = (META[state.tour] && META[state.tour].current_matchday) || 1;
+        state.activeMatchIdx = 0;
+        state.selectedCell = null;
+        render();
+      } else if (e.target.id === "sel-md") {
+        state.md = Number(e.target.value);
+        state.activeMatchIdx = 0;
+        state.selectedCell = null;
+        render();
+      } else if (e.target.id === "sel-strategy") {
         state.strategy = e.target.value;
         state.selectedCell = null;
         render();
@@ -1777,26 +1863,25 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
     });
 
-    window.addEventListener("resize", () => {
-      if (!state.userToggledGrid) {
-        const should7x7 = window.innerWidth >= 640;
-        if (should7x7 !== state.matrix7x7) {
-          state.matrix7x7 = should7x7;
-          render();
-          return;
-        }
-      }
-      updateFrameHeight();
-    });
+    window.addEventListener("resize", () => updateFrameHeight());
 
-    syncThemeFromParent();
+    applyTheme(false);
     try {
       const obs = new ResizeObserver(() => updateFrameHeight());
       obs.observe(document.getElementById("app"));
-      const pObs = new MutationObserver(() => syncThemeFromParent());
+      const pObs = new MutationObserver(() => applyTheme(true));
       pObs.observe(window.parent.document.documentElement, { attributes: true, attributeFilter: ["class", "style"] });
       pObs.observe(window.parent.document.body, { attributes: true, attributeFilter: ["class", "style"] });
+      const stApp = window.parent.document.querySelector('[data-testid="stApp"]');
+      if (stApp) pObs.observe(stApp, { attributes: true, attributeFilter: ["class", "style"] });
     } catch (_) {}
+
+    if (window.matchMedia) {
+      try {
+        window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applyTheme(true));
+      } catch (_) {}
+    }
+    setInterval(() => applyTheme(true), 1000);
 
     render();
   </script>
@@ -1804,5 +1889,5 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 </html>
 """
 
-rendered_html = HTML_TEMPLATE.replace("__PAYLOAD_JSON__", payload_json)
+rendered_html = HTML_TEMPLATE.replace("__BUNDLE_JSON__", bundle_json)
 components.html(rendered_html, height=1200, scrolling=False)
