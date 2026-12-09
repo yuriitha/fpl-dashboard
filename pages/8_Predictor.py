@@ -1486,9 +1486,30 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return tourMap[String(state.md)] || Object.values(tourMap)[0] || { tournament: state.tour, matchday: state.md, last_updated: "Unknown", matches: [] };
     }
 
-    function calcSmartEV(ev, prob, risk) {
-      const safety = Math.max(0, (100 - risk) / 100);
-      return ev * Math.pow(safety, 0.80) * Math.pow(1 + prob / 100, 1.15);
+    function calcCrraUtility(distObj, gamma = 0.82) {
+      if (!distObj) return null;
+      const tiers = [0, 2, 3, 5, 6, 10, 15];
+      let sumProb = 0;
+      let u = 0;
+      for (let i = 0; i < tiers.length; i++) {
+        const pts = tiers[i];
+        const p = (distObj[String(pts)] || 0) / 100;
+        if (p > 0) {
+          sumProb += p;
+          u += p * Math.pow(1 + pts, gamma);
+        }
+      }
+      return sumProb > 0 ? u : null;
+    }
+
+    function calcSmartEV(ev, prob, risk, distObj = null, beatCrowd = null) {
+      const crra = calcCrraUtility(distObj, 0.82);
+      const base = crra !== null
+        ? crra
+        : (ev * Math.pow(Math.max(0, (100 - risk) / 100), 0.80) * Math.pow(1 + prob / 100, 0.50));
+      const probBoost = Math.pow(1 + (prob || 0) / 100, 0.65);
+      const crowdTilt = beatCrowd != null ? (1 + 0.40 * ((beatCrowd - 50) / 100)) : 1;
+      return base * probBoost * crowdTilt;
     }
 
     function calcCapScore(ev, prob, risk) {
@@ -1546,13 +1567,21 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const evM = m.ev_matrix || {};
       const rkM = m.risk_matrix || {};
       const prM = m.prob_matrix || {};
+      const pdM = m.pts_dist || {};
       const bcM = m.beat_crowd_matrix || {};
       const pops = new Set(m.popular_scores || []);
       const popDetails = m.popular_details || {};
       const keys = Object.keys(evM);
+      const hasCrowdEdge = Object.keys(bcM).length > 0;
       const smartM = {};
       keys.forEach(k => {
-        smartM[k] = calcSmartEV(evM[k] || 0, prM[k] || 0, rkM[k] ?? 50);
+        smartM[k] = calcSmartEV(
+          evM[k] || 0,
+          prM[k] || 0,
+          rkM[k] ?? 50,
+          pdM[k] || null,
+          hasCrowdEdge ? (bcM[k] ?? 50) : null
+        );
       });
 
       const isSmart = state.strategy === "smart";
@@ -1567,16 +1596,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         bestVisible = pool.reduce((a, b) => (evM[b] || 0) > (evM[a] || 0) ? b : a);
       } else {
         const maxPoolEV = Math.max(...pool.map(k => evM[k] || 0));
-        const plateau = pool.filter(k => (evM[k] || 0) >= maxPoolEV - 0.10);
+        const plateau = pool.filter(k => (evM[k] || 0) >= maxPoolEV - 0.15);
         const candPool = plateau.length ? plateau : pool;
-        const hasCrowdEdge = Object.keys(bcM).length > 0;
-        const hybridScore = (k) => {
-          const base = smartM[k] || 0;
-          if (!hasCrowdEdge) return base;
-          const crowdTilt = 1 + 0.25 * (((bcM[k] ?? 50) - 50) / 100);
-          return base * crowdTilt;
-        };
-        bestVisible = candPool.reduce((a, b) => hybridScore(b) > hybridScore(a) ? b : a);
+        bestVisible = candPool.reduce((a, b) => smartM[b] > smartM[a] ? b : a);
       }
 
       const safePool = keys.filter(k => k !== bestVisible);
@@ -1969,8 +1991,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           <summary>ℹ️ Як працює Smart EV, Booster 2× та шкала реальних очок (0, 2, 3, 5, 6, 10, 15)</summary>
           <div class="guide-body">
             <div>
-              <b style="color:var(--text);">Hybrid Smart EV &amp; Booster 2×:</b><br/>
-              • <b>Smart EV</b> зважує очікувані очки за формулою <code>EV × Safety^0.80 × (1 + Prob)^1.15</code>, а при виборі прогнозу в межах близького плато (<code>ΔEV ≤ 0.10</code>) додає перевагу над конкурентами <code>1 + 0.25 × (P(≥ Popular) − 0.50)</code>.<br/>
+              <b style="color:var(--text);">CRRA(0.82) Smart EV &amp; Booster 2×:</b><br/>
+              • <b>Smart EV</b> оцінює весь 7-рівневий розподіл очок <code>{0, 2, 3, 5, 6, 10, 15}</code> через функцію корисності CRRA <code>Σ P(pts)·(1+pts)^0.82 × (1+Prob)^0.65 × (1 + 0.40·(P(≥ Popular) − 0.50))</code> і обирає лідер у плато <code>ΔEV ≤ 0.15</code> (безпосередній захист від 0 очок без перекосу на ризиковані рахунки).<br/>
               • Імовірності рахуються по розширеній сітці <code>0..15</code> голів із Power de-vigging гострих ринків та адаптивним <code>Dixon-Coles ρ</code> для кожного матчу.<br/>
               • <b>Booster 2×</b> подвоює бали за один матч туру (від <code>0</code> до <code>30</code> очок), ранжується індексом <code>EV × Safety^0.85 × (1 + Prob)^0.80</code>.
             </div>
