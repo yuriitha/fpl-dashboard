@@ -1244,15 +1244,22 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .hero-badges .badge { font-size: 10.5px; padding: 1.5px 7px; }
     .prob-bar { height: 5px; }
     .prob-meta { font-size: 10px; gap: 4px; margin-top: 3px; line-height: 1.2; }
-    .matrix-controls { margin-bottom: 3px !important; justify-content: flex-start; }
-    .matrix-legend-items { gap: 4px 6px; font-size: 9.5px; }
+    .matrix-controls { margin-bottom: 4px !important; justify-content: flex-start; }
+    .matrix-legend-items {
+      flex-wrap: nowrap;
+      justify-content: space-between;
+      width: 100%;
+      gap: 3px;
+      font-size: 8.8px;
+      white-space: nowrap;
+    }
     .matrix-controls .cell-sev,
     .matrix-controls .cell-pop-mini,
-    .matrix-controls .mid-fact-legend { font-size: 8.6px !important; padding: 0.5px 3.5px; }
+    .matrix-controls .mid-fact-legend { font-size: 8px !important; padding: 0.5px 2.5px; }
     .matrix-controls .s-prefix,
     .matrix-controls .cell-pop-mini svg,
     .matrix-controls .fact-chk-desk { display: none; }
-    .legend-sq { width: 9px; height: 9px; border-width: 2px; margin-right: 2px; }
+    .legend-sq { width: 8px; height: 8px; border-width: 1.8px; margin-right: 2px; }
     .detail-pane { gap: 7px; }
     .inspector-head { gap: 4px; flex-wrap: nowrap; }
     .inspector-title { font-size: 13.5px; gap: 5px; flex-wrap: wrap; min-width: 0; }
@@ -1383,6 +1390,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .booster-card { padding: 9px 10px; }
     .booster-metrics { font-size: 10.6px; gap: 3px; }
     .booster-metrics .badge { font-size: 10.3px; padding: 1.5px 5px; gap: 2px; }
+  }
+  @media (max-width: 375px) {
+    .matrix-legend-items { font-size: 8.2px; gap: 2px; }
   }
 </style>
 </head>
@@ -1891,8 +1901,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           <div class="matrix-controls" style="margin-bottom:6px;">
             <div class="matrix-legend-items">
               <span><span class="cell-sev" style="pointer-events:none;font-size:10.5px;"><span class="s-prefix">S </span>2.55</span> <span class="desk-inline">Smart EV</span><span class="mob-inline">S-EV</span></span>
-              <span><span class="cell-pop-mini" style="pointer-events:none;font-size:10.5px;">${POP_ICON_SVG}<span>19%</span></span> Popular<span class="desk-inline"> (<u>підкр.</u>)</span></span>
-              <span><span class="mid-fact-legend"><span class="fact-chk-desk">✓</span><span>3.17</span></span> Результат</span>
+              <span><span class="cell-pop-mini" style="pointer-events:none;font-size:10.5px;">${POP_ICON_SVG}<span>19%</span></span> <span class="desk-inline">Popular (<u>підкр.</u>)</span><span class="mob-inline">Pop</span></span>
+              <span><span class="mid-fact-legend"><span class="fact-chk-desk">✓</span><span>3.17</span></span> <span class="desk-inline">Результат</span><span class="mob-inline">Рез.</span></span>
               <span><span class="legend-sq" style="border-color:var(--opt-ring);"></span><span class="desk-inline">Оптимальний вибір</span><span class="mob-inline">Оптим.</span></span>
               ${state.strategy === "smart" ? '<span><span class="legend-sq legend-plateau"></span><span class="desk-inline">Плато ΔEV≤0.15</span><span class="mob-inline">Плато</span></span>' : ""}
               <span><span class="legend-sq" style="border-color:var(--sel-outer);"></span><span class="desk-inline">Обраний прогноз</span><span class="mob-inline">Обраний</span></span>
