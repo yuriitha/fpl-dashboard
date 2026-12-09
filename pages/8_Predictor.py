@@ -1486,18 +1486,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return tourMap[String(state.md)] || Object.values(tourMap)[0] || { tournament: state.tour, matchday: state.md, last_updated: "Unknown", matches: [] };
     }
 
-    function calcSmartEV(ev, prob, risk, isPop) {
+    function calcSmartEV(ev, prob, risk) {
       const safety = Math.max(0, (100 - risk) / 100);
-      const exactPts = isPop ? 10 : 15;
-      const eExact = (prob / 100) * (exactPts / 10);
-      return ev * Math.pow(safety, 0.70) * Math.pow(1 + eExact, 0.80);
+      return ev * Math.pow(safety, 0.80) * Math.pow(1 + prob / 100, 1.15);
     }
 
-    function calcCapScore(ev, prob, risk, isPop) {
+    function calcCapScore(ev, prob, risk) {
       const safety = Math.max(0, (100 - risk) / 100);
-      const exactPts = isPop ? 10 : 15;
-      const eExact = (prob / 100) * (exactPts / 10);
-      return ev * Math.pow(safety, 0.85) * Math.pow(1 + eExact, 0.60);
+      return ev * Math.pow(safety, 0.85) * Math.pow(1 + prob / 100, 0.80);
     }
 
     function getActualScore(m) {
@@ -1556,7 +1552,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const keys = Object.keys(evM);
       const smartM = {};
       keys.forEach(k => {
-        smartM[k] = calcSmartEV(evM[k] || 0, prM[k] || 0, rkM[k] ?? 50, pops.has(k));
+        smartM[k] = calcSmartEV(evM[k] || 0, prM[k] || 0, rkM[k] ?? 50);
       });
 
       const isSmart = state.strategy === "smart";
@@ -1574,10 +1570,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const plateau = pool.filter(k => (evM[k] || 0) >= maxPoolEV - 0.10);
         const candPool = plateau.length ? plateau : pool;
         const hasCrowdEdge = Object.keys(bcM).length > 0;
-        const edgeScore = (k) => hasCrowdEdge
-          ? (((bcM[k] ?? 50) - (rkM[k] ?? 50)) / 100) + 0.02 * (smartM[k] || 0)
-          : (smartM[k] || 0);
-        bestVisible = candPool.reduce((a, b) => edgeScore(b) > edgeScore(a) ? b : a);
+        const hybridScore = (k) => {
+          const base = smartM[k] || 0;
+          if (!hasCrowdEdge) return base;
+          const crowdTilt = 1 + 0.25 * (((bcM[k] ?? 50) - 50) / 100);
+          return base * crowdTilt;
+        };
+        bestVisible = candPool.reduce((a, b) => hybridScore(b) > hybridScore(a) ? b : a);
       }
 
       const safePool = keys.filter(k => k !== bestVisible);
@@ -1586,7 +1585,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const diffPool = keys.filter(k => !pops.has(k) && k !== bestVisible && k !== safe);
       const diff = (diffPool.length ? diffPool : keys).reduce((a, b) => (isSmart ? smartM[b] > smartM[a] : (evM[b] || 0) > (evM[a] || 0)) ? b : a);
 
-      const capScore = calcCapScore(evM[bestVisible] || 0, prM[bestVisible] || 0, rkM[bestVisible] ?? 50, pops.has(bestVisible));
+      const capScore = calcCapScore(evM[bestVisible] || 0, prM[bestVisible] || 0, rkM[bestVisible] ?? 50);
 
       return { smartM, bcM, pops, popDetails, optSmart, optEV, bestVisible, safe, diff, capScore };
     }
@@ -1970,10 +1969,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           <summary>ℹ️ Як працює Smart EV, Booster 2× та шкала реальних очок (0, 2, 3, 5, 6, 10, 15)</summary>
           <div class="guide-body">
             <div>
-              <b style="color:var(--text);">Smart EV (Pareto + Plateau Edge) &amp; Booster 2×:</b><br/>
-              • <b>Smart EV</b> оцінює кожну клітинку за Парето-формулою <code>EV × Safety^0.70 × (1 + P_exact × Pts_exact / 1000)^0.80</code>, а для вибору піку на плато рівних значень (<code>ΔEV ≤ 0.10</code>) максимізує перевагу над <code>Popular</code> (<code>P(≥ Popular) − Risk</code>).<br/>
+              <b style="color:var(--text);">Hybrid Smart EV &amp; Booster 2×:</b><br/>
+              • <b>Smart EV</b> зважує очікувані очки за формулою <code>EV × Safety^0.80 × (1 + Prob)^1.15</code>, а при виборі прогнозу в межах близького плато (<code>ΔEV ≤ 0.10</code>) додає перевагу над конкурентами <code>1 + 0.25 × (P(≥ Popular) − 0.50)</code>.<br/>
               • Імовірності рахуються по розширеній сітці <code>0..15</code> голів із Power de-vigging гострих ринків та адаптивним <code>Dixon-Coles ρ</code> для кожного матчу.<br/>
-              • <b>Booster 2×</b> подвоює бали за один матч туру (від <code>0</code> до <code>30</code> очок), ранжується індексом <code>EV × Safety^0.85 × (1 + E_exact)^0.60</code>.
+              • <b>Booster 2×</b> подвоює бали за один матч туру (від <code>0</code> до <code>30</code> очок), ранжується індексом <code>EV × Safety^0.85 × (1 + Prob)^0.80</code>.
             </div>
             <div>
               <b style="color:var(--text);">Усі можливі бали за 1 матч (UEFA Predictor):</b><br/>
