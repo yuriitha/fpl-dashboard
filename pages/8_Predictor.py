@@ -37,6 +37,11 @@ st.markdown("""
         border: none !important;
         background: transparent !important;
     }
+  @media (max-width: 420px) {
+    .booster-card { padding: 9px 10px; }
+    .booster-metrics { font-size: 10.6px; gap: 3px; }
+    .booster-metrics .badge { font-size: 10.3px; padding: 1.5px 5px; gap: 2px; }
+  }
 </style>
 """, unsafe_allow_html=True)
 
@@ -434,7 +439,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     gap: 10px;
   }
   .booster-card {
-    padding: 12px 14px;
+    padding: 10px 12px;
     border-radius: 12px;
     background: var(--card);
     border: 2px solid var(--border);
@@ -455,14 +460,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     gap: 6px;
     font-size: 12.5px;
     font-weight: 700;
-    margin-bottom: 6px;
+    margin-bottom: 5px;
   }
   .booster-mid {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    margin-bottom: 8px;
+    margin-bottom: 6px;
   }
   .booster-teams {
     display: flex;
@@ -476,14 +481,21 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .score-big { font-size: 22px; font-weight: 900; flex-shrink: 0; }
   .booster-metrics {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
-    padding-top: 8px;
+    gap: 4px;
+    padding-top: 6px;
     border-top: 1px solid var(--border);
-    font-size: 12px;
+    font-size: 11.3px;
     color: var(--muted);
+    white-space: nowrap;
+  }
+  .booster-stat-inline { white-space: nowrap; min-width: 0; }
+  .booster-metrics .badge {
+    padding: 1.5px 6px;
+    font-size: 11px;
+    gap: 3px;
   }
 
   /* Badges */
@@ -949,24 +961,34 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 8px;
   }
   .inspector-title {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    font-size: 16px;
+    font-size: 15.5px;
     font-weight: 800;
+  }
+  .insp-score-pill {
+    padding: 1px 9px;
+    border-radius: 7px;
+    background: var(--card-2);
+    border: 1px solid var(--gold);
+    color: var(--gold);
+    font-size: 18px;
+    font-weight: 900;
   }
   .inspector-kpis {
     display: flex;
     flex-wrap: wrap;
-    gap: 12px;
-    font-size: 13px;
+    gap: 10px 14px;
+    font-size: 12.8px;
   }
+  .pts-stack-caption { font-size: 11.5px; color: var(--muted); margin-bottom: 4px; }
   .pts-stack {
-    height: 14px;
+    height: 12px;
     border-radius: 999px;
     overflow: hidden;
     background: var(--card-2);
@@ -975,16 +997,16 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .tiers-grid {
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: 8px;
+    gap: 7px;
   }
   .tier-card {
-    padding: 8px 8px;
+    padding: 7px 8px;
     border-radius: 10px;
     background: var(--card-2);
     border: 1px solid var(--border);
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 2px;
     min-width: 0;
   }
   .tier-card.tier-zero-prob { opacity: 0.42; }
@@ -993,44 +1015,77 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     align-items: center;
     justify-content: space-between;
     gap: 4px;
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 800;
   }
   .tier-dot {
-    width: 9px;
-    height: 9px;
+    width: 8px;
+    height: 8px;
     border-radius: 999px;
     display: inline-block;
     flex-shrink: 0;
   }
-  .tier-pct { font-size: 17px; font-weight: 900; line-height: 1.1; }
-  .tier-desc { font-size: 12px; color: var(--muted); line-height: 1.25; }
-  .tier-ev { font-size: 12px; font-weight: 700; color: var(--primary); margin-top: auto; padding-top: 2px; }
+  .tier-pct { font-size: 16.5px; font-weight: 900; line-height: 1.1; }
+  .tier-pct-inline { display: none; }
+  .tier-bot { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; }
+  .tier-desc { font-size: 11.5px; color: var(--muted); line-height: 1.2; }
+  .tier-ev { font-size: 11.5px; font-weight: 700; color: var(--primary); margin-top: auto; padding-top: 2px; }
 
-  /* Crowd Panel */
+  /* Popular Picks Panel */
+  .pop-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 10px;
+  }
+  .pop-title { font-size: 13.5px; font-weight: 800; }
+  .pop-sub { font-size: 12px; color: var(--muted); }
   .crowd-bars {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
+    gap: 6px;
   }
   .crowd-row {
-    padding: 8px 10px;
+    padding: 6px 9px;
     border-radius: 8px;
     background: var(--card-2);
     border: 1px solid var(--border);
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    font-size: 12.5px;
+    gap: 3px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: border-color 0.14s ease;
   }
+  .crowd-row:hover { border-color: var(--primary); }
+  .crowd-row.active {
+    border-color: var(--primary);
+    box-shadow: inset 0 0 0 1px var(--primary);
+  }
+  .crowd-row-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 4px;
+    white-space: nowrap;
+  }
+  .crowd-score { font-weight: 800; font-size: 13px; color: var(--text); }
+  .crowd-meta { color: var(--gold); font-weight: 700; font-size: 11.5px; }
   .crowd-bar-bg {
-    height: 6px;
+    height: 5px;
     border-radius: 999px;
     background: rgba(148, 163, 184, 0.22);
     overflow: hidden;
   }
 
   /* Responsive Breakpoints */
+  @media (max-width: 1360px) and (min-width: 761px) {
+    .booster-card { padding: 9px 8px; }
+    .booster-metrics { font-size: 10.1px; gap: 3px; }
+    .booster-metrics .badge { font-size: 9.8px; padding: 1px 4.5px; gap: 2px; }
+  }
+
   @media (max-width: 1120px) {
     .workbench { grid-template-columns: minmax(250px, 37%) minmax(0, 1fr); }
     .tiers-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -1047,7 +1102,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .master-list { display: none; }
     .master-list.mob-open { display: flex; flex-direction: column; gap: 8px; }
     .tiers-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .crowd-bars { grid-template-columns: 1fr; }
     .crest-wrap-lg { width: 32px; height: 32px; }
     .hero-title { font-size: 15.5px; }
   }
@@ -1075,6 +1129,34 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .matrix-controls .cell-pop-mini svg,
     .matrix-controls .fact-chk-desk { display: none; }
     .legend-sq { width: 9px; height: 9px; border-width: 2px; margin-right: 2px; }
+    .detail-pane { gap: 7px; }
+    .inspector-head { gap: 4px; flex-wrap: nowrap; }
+    .inspector-title { font-size: 13.5px; gap: 5px; flex-wrap: wrap; min-width: 0; }
+    .insp-score-pill { font-size: 13.5px; padding: 1px 6px; border-radius: 6px; }
+    .insp-fact-badge { font-size: 10px; padding: 1px 5px; }
+    .insp-2x-btn { padding: 4px 7px; font-size: 11px; flex-shrink: 0; }
+    .inspector-kpis { font-size: 10.8px; gap: 4px 8px; justify-content: space-between; }
+    .pts-stack-caption { display: none; }
+    .pts-stack { height: 8px; }
+    .tiers-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+    .tier-card { padding: 5px 7px; gap: 2px; border-radius: 8px; }
+    .tier-pct { display: none; }
+    .tier-pct-inline { display: inline; font-size: 13.5px; font-weight: 900; }
+    .tier-top { font-size: 11.5px; }
+    .tier-dot { width: 7px; height: 7px; }
+    .tier-bot { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 4px; }
+    .tier-desc { font-size: 9.8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tier-ev { font-size: 10px; margin-top: 0; padding-top: 0; flex-shrink: 0; }
+    .tier-card.tier-last { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; padding: 4px 8px; }
+    .tier-card.tier-last .tier-top { gap: 8px; }
+    .tier-card.tier-last .tier-bot { flex: 0 1 auto; gap: 8px; }
+    .pop-title { font-size: 13px; }
+    .pop-sub { font-size: 10.8px; }
+    .crowd-bars { gap: 5px; }
+    .crowd-row { padding: 5px 7px; gap: 2.5px; }
+    .crowd-score { font-size: 12px; }
+    .crowd-meta { font-size: 10px; letter-spacing: -0.02em; }
+    .crowd-bar-bg { height: 4px; }
     table.heatmap {
       width: 100%;
       min-width: 0;
@@ -1158,6 +1240,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     table.heatmap td.cell-optimal.cell-selected {
       box-shadow: inset 0 0 0 2px var(--sel-outer), inset 0 0 0 3.4px #facc15;
     }
+  }
+  @media (max-width: 420px) {
+    .booster-card { padding: 9px 10px; }
+    .booster-metrics { font-size: 10.6px; gap: 3px; }
+    .booster-metrics .badge { font-size: 10.3px; padding: 1.5px 5px; gap: 2px; }
   }
 </style>
 </head>
@@ -1460,12 +1547,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return `rgba(${r}, ${g}, ${b}, ${alpha})`;
     }
 
-    function crowdBadgeHTML(m, a, scoreKey) {
+    function crowdBadgeHTML(m, a, scoreKey, compact = false) {
       if (a.pops.has(scoreKey)) {
         const pct = a.popDetails[scoreKey];
         return `<span class="badge badge-pop">👥 Popular${pct != null ? " " + pct + "%" : ""}</span>`;
       }
-      return `<span class="badge badge-underdog">✨ Underdog Bonus</span>`;
+      return `<span class="badge badge-underdog">✨ ${compact ? "Underdog" : "Underdog Bonus"}</span>`;
     }
 
     const POP_ICON_SVG = `<svg width="9" height="9" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5.5 7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Zm5 1a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM1 13.5c0-2 2-3.5 4.5-3.5s4.5 1.5 4.5 3.5V14H1v-.5Zm10.2.5H15v-.5c0-1.5-1.4-2.7-3.3-2.9.6.7 1 1.6 1 2.9v.5Z"/></svg>`;
@@ -1805,8 +1892,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   </div>
                   <div class="booster-metrics">
                     <span class="badge badge-sev">S-EV ${sev.toFixed(2)}</span>
-                    <span>EV <b style="color:var(--text)">${ev.toFixed(2)}</b> · P <b>${prob}%</b> · Над. <b style="color:var(--green)">${(100 - risk).toFixed(1)}%</b></span>
-                    ${crowdBadgeHTML(b.m, b.a, k)}
+                    <span class="booster-stat-inline">EV <b style="color:var(--text)">${ev.toFixed(2)}</b> · P <b>${prob}%</b> · Над. <b style="color:var(--green)">${(100 - risk).toFixed(1)}%</b></span>
+                    ${crowdBadgeHTML(b.m, b.a, k, true)}
                   </div>
                 </button>
               `;
@@ -1929,29 +2016,27 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             </div>
 
             <!-- Scoreline Points Breakdown Inspector ({0, 2, 3, 5, 6, 10, 15}) -->
-            <div class="card detail-box">
+            <div class="card detail-box inspector-box">
               <div class="inspector-head">
                 <div class="inspector-title">
                   <span>Розподіл очок прогнозу</span>
-                  <span style="padding:2px 10px;border-radius:8px;background:var(--card-2);border:1px solid var(--gold);color:var(--gold);font-size:20px;">${cellKey}</span>
-                  ${actualPtsForCell !== null ? `<span class="badge badge-fact">Результат ${amActual}: +${actualPtsForCell * multView} оч.</span>` : ""}
+                  <span class="insp-score-pill">${cellKey}</span>
+                  ${actualPtsForCell !== null ? `<span class="badge badge-fact insp-fact-badge"><span class="desk-inline">Результат </span>${amActual}: +${actualPtsForCell * multView}<span class="desk-inline"> оч.</span></span>` : ""}
                 </div>
-                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
-                  <button type="button" id="btn-toggle-2x" class="btn ${state.boosterPreview2x ? "active" : ""}">⚡ Booster 2× (${state.boosterPreview2x ? "Увімкнено ×2" : "Вимкнено ×1"})</button>
-                </div>
+                <button type="button" id="btn-toggle-2x" class="btn insp-2x-btn ${state.boosterPreview2x ? "active" : ""}">⚡ <span class="desk-inline">Booster </span>2× (${state.boosterPreview2x ? "×2" : "×1"})</button>
               </div>
 
               <div class="inspector-kpis">
-                <span>Smart EV: <b style="color:var(--primary);">${cSev.toFixed(2)}</b></span>
-                <span>Очікувані (EV): <b style="color:var(--green);">${cEv.toFixed(2)}</b></span>
-                <span>Точний рахунок: <b>${cProb}%</b></span>
-                <span>Надійність: <b style="color:var(--green);">${cSafety}%</b></span>
-                <span>Ризик 0 очок: <b style="color:var(--red);">${cRisk}%</b></span>
+                <span><span class="desk-inline">Smart EV:</span><span class="mob-inline">S-EV</span> <b style="color:var(--primary);">${cSev.toFixed(2)}</b></span>
+                <span><span class="desk-inline">Очікувані (EV):</span><span class="mob-inline">EV</span> <b style="color:var(--green);">${cEv.toFixed(2)}</b></span>
+                <span><span class="desk-inline">Точний рахунок:</span><span class="mob-inline">P</span> <b>${cProb}%</b></span>
+                <span><span class="desk-inline">Надійність:</span><span class="mob-inline">Над.</span> <b style="color:var(--green);">${cSafety}%</b></span>
+                <span><span class="desk-inline">Ризик 0 очок:</span><span class="mob-inline">Ризик</span> <b style="color:var(--red);">${cRisk}%</b></span>
               </div>
 
               <!-- Stacked 7-tier Bar -->
               <div>
-                <div style="font-size:12px;color:var(--muted);margin-bottom:5px;">Ймовірність отримати кожну з реальних сум очок у цьому матчі (сума = 100%):</div>
+                <div class="pts-stack-caption">Ймовірність отримати кожну з реальних сум очок у цьому матчі (сума = 100%):</div>
                 <div class="pts-stack">
                   ${TIER_META.map(t => {
                     const pct = dist[String(t.pts)] || 0;
@@ -1963,44 +2048,47 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
               <!-- 7 Tier Cards (15, 10, 6, 5, 3, 2, 0) -->
               <div class="tiers-grid">
-                ${TIER_META.map(t => {
+                ${TIER_META.map((t, tIdx) => {
                   const pct = dist[String(t.pts)] || 0;
                   const shownPts = t.pts * multView;
                   const evContrib = (shownPts * (pct / 100));
                   return `
-                    <div class="tier-card ${pct === 0 ? "tier-zero-prob" : ""}">
+                    <div class="tier-card ${pct === 0 ? "tier-zero-prob" : ""} ${tIdx === 6 ? "tier-last" : ""}">
                       <div class="tier-top">
                         <span style="display:inline-flex;align-items:center;gap:5px;"><span class="tier-dot" style="background:${t.color};"></span>${shownPts} оч.</span>
+                        <span class="tier-pct-inline">${pct.toFixed(1)}%</span>
                       </div>
                       <div class="tier-pct">${pct.toFixed(1)}%</div>
-                      <div class="tier-desc">${t.label}</div>
-                      <div class="tier-ev">${evContrib > 0 ? `+${evContrib.toFixed(2)} EV` : "0.00 EV"}</div>
+                      <div class="tier-bot">
+                        <span class="tier-desc">${t.label}</span>
+                        <span class="tier-ev">${evContrib > 0 ? `+${evContrib.toFixed(2)} EV` : "0.00 EV"}</span>
+                      </div>
                     </div>
                   `;
                 }).join("")}
               </div>
             </div>
 
-            <!-- UEFA Popular vs Market -->
-            <div class="card detail-box">
-              <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
-                <span style="font-size:13.5px;font-weight:800;">👥 Popular прогнози UEFA vs Underdog Bonus</span>
-                <span style="font-size:12px;color:var(--muted);">
+            <!-- UEFA Popular Picks vs Underdog Bonus -->
+            <div class="card detail-box pop-box">
+              <div class="pop-head">
+                <span class="pop-title">Popular Picks vs Underdog Bonus</span>
+                <span class="pop-sub">
                   ${aa.pops.has(cellKey)
-                    ? `Обраний рахунок <b>${cellKey}</b> входить у Popular — при влучанні буде <b>10 очок</b> (без +5)`
-                    : `Обраний рахунок <b>${cellKey}</b> поза Popular — при влучанні дає <b>15 очок</b> (+5 Underdog Bonus)`}
+                    ? `<span class="desk-inline">Обраний рахунок </span><b>${cellKey}</b> у Popular → <b>10 оч.</b> (без +5)`
+                    : `<span class="desk-inline">Обраний рахунок </span><b>${cellKey}</b> поза Popular → <b>15 оч.</b> (+5 Underdog)`}
                 </span>
               </div>
               <div class="crowd-bars">
                 ${crowdEntries.length ? crowdEntries.map(([sc, pct]) => `
-                  <div class="crowd-row">
-                    <div style="display:flex;justify-content:space-between;align-items:center;">
-                      <span>Рахунок <b>${sc}</b> ${sc === cellKey ? "(обрано)" : ""}</span>
-                      <span style="color:var(--gold);font-weight:800;">${pct != null ? pct + "%" : "Top Pick"} · EV ${(am.ev_matrix[sc] || 0).toFixed(2)} · S-EV ${(aa.smartM[sc] || 0).toFixed(2)}</span>
+                  <div class="crowd-row ${sc === cellKey ? "active" : ""}" data-cell="${sc}" title="Натисніть, щоб обрати ${sc}">
+                    <div class="crowd-row-top">
+                      <span class="crowd-score">${sc}</span>
+                      <span class="crowd-meta">${pct != null ? pct + "%" : "Top"} · EV ${(am.ev_matrix[sc] || 0).toFixed(2)} · <span class="desk-inline">S-EV</span><span class="mob-inline">S</span> ${(aa.smartM[sc] || 0).toFixed(2)}</span>
                     </div>
                     <div class="crowd-bar-bg"><div style="width:${pct || 35}%;height:100%;background:var(--gold);border-radius:999px;"></div></div>
                   </div>
-                `).join("") : `<div style="font-size:12.5px;color:var(--muted);">Дані Popular відсутні для цього матчу.</div>`}
+                `).join("") : `<div style="font-size:12px;color:var(--muted);">Дані Popular відсутні для цього матчу.</div>`}
               </div>
             </div>
           </div>
