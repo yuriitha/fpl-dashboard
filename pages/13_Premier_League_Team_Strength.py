@@ -953,7 +953,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     z-index: 2;
     background: var(--card);
     border-right: 1.5px solid var(--border);
-    text-align: left;
+    text-align: center;
     padding: 5px 9px;
     width: 168px;
     min-width: 158px;
