@@ -2021,10 +2021,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const d = Math.abs(cnt - targetIntervals);
         if (d < bestDiff) { bestDiff = d; bestStep = s; }
       }
-      const yMin = Math.floor((minRaw - bestStep * 0.12) / bestStep) * bestStep;
-      const yMax = Math.ceil((maxRaw + bestStep * 0.12) / bestStep) * bestStep;
+      const pad = Math.max(0.02, span * 0.04);
+      const yMin = minRaw - pad;
+      const yMax = maxRaw + pad;
+      const startTick = Math.ceil(yMin / bestStep - 1e-6) * bestStep;
+      const endTick = Math.floor(yMax / bestStep + 1e-6) * bestStep;
       const ticks = [];
-      for (let v = yMin; v <= yMax + 1e-6; v += bestStep) {
+      for (let v = startTick; v <= endTick + 1e-6; v += bestStep) {
         ticks.push(Number(v.toFixed(2)));
       }
       return { ticks, yMin, yMax };
@@ -2182,13 +2185,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       const histStageH = isMob
         ? Math.max(365, Math.min(460, vpH - 185))
-        : Math.max(440, Math.min(620, vpH - 250));
+        : Math.max(520, Math.min(720, vpH - 190));
       const W = isMob ? Math.max(340, winW - 24) : Math.max(920, winW - 56);
       const H = histStageH;
-      const PL = isMob ? 34 : 46;
-      const PR = isMob ? 42 : 84;
+      const PL = isMob ? 36 : 50;
+      const PR = isMob ? 44 : 92;
       const PT = isMob ? 12 : 14;
-      const PB = isMob ? 22 : 24;
+      const PB = isMob ? 24 : 26;
       const pw = W - PL - PR, ph = H - PT - PB;
 
       const allY = Object.values(seriesByTeam).flat().map(p => p[metricKey]);
@@ -2208,7 +2211,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const xTicks = niceDateTicks(minTs, maxTs, isMob);
 
       // End labels sorted without overlap and clamped inside plot vertical range
-      const labelGap = isMob ? 11.5 : 13.5;
+      const labelGap = isMob ? 12.5 : 15;
       const endLabels = Object.entries(seriesByTeam).map(([code, pts]) => {
         const last = pts[pts.length - 1];
         return { code, val: last[metricKey], y: yPos(last[metricKey]), color: teamColor(code) };
@@ -2240,7 +2243,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const visTeamCount = Object.keys(seriesByTeam).length || 1;
       const totalPtsCount = Object.values(seriesByTeam).reduce((acc, arr) => acc + arr.length, 0);
       const avgPtsPerTeam = totalPtsCount / visTeamCount;
-      const dotR = avgPtsPerTeam <= 25 ? (isMob ? 2.4 : 2.8) : (avgPtsPerTeam <= 65 ? (isMob ? 1.8 : 2.1) : 1.4);
+      const dotR = avgPtsPerTeam <= 25 ? (isMob ? 2.7 : 3.3) : (avgPtsPerTeam <= 65 ? (isMob ? 2.0 : 2.5) : 1.7);
       const dotOp = avgPtsPerTeam <= 25 ? 0.85 : (avgPtsPerTeam <= 65 ? 0.68 : 0.48);
       const dotSw = avgPtsPerTeam <= 65 ? 0.7 : 0;
 
@@ -2325,22 +2328,22 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 </defs>
                 ${yTicks.map(v => `
                   <line x1="${PL}" y1="${yPos(v).toFixed(1)}" x2="${W - PR}" y2="${yPos(v).toFixed(1)}" stroke="currentColor" stroke-opacity="0.09"/>
-                  <text x="${PL - 6}" y="${(yPos(v) + 3.5).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="${isMob ? 9 : 10.5}">${v.toFixed(2)}</text>
+                  <text x="${PL - 6}" y="${(yPos(v) + 4).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="${isMob ? 9.8 : 11.5}">${v.toFixed(2)}</text>
                 `).join("")}
                 ${metricKey === "ovr" && yMin < 0 && yMax > 0 ? `<line x1="${PL}" y1="${yPos(0).toFixed(1)}" x2="${W - PR}" y2="${yPos(0).toFixed(1)}" stroke="var(--muted)" stroke-opacity="0.42" stroke-dasharray="4 4"/>` : ""}
                 ${xTicks.map(tk => `
                   <line x1="${xPosTs(tk.ts).toFixed(1)}" y1="${PT}" x2="${xPosTs(tk.ts).toFixed(1)}" y2="${PT + ph}" stroke="currentColor" stroke-opacity="0.06"/>
-                  <text x="${xPosTs(tk.ts).toFixed(1)}" y="${H - 5}" text-anchor="middle" fill="var(--muted)" font-size="${isMob ? 8.8 : 10.2}">${tk.label}</text>
+                  <text x="${xPosTs(tk.ts).toFixed(1)}" y="${H - 5}" text-anchor="middle" fill="var(--muted)" font-size="${isMob ? 9.5 : 11.2}">${tk.label}</text>
                 `).join("")}
                 ${hoverDate ? `<line x1="${xPos(hoverDate).toFixed(1)}" y1="${PT}" x2="${xPos(hoverDate).toFixed(1)}" y2="${PT + ph}" stroke="var(--primary)" stroke-opacity="0.55" stroke-dasharray="3 3"/>` : ""}
                 <g clip-path="url(#hist-clip)">
                   ${Object.entries(drawSeriesByTeam).map(([code, pts]) => {
                     const col = teamColor(code);
-                    const sw = isMob ? 1.35 : 1.5;
+                    const sw = isMob ? 1.6 : 1.85;
                     const linesHtml = splitBySeason(pts).map(seg => {
                       if (seg.length === 1) return "";
                       const poly = seg.map(p => `${xPosTs(p.ts).toFixed(1)},${yPos(p[metricKey]).toFixed(1)}`).join(" ");
-                      return `<polyline fill="none" stroke="${col}" stroke-width="${sw}" stroke-opacity="0.86" stroke-linejoin="round" stroke-linecap="round" points="${poly}"/>`;
+                      return `<polyline fill="none" stroke="${col}" stroke-width="${sw}" stroke-opacity="0.90" stroke-linejoin="round" stroke-linecap="round" points="${poly}"/>`;
                     }).join("");
                     const dotsHtml = pts.map(p => (
                       `<circle cx="${xPosTs(p.ts).toFixed(1)}" cy="${yPos(p[metricKey]).toFixed(1)}" r="${dotR}" fill="${col}" fill-opacity="${dotOp}"${dotSw ? ` stroke="var(--card)" stroke-width="${dotSw}"` : ""}/>`
@@ -2351,8 +2354,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 <rect id="hist-brush" x="0" y="${PT}" width="0" height="${ph}" fill="rgba(2, 132, 199, 0.16)" stroke="var(--primary)" stroke-width="1" stroke-dasharray="3 2" style="display:none;pointer-events:none;"/>
                 ${endLabels.map(el => `
                   <g>
-                    <circle cx="${W - PR + 7}" cy="${el.y.toFixed(1)}" r="3" fill="${el.color}"/>
-                    <text x="${W - PR + 13}" y="${(el.y + 3.2).toFixed(1)}" fill="var(--text)" font-size="${isMob ? 9.2 : 10.5}" font-weight="800">${el.code}${isMob ? "" : ` <tspan fill="var(--muted)" font-weight="700">${el.val.toFixed(2)}</tspan>`}</text>
+                    <circle cx="${W - PR + 7}" cy="${el.y.toFixed(1)}" r="3.6" fill="${el.color}"/>
+                    <text x="${W - PR + 14}" y="${(el.y + 3.6).toFixed(1)}" fill="var(--text)" font-size="${isMob ? 9.8 : 11.5}" font-weight="800">${el.code}${isMob ? "" : ` <tspan fill="var(--muted)" font-weight="700">${el.val.toFixed(2)}</tspan>`}</text>
                   </g>
                 `).join("")}
               </svg>
