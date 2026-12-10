@@ -194,6 +194,29 @@ def apply_team_code_and_color_fallbacks(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+def _fetch_pl_strength_version():
+    ver = {}
+    try:
+        meta_resp = requests.get(f"{API_BASE}/team_strength_metadata", timeout=4)
+        if meta_resp.status_code == 200:
+            meta_json = meta_resp.json()
+            div_data = meta_json.get("divisions", {}).get(DIV_KEY, {})
+            ver["last_processed_date"] = meta_json.get("last_processed_date")
+            ver["last_processed_match"] = meta_json.get("last_processed_match")
+            ver["div_scraped"] = div_data.get("last_scraped")
+    except Exception:
+        pass
+    try:
+        fix_resp = requests.head(f"{API_BASE}/fpl_fixtures_model", timeout=3)
+        if fix_resp.status_code == 200:
+            ver["fix_etag"] = fix_resp.headers.get("ETag")
+            ver["fix_lm"] = fix_resp.headers.get("Last-Modified")
+            ver["fix_len"] = fix_resp.headers.get("Content-Length")
+    except Exception:
+        pass
+    return json.dumps(ver, sort_keys=True, ensure_ascii=False) if ver else None
+
+
 @st.cache_data(ttl=300)
 def load_data():
     try:
@@ -699,6 +722,8 @@ try:
 except Exception as e:
     st.error(f"Failed to load data: {e}")
     st.stop()
+
+st.session_state["pl_strength_data_ver"] = _fetch_pl_strength_version()
 
 bundle_json = json.dumps(bundle, ensure_ascii=False).replace("</", "<\\/")
 
@@ -1736,6 +1761,98 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       quadSelected: TEAMS[0]?.code || null,
       themeSig: "",
     };
+
+    const STORE_KEY = "pl_strength_ui_state_v1";
+    function getStore() {
+      try {
+        if (window.parent && window.parent !== window && window.parent.sessionStorage) {
+          return window.parent.sessionStorage;
+        }
+      } catch (_) {}
+      try {
+        return window.sessionStorage;
+      } catch (_) {}
+      return null;
+    }
+
+    function saveUiState() {
+      const store = getStore();
+      if (!store) return;
+      try {
+        store.setItem(STORE_KEY, JSON.stringify({
+          activeTab: state.activeTab,
+          selectedGw: state.selectedGw,
+          deltaWindow: state.deltaWindow,
+          sortRatingCol: state.sortRatingCol,
+          sortRatingAsc: state.sortRatingAsc,
+          hlTeam: state.hlTeam,
+          calMetric: state.calMetric,
+          calMode: state.calMode,
+          calRelMethod: state.calRelMethod,
+          calStartGw: state.calStartGw,
+          calEndGw: state.calEndGw,
+          calExcludedGws: state.calExcludedGws,
+          calSortKey: state.calSortKey,
+          calSortAsc: state.calSortAsc,
+          histMetric: state.histMetric,
+          histRange: state.histRange,
+          histTeams: state.histTeams,
+          histSeasons: state.histSeasons,
+          histShowHistorical: state.histShowHistorical,
+          histSeasonsCollapsed: state.histSeasonsCollapsed,
+          histTopPreset: state.histTopPreset,
+          quadSelected: state.quadSelected,
+        }));
+      } catch (_) {}
+    }
+
+    function restoreUiState() {
+      const store = getStore();
+      if (!store) return;
+      try {
+        const raw = store.getItem(STORE_KEY);
+        if (!raw) return;
+        const s = JSON.parse(raw);
+        if (!s || typeof s !== "object") return;
+        if (["overview", "calendar", "history", "quadrant"].includes(s.activeTab)) state.activeTab = s.activeTab;
+        if (GW_LIST.includes(Number(s.selectedGw))) state.selectedGw = Number(s.selectedGw);
+        if (["7d", "14d", "30d"].includes(s.deltaWindow)) state.deltaWindow = s.deltaWindow;
+        if (typeof s.sortRatingCol === "string") state.sortRatingCol = s.sortRatingCol;
+        if (typeof s.sortRatingAsc === "boolean") state.sortRatingAsc = s.sortRatingAsc;
+        if (s.hlTeam === null || TEAM_MAP[s.hlTeam]) state.hlTeam = s.hlTeam;
+        if (["xg", "cs"].includes(s.calMetric)) state.calMetric = s.calMetric;
+        if (["abs", "rel"].includes(s.calMode)) state.calMode = s.calMode;
+        if (["delta", "fdr"].includes(s.calRelMethod)) state.calRelMethod = s.calRelMethod;
+        const minCalGw = CALENDAR.active_gw || 1;
+        const maxCalGw = CALENDAR.max_gw || 38;
+        if (Number.isFinite(Number(s.calStartGw))) {
+          state.calStartGw = Math.max(minCalGw, Math.min(maxCalGw, Number(s.calStartGw)));
+        }
+        if (Number.isFinite(Number(s.calEndGw))) {
+          state.calEndGw = Math.max(state.calStartGw, Math.min(maxCalGw, Number(s.calEndGw)));
+        }
+        if (Array.isArray(s.calExcludedGws)) {
+          state.calExcludedGws = s.calExcludedGws.map(Number).filter(g => Number.isInteger(g) && g >= minCalGw && g <= maxCalGw);
+        }
+        if (typeof s.calSortKey === "string") state.calSortKey = s.calSortKey;
+        if (typeof s.calSortAsc === "boolean") state.calSortAsc = s.calSortAsc;
+        if (["ovr", "att", "def"].includes(s.histMetric)) state.histMetric = s.histMetric;
+        if (["season", "6m", "12m", "seasons"].includes(s.histRange)) state.histRange = s.histRange;
+        if (Array.isArray(s.histTeams)) {
+          state.histTeams = s.histTeams.filter(c => ALL_TEAM_MAP[c]);
+        }
+        if (Array.isArray(s.histSeasons)) {
+          const validS = s.histSeasons.filter(x => HIST_SEASONS.includes(x));
+          if (validS.length) state.histSeasons = validS;
+        }
+        if (typeof s.histShowHistorical === "boolean") state.histShowHistorical = s.histShowHistorical;
+        if (typeof s.histSeasonsCollapsed === "boolean") state.histSeasonsCollapsed = s.histSeasonsCollapsed;
+        if (s.histTopPreset === null || [4, 8, 12, 16].includes(Number(s.histTopPreset))) {
+          state.histTopPreset = s.histTopPreset === null ? null : Number(s.histTopPreset);
+        }
+        if (typeof s.quadSelected === "string" && TEAM_MAP[s.quadSelected]) state.quadSelected = s.quadSelected;
+      } catch (_) {}
+    }
 
     function parseRgba(str) {
       const m = String(str || "").match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([0-9.]+))?\)/);
@@ -3037,6 +3154,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     function render() {
+      saveUiState();
       const app = document.getElementById("app");
       let bodyHtml = "";
       if (state.activeTab === "overview") bodyHtml = renderOverviewTab();
@@ -3500,6 +3618,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
     setInterval(() => applyTheme(true), 1000);
 
+    restoreUiState();
     render();
   </script>
 </body>
@@ -3508,3 +3627,17 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
 rendered_html = HTML_TEMPLATE.replace("__BUNDLE_JSON__", bundle_json)
 components.html(rendered_html, height=900, scrolling=False)
+
+
+@st.fragment(run_every=180)
+def _pl_strength_auto_refresh():
+    latest_ver = _fetch_pl_strength_version()
+    cur_ver = st.session_state.get("pl_strength_data_ver")
+    if latest_ver and cur_ver and latest_ver != cur_ver:
+        st.session_state["pl_strength_data_ver"] = latest_ver
+        load_data.clear()
+        load_fixtures_model.clear()
+        st.rerun(scope="app")
+
+
+_pl_strength_auto_refresh()

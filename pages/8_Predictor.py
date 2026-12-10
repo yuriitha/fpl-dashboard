@@ -230,6 +230,24 @@ def _fetch_single_md(tour, md):
     return None
 
 
+def _fetch_predictor_version():
+    try:
+        r = requests.get(f"{API_BASE}/predictor_manifest", timeout=4)
+        if r.status_code == 200:
+            m = r.json()
+            return json.dumps(
+                {
+                    "last_updated": m.get("last_updated"),
+                    "tournaments": m.get("tournaments"),
+                },
+                sort_keys=True,
+                ensure_ascii=False,
+            )
+    except Exception:
+        pass
+    return None
+
+
 @st.cache_data(ttl=60)
 def load_all_predictor_bundle():
     manifest = None
@@ -292,10 +310,22 @@ def load_all_predictor_bundle():
     if not valid_tours:
         return None
 
+    manifest_ver = None
+    if manifest:
+        manifest_ver = json.dumps(
+            {
+                "last_updated": manifest.get("last_updated"),
+                "tournaments": manifest.get("tournaments"),
+            },
+            sort_keys=True,
+            ensure_ascii=False,
+        )
+
     return {
         "tournaments": valid_tours,
         "meta": valid_meta,
         "datasets": datasets,
+        "manifest_ver": manifest_ver,
     }
 
 
@@ -303,6 +333,8 @@ bundle = load_all_predictor_bundle()
 if not bundle:
     st.warning("Немає даних Predictor. Перевірте доступність API бекенду.")
     st.stop()
+
+st.session_state["predictor_data_ver"] = bundle.get("manifest_ver") or _fetch_predictor_version()
 
 bundle_json = json.dumps(bundle, ensure_ascii=False).replace("</", "<\\/")
 
@@ -1495,6 +1527,74 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       themeSig: ""
     };
 
+    const STORE_KEY = "predictor_ui_state_v1";
+    function getStore() {
+      try {
+        if (window.parent && window.parent !== window && window.parent.sessionStorage) {
+          return window.parent.sessionStorage;
+        }
+      } catch (_) {}
+      try {
+        return window.sessionStorage;
+      } catch (_) {}
+      return null;
+    }
+
+    function saveUiState() {
+      const store = getStore();
+      if (!store) return;
+      try {
+        store.setItem(STORE_KEY, JSON.stringify({
+          tour: state.tour,
+          md: state.md,
+          strategy: state.strategy,
+          colorBy: state.colorBy,
+          cellMode: state.cellMode,
+          maxRisk: state.maxRisk,
+          sortBy: state.sortBy,
+          activeMatchIdx: state.activeMatchIdx,
+          selectedCell: state.selectedCell,
+          boosterPreview2x: state.boosterPreview2x,
+          showCheatSheet: state.showCheatSheet,
+        }));
+      } catch (_) {}
+    }
+
+    function restoreUiState() {
+      const store = getStore();
+      if (!store) return;
+      try {
+        const raw = store.getItem(STORE_KEY);
+        if (!raw) return;
+        const s = JSON.parse(raw);
+        if (!s || typeof s !== "object") return;
+        if (typeof s.tour === "string" && TOURNAMENTS.includes(s.tour)) {
+          state.tour = s.tour;
+        }
+        const mds = (META[state.tour] && META[state.tour].matchdays) || [];
+        if (mds.includes(Number(s.md))) {
+          state.md = Number(s.md);
+        } else if (META[state.tour]) {
+          state.md = META[state.tour].current_matchday || mds[0] || state.md;
+        }
+        if (s.strategy === "smart" || s.strategy === "ev") state.strategy = s.strategy;
+        if (["smart", "ev", "prob"].includes(s.colorBy)) state.colorBy = s.colorBy;
+        if (["sev_ev_pr", "sev_pr", "ev_pr", "sev_only", "prob_only"].includes(s.cellMode)) state.cellMode = s.cellMode;
+        if (Number.isFinite(Number(s.maxRisk))) {
+          state.maxRisk = Math.max(15, Math.min(100, Number(s.maxRisk)));
+        }
+        if (["time", "sev", "booster"].includes(s.sortBy)) state.sortBy = s.sortBy;
+        if (Number.isInteger(s.activeMatchIdx) && s.activeMatchIdx >= 0) {
+          state.activeMatchIdx = s.activeMatchIdx;
+        }
+        if (s.selectedCell === null || typeof s.selectedCell === "string") {
+          state.selectedCell = s.selectedCell;
+        }
+        if (typeof s.boosterPreview2x === "boolean") state.boosterPreview2x = s.boosterPreview2x;
+        if (typeof s.showCheatSheet === "boolean") state.showCheatSheet = s.showCheatSheet;
+      } catch (_) {}
+    }
+
     // ======================== THEME & AUTO-HEIGHT SYNC ========================
     function parseRgba(str) {
       const m = String(str || "").match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([0-9.]+))?\)/);
@@ -1965,6 +2065,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     // ======================== MAIN RENDER ========================
     function render() {
+      saveUiState();
       const ds = getActiveDataset();
       const MATCHES = ds.matches || [];
       const items = MATCHES.map((m, idx) => ({ idx, m, a: analyzeMatch(m) }));
@@ -2555,6 +2656,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
     setInterval(() => applyTheme(true), 1000);
 
+    restoreUiState();
     render();
   </script>
 </body>
@@ -2563,3 +2665,16 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
 rendered_html = HTML_TEMPLATE.replace("__BUNDLE_JSON__", bundle_json)
 components.html(rendered_html, height=1200, scrolling=False)
+
+
+@st.fragment(run_every=60)
+def _predictor_auto_refresh():
+    latest_ver = _fetch_predictor_version()
+    cur_ver = st.session_state.get("predictor_data_ver")
+    if latest_ver and cur_ver and latest_ver != cur_ver:
+        st.session_state["predictor_data_ver"] = latest_ver
+        load_all_predictor_bundle.clear()
+        st.rerun(scope="app")
+
+
+_predictor_auto_refresh()
