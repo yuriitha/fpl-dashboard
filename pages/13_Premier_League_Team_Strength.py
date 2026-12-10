@@ -1517,6 +1517,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .cal-gw-top { gap: 2px; }
     .cal-gw-hide { display: none; }
     .seg button, select.sel { font-size: 11px; padding: 4px 7px; }
+    .hist-seg-row { width: 100%; flex-wrap: nowrap; justify-content: space-between; gap: 4px; }
+    .hist-seg-row .seg { padding: 1.5px; gap: 1px; border-radius: 7px; min-width: 0; }
+    .hist-seg-row .seg button { font-size: 9.8px; padding: 3.5px 5px; white-space: nowrap; border-radius: 5px; }
     .chip { font-size: 10.5px; padding: 3px 6px; }
     .quad-stage { padding: 2px; }
     .team-detail-card { padding: 9px 10px; gap: 6px; }
@@ -2478,7 +2481,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return `
         <div class="card panel">
           <div class="ctrl-row">
-            <div class="ctrl-group">
+            <div class="ctrl-group hist-seg-row">
               <div class="seg">
                 <button type="button" class="${state.histMetric === "ovr" ? "active" : ""}" data-hm="ovr">Overall</button>
                 <button type="button" class="${state.histMetric === "att" ? "active" : ""}" data-hm="att">Attack</button>
