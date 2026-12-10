@@ -903,12 +903,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     width: 100%;
     border-collapse: separate;
     border-spacing: 0;
-    font-size: 11.5px;
+    font-size: 12px;
     text-align: center;
   }
   table.cal-tbl th {
-    padding: 5px 4px;
-    font-size: 11px;
+    position: relative;
+    padding: 6px 4px;
+    font-size: 11.5px;
     font-weight: 700;
     color: var(--muted);
     background: var(--card-2);
@@ -916,7 +917,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     border-right: 1px solid var(--border);
     cursor: pointer;
     user-select: none;
-    min-width: 76px;
+    min-width: 72px;
   }
   table.cal-tbl th.sticky-col,
   table.cal-tbl td.sticky-col {
@@ -926,7 +927,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     background: var(--card);
     border-right: 1.5px solid var(--border);
     text-align: left;
-    padding: 3.5px 9px;
+    padding: 5px 9px;
     width: 168px;
     min-width: 158px;
     max-width: 176px;
@@ -935,14 +936,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
   table.cal-tbl th.sticky-col { background: var(--card-2); z-index: 3; text-align: center; }
   table.cal-tbl td {
-    padding: 3.5px 4px;
+    padding: 5px 4px;
     border-bottom: 1px solid var(--border);
     border-right: 1px solid var(--border);
     vertical-align: middle;
   }
   table.cal-tbl td.avg-cell { font-weight: 800; background: var(--card-2); min-width: 56px; }
-  .cal-val { font-weight: 800; font-size: 11.5px; line-height: 1.1; }
-  .cal-opp { font-size: 9.5px; opacity: 0.78; font-weight: 600; line-height: 1.1; }
+  .cal-val { font-weight: 800; font-size: 12px; line-height: 1.15; }
+  .cal-opp { font-size: 10px; opacity: 0.78; font-weight: 600; line-height: 1.15; }
   .cal-gw-top {
     display: inline-flex;
     align-items: center;
@@ -950,6 +951,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     gap: 4px;
   }
   .cal-gw-hide {
+    position: absolute;
+    top: 2px;
+    right: 2px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -964,7 +968,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     font-weight: 800;
     line-height: 1;
     cursor: pointer;
-    transition: background 0.12s, color 0.12s;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.14s, background 0.12s, color 0.12s;
+  }
+  table.cal-tbl th:hover .cal-gw-hide,
+  table.cal-tbl th:focus-within .cal-gw-hide {
+    opacity: 1;
+    pointer-events: auto;
   }
   .cal-gw-hide:hover { background: var(--red); color: #ffffff; }
   .cal-gw-dt {
@@ -1119,24 +1130,25 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .desk-matches-tbl { display: none; }
     .mob-matches { display: flex; }
 
-    .cal-panel { padding: 7px 7px; }
+    .cal-panel { padding: 6px 5px; }
     .cal-panel .ctrl-row { gap: 5px; margin-bottom: 5px; }
     .cal-head-row { margin-bottom: 4px !important; }
     .cal-head-row b { font-size: 12.5px !important; }
-    table.cal-tbl th, table.cal-tbl td { min-width: 44px; padding: 2px 1.5px; font-size: 10px; }
-    table.cal-tbl th { padding: 3.5px 2px; font-size: 10px; }
+    table.cal-tbl th, table.cal-tbl td { min-width: 42px; padding: 2px 1px; font-size: 9.8px; }
+    table.cal-tbl th { padding: 3.5px 1px; font-size: 9.8px; }
     table.cal-tbl th.sticky-col, table.cal-tbl td.sticky-col {
-      width: 40px;
-      min-width: 40px;
-      max-width: 42px;
-      padding: 2px 3px;
+      width: 34px;
+      min-width: 34px;
+      max-width: 36px;
+      padding: 2px 2px;
       text-align: center;
-      font-size: 10px;
+      font-size: 9.8px;
     }
-    .cal-val { font-size: 10px; line-height: 1.05; }
-    .cal-opp { font-size: 8.2px; line-height: 1.02; }
+    table.cal-tbl td.avg-cell { min-width: 38px; font-size: 9.8px; }
+    .cal-val { font-size: 9.8px; line-height: 1.05; }
+    .cal-opp { font-size: 8px; line-height: 1.02; }
     .cal-gw-top { gap: 2px; }
-    .cal-gw-hide { width: 12px; height: 12px; font-size: 9.5px; }
+    .cal-gw-hide { display: none; }
     .seg button, select.sel { font-size: 11px; padding: 4px 7px; }
     .chip { font-size: 10.5px; padding: 3px 6px; }
   }
@@ -1173,7 +1185,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       calMetric: "xg", // xg | cs
       calMode: "abs",  // abs | rel
       calStartGw: CALENDAR.active_gw || 1,
-      calHorizon: (typeof window !== "undefined" && window.innerWidth <= 640) ? 5 : 10,
+      calHorizon: (typeof window !== "undefined" && window.innerWidth <= 640) ? 6 : 12,
       calExcludedGws: [],
       calSortKey: "avg", // avg | gw:<n> | team
       calSortAsc: false,
@@ -2057,7 +2069,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const nowMob = window.innerWidth <= 640;
       if (nowMob !== lastIsMob) {
         lastIsMob = nowMob;
-        state.calHorizon = nowMob ? Math.min(10, Math.max(5, state.calHorizon)) : Math.max(10, Math.min(18, state.calHorizon));
+        state.calHorizon = nowMob ? 6 : 12;
         if (state.activeTab === "calendar") { render(); return; }
       }
       updateFrameHeight();
