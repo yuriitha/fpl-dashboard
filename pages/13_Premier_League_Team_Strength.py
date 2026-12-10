@@ -22,15 +22,35 @@ st.markdown("""
         [data-testid="stHeaderActionElements"], a.header-anchor {
             display: none !important;
         }
-        .block-container {
-            padding-top: 3.8rem !important;
+        .block-container,
+        [data-testid="stMainBlockContainer"] {
+            padding-top: 3.4rem !important;
             padding-bottom: 1rem !important;
             padding-left: 1.5rem !important;
             padding-right: 1.5rem !important;
             max-width: 100% !important;
         }
+        @media (min-width: 641px) {
+            header[data-testid="stHeader"] {
+                background: transparent !important;
+                height: 2.5rem !important;
+                pointer-events: none !important;
+            }
+            header[data-testid="stHeader"] button,
+            header[data-testid="stHeader"] a,
+            [data-testid="stToolbar"],
+            [data-testid="stSidebarCollapsedControl"] {
+                pointer-events: auto !important;
+            }
+            .block-container,
+            [data-testid="stMainBlockContainer"] {
+                padding-top: 2.8rem !important;
+            }
+        }
         @media (max-width: 640px) {
-            .block-container {
+            .block-container,
+            [data-testid="stMainBlockContainer"] {
+                padding-top: 3.4rem !important;
                 padding-left: 0.35rem !important;
                 padding-right: 0.35rem !important;
             }
