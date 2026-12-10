@@ -511,6 +511,7 @@ def build_bundle(df_all: pd.DataFrame, df_fix: pd.DataFrame, last_update_str: st
             calendar["gw_dates"] = gw_dates
             cal_map = {t["code"]: {} for t in teams}
             has_rel = all(c in fix.columns for c in ("home_xg_rel", "away_xg_rel", "home_cs_rel", "away_cs_rel"))
+            has_fdr = all(c in fix.columns for c in ("home_xg_fdr", "away_xg_fdr", "home_cs_fdr", "away_cs_fdr"))
             for _, r in fix.iterrows():
                 gw_key = str(int(r["event"]))
                 hc = str(r.get("team_h_short", "")).strip()
@@ -523,6 +524,8 @@ def build_bundle(df_all: pd.DataFrame, df_fix: pd.DataFrame, last_update_str: st
                         "cs": round(float(r["home_cs"]), 1),
                         "xg_rel": round(float(r["home_xg_rel"]), 2) if has_rel and pd.notna(r["home_xg_rel"]) else 0.0,
                         "cs_rel": round(float(r["home_cs_rel"]), 1) if has_rel and pd.notna(r["home_cs_rel"]) else 0.0,
+                        "xg_fdr": round(float(r["home_xg_fdr"]), 2) if has_fdr and pd.notna(r["home_xg_fdr"]) else 1.0,
+                        "cs_fdr": round(float(r["home_cs_fdr"]), 2) if has_fdr and pd.notna(r["home_cs_fdr"]) else 1.0,
                     })
                 if ac in cal_map:
                     cal_map[ac].setdefault(gw_key, []).append({
@@ -532,6 +535,8 @@ def build_bundle(df_all: pd.DataFrame, df_fix: pd.DataFrame, last_update_str: st
                         "cs": round(float(r["away_cs"]), 1),
                         "xg_rel": round(float(r["away_xg_rel"]), 2) if has_rel and pd.notna(r["away_xg_rel"]) else 0.0,
                         "cs_rel": round(float(r["away_cs_rel"]), 1) if has_rel and pd.notna(r["away_cs_rel"]) else 0.0,
+                        "xg_fdr": round(float(r["away_xg_fdr"]), 2) if has_fdr and pd.notna(r["away_xg_fdr"]) else 1.0,
+                        "cs_fdr": round(float(r["away_cs_fdr"]), 2) if has_fdr and pd.notna(r["away_cs_fdr"]) else 1.0,
                     })
             calendar["fixtures"] = cal_map
 
@@ -902,6 +907,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     cursor: pointer;
   }
   .seg button.active { background: var(--primary); color: var(--primary-fg); }
+  .seg-sm { padding: 2px; border-radius: 7px; }
+  .seg-sm button { padding: 2.5px 8px; font-size: 11px; border-radius: 5px; }
   select.sel {
     background: var(--card-2);
     color: var(--text);
@@ -1160,7 +1167,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .cal-panel .ctrl-row { gap: 5px; margin-bottom: 5px; }
     .cal-head-row { margin-bottom: 4px !important; }
     .cal-head-row b { font-size: 12.5px !important; }
-    .cal-rel-hint { font-size: 9.8px; margin-left: 6px; }
+    .cal-rel-hint { display: none; }
+    .seg-sm button { padding: 2px 6px; font-size: 9.8px; }
     table.cal-tbl th, table.cal-tbl td { min-width: 42px; padding: 2px 1px; font-size: 9.8px; }
     table.cal-tbl th { padding: 3.5px 1px; font-size: 9.8px; }
     table.cal-tbl th.sticky-col, table.cal-tbl td.sticky-col {
@@ -1211,6 +1219,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       hlTeam: null,
       calMetric: "xg", // xg | cs
       calMode: "abs",  // abs | rel
+      calRelMethod: "delta", // delta | fdr
       calStartGw: CALENDAR.active_gw || 1,
       calHorizon: (typeof window !== "undefined" && window.innerWidth <= 640) ? 6 : 12,
       calExcludedGws: [],
@@ -1388,6 +1397,20 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const sign = val > 0 ? "+" : "-";
       const absStr = isCs ? `${Math.abs(val).toFixed(1)}%` : Math.abs(val).toFixed(2);
       return `${sign}${absStr}`;
+    }
+
+    function calFdrBg(val, maxLogAbs) {
+      if (val == null || isNaN(val) || val <= 0 || !maxLogAbs) return "transparent";
+      const lv = Math.log(val);
+      if (Math.abs(lv) < 0.005) return "transparent";
+      const k = Math.min(1, Math.abs(lv) / maxLogAbs);
+      if (lv > 0) {
+        const a = (0.06 + k * (state.isLight ? 0.32 : 0.36)).toFixed(3);
+        return `rgba(16, 185, 129, ${a})`;
+      } else {
+        const a = (0.06 + k * (state.isLight ? 0.26 : 0.30)).toFixed(3);
+        return `rgba(225, 29, 72, ${a})`;
+      }
     }
 
     function formatRatingDelta(val, isDef = false) {
@@ -1615,12 +1638,15 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
 
       const isRel = state.calMode === "rel";
+      const isFdr = isRel && state.calRelMethod === "fdr";
+      const isDelta = isRel && !isFdr;
       const isCs = metricType === "cs";
 
       const rows = TEAMS.map(t => {
         const tFix = CALENDAR.fixtures[t.code] || {};
         const cells = {};
         let sum = 0;
+        let logSum = 0;
         let cnt = 0;
         gws.forEach(gw => {
           const arr = tFix[String(gw)] || [];
@@ -1628,7 +1654,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             cells[gw] = { val: null, text: "BGW", opp: "" };
           } else {
             let val = 0;
-            if (isRel) {
+            if (isFdr) {
+              val = Math.exp(
+                arr.reduce((acc, f) => acc + Math.log(Math.max(0.05, isCs ? (f.cs_fdr ?? 1) : (f.xg_fdr ?? 1))), 0) / arr.length
+              );
+            } else if (isDelta) {
               val = arr.reduce((acc, f) => acc + (isCs ? f.cs_rel : f.xg_rel), 0) / arr.length;
             } else if (isCs) {
               const pFail = arr.reduce((acc, f) => acc * (1 - f.cs / 100), 1);
@@ -1637,13 +1667,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               val = arr.reduce((acc, f) => acc + f.xg, 0);
             }
             const oppStr = arr.map(f => f.home ? f.opp.toUpperCase() : f.opp.toLowerCase()).join(", ");
-            const text = isRel ? fmtCalDelta(val, isCs) : (isCs ? `${val.toFixed(1)}%` : val.toFixed(2));
+            const text = isFdr ? val.toFixed(2) : (isDelta ? fmtCalDelta(val, isCs) : (isCs ? `${val.toFixed(1)}%` : val.toFixed(2)));
             cells[gw] = { val, text, opp: oppStr };
             sum += val;
+            if (isFdr) logSum += Math.log(Math.max(0.05, val));
             cnt += 1;
           }
         });
-        const avg = cnt ? (sum / (isRel ? cnt : gws.length)) : 0;
+        const avg = isFdr ? (cnt ? Math.exp(logSum / cnt) : 1.0) : (cnt ? (sum / (isDelta ? cnt : gws.length)) : 0);
         return { code: t.code, name: t.name, cells, avg };
       });
 
@@ -1654,6 +1685,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const avgMax = Math.max(...rows.map(r => r.avg));
       const relMaxAbs = Math.max(Math.abs(vMin), Math.abs(vMax), isCs ? 1 : 0.1);
       const avgRelMaxAbs = Math.max(Math.abs(avgMin), Math.abs(avgMax), isCs ? 1 : 0.1);
+      const fdrMaxLog = allVals.length ? Math.max(...allVals.map(v => Math.abs(Math.log(Math.max(0.05, v)))), 0.15) : 0.15;
+      const avgFdrMaxLog = Math.max(...rows.map(r => Math.abs(Math.log(Math.max(0.05, r.avg)))), 0.05);
 
       rows.sort((a, b) => {
         let va, vb;
@@ -1671,16 +1704,32 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       });
 
       const sArr = (k) => state.calSortKey === k ? (state.calSortAsc ? " ▲" : " ▼") : "";
-      const title = isCs
-        ? (isRel ? "Clean Sheets vs Team Avg (Δ CS%)" : "Clean Sheets %")
-        : (isRel ? "Projected Goals vs Team Avg (Δ xG)" : "Projected Goals (xG)");
-      const relHint = isRel ? `<span class="cal-rel-hint">+ easier · − harder</span>` : "";
+      const titleDesk = isFdr
+        ? (isCs ? "Defensive Fixture Difficulty (Pure FDR)" : "Attacking Fixture Difficulty (Pure FDR)")
+        : (isDelta
+            ? (isCs ? "Clean Sheets vs Team Avg (Δ CS%)" : "Projected Goals vs Team Avg (Δ xG)")
+            : (isCs ? "Clean Sheets %" : "Projected Goals (xG)"));
+      const titleMob = isFdr
+        ? (isCs ? "Defense Pure FDR" : "Attack Pure FDR")
+        : (isDelta ? (isCs ? "CS% Δ vs Avg" : "Goals Δ vs Avg") : titleDesk);
+      const relHint = isFdr
+        ? `<span class="cal-rel-hint">&gt;1.00 easier · &lt;1.00 harder</span>`
+        : (isDelta ? `<span class="cal-rel-hint">+ easier · − harder</span>` : "");
+      const relMethodSwitch = isRel ? `
+        <div class="seg seg-sm">
+          <button type="button" class="${isDelta ? "active" : ""}" data-cal-rel-method="delta">Δ Team</button>
+          <button type="button" class="${isFdr ? "active" : ""}" data-cal-rel-method="fdr">Pure FDR</button>
+        </div>
+      ` : "";
       const gwDatesMap = CALENDAR.gw_dates || {};
       const canHideGw = gws.length > 1;
 
       return `
-        <div class="cal-head-row" style="margin-bottom:5px;display:flex;justify-content:flex-start;align-items:baseline;flex-wrap:wrap;">
-          <b style="font-size:13.5px;">${title}</b>${relHint}
+        <div class="cal-head-row" style="margin-bottom:5px;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:baseline;flex-wrap:wrap;">
+            <b style="font-size:13.5px;"><span class="desk-inline">${titleDesk}</span><span class="mob-inline">${titleMob}</span></b>${relHint}
+          </div>
+          ${relMethodSwitch}
         </div>
         ${restoreBarHTML}
         <div class="cal-scroll">
@@ -1711,11 +1760,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   ${gws.map(gw => {
                     const c = r.cells[gw];
                     if (c.val === null) return `<td style="color:var(--muted);">BGW</td>`;
-                    const bg = isRel ? calDeltaBg(c.val, relMaxAbs) : heatBg(c.val, vMin, vMax);
+                    const bg = isFdr ? calFdrBg(c.val, fdrMaxLog) : (isDelta ? calDeltaBg(c.val, relMaxAbs) : heatBg(c.val, vMin, vMax));
                     return `<td style="background:${bg};"><div class="cal-val">${c.text}</div><div class="cal-opp">${c.opp}</div></td>`;
                   }).join("")}
-                  <td class="avg-cell" style="background:${isRel ? calDeltaBg(r.avg, avgRelMaxAbs) : heatBg(r.avg, avgMin, avgMax)};">
-                    ${isRel ? fmtCalDelta(r.avg, isCs) : (isCs ? r.avg.toFixed(1) + "%" : r.avg.toFixed(2))}
+                  <td class="avg-cell" style="background:${isFdr ? calFdrBg(r.avg, avgFdrMaxLog) : (isDelta ? calDeltaBg(r.avg, avgRelMaxAbs) : heatBg(r.avg, avgMin, avgMax))};">
+                    ${isFdr ? r.avg.toFixed(2) : (isDelta ? fmtCalDelta(r.avg, isCs) : (isCs ? r.avg.toFixed(1) + "%" : r.avg.toFixed(2)))}
                   </td>
                 </tr>
               `).join("")}
@@ -1748,7 +1797,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               </div>
               <div class="seg">
                 <button type="button" class="${state.calMode === "abs" ? "active" : ""}" data-cal-mode="abs">Absolute</button>
-                <button type="button" class="${state.calMode === "rel" ? "active" : ""}" data-cal-mode="rel">Relative (Δ)</button>
+                <button type="button" class="${state.calMode === "rel" ? "active" : ""}" data-cal-mode="rel">Relative</button>
               </div>
             </div>
             <div class="ctrl-group">
@@ -2052,6 +2101,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       if (calMet) { state.calMetric = calMet.dataset.calMetric; render(); return; }
       const calMode = e.target.closest("[data-cal-mode]");
       if (calMode) { state.calMode = calMode.dataset.calMode; render(); return; }
+      const calRelMethod = e.target.closest("[data-cal-rel-method]");
+      if (calRelMethod) { state.calRelMethod = calRelMethod.dataset.calRelMethod; render(); return; }
       const calHide = e.target.closest("[data-cal-hide-gw]");
       if (calHide) {
         const gw = Number(calHide.dataset.calHideGw);
