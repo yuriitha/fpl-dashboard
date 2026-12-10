@@ -802,8 +802,45 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
   .mob-mc.hl { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
   .mob-mc-top { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--muted); }
-  .mob-mc-mid { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 800; gap: 6px; }
-  .mob-mc-bot { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 11px; color: var(--muted); }
+  .mob-mc-mid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    font-size: 12.5px;
+    font-weight: 800;
+    gap: 6px;
+  }
+  .mob-team-h {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 5px;
+    min-width: 0;
+    text-align: right;
+  }
+  .mob-team-a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 5px;
+    min-width: 0;
+    text-align: left;
+  }
+  .mob-team-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mob-mc-bot {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: center;
+    text-align: center;
+    gap: 4px;
+    font-size: 10.8px;
+    color: var(--muted);
+  }
 
   /* Tab 2: Calendar */
   .ctrl-row {
@@ -992,8 +1029,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .upd-meta { font-size: 10.8px; }
     .panel { padding: 9px 8px; }
     .panel-title { font-size: 14px; }
-    .r-val-wrap { flex-direction: column; align-items: center; gap: 1px; line-height: 1.1; }
-    .r-delta { font-size: 9.5px; padding: 0 3px; }
+    .ratings-panel { padding: 6px 6px; }
+    .ratings-panel .panel-head { margin-bottom: 5px; }
+    .ratings-tbl { font-size: 10.5px !important; }
+    .ratings-tbl th { padding: 3.5px 2px !important; font-size: 10px !important; }
+    .ratings-tbl td { padding: 3px 2px !important; line-height: 1.1; }
+    .ratings-tbl .crest-ico { width: 14px !important; height: 14px !important; margin-right: 4px !important; }
+    .r-val-wrap { flex-direction: row; align-items: baseline; justify-content: center; gap: 2.5px; line-height: 1.05; }
+    .r-delta { font-size: 8.8px; padding: 0 2.5px; }
     table.data-tbl { font-size: 11px; }
     table.data-tbl th, table.data-tbl td { padding: 5px 3px; }
     .desk-matches-tbl { display: none; }
@@ -1011,6 +1054,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .cal-opp { font-size: 9px; }
     .seg button, select.sel { font-size: 11px; padding: 4px 7px; }
     .chip { font-size: 10.5px; padding: 3px 6px; }
+  }
+  @media (max-width: 375px) {
+    .ratings-tbl { font-size: 10px !important; }
+    .r-delta { font-size: 8.2px; padding: 0 2px; }
+    .mob-mc-mid { font-size: 11.8px; }
+    .mob-mc-bot { font-size: 10px; }
   }
 </style>
 </head>
@@ -1032,7 +1081,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       isLight: true,
       activeTab: "overview", // overview | calendar | history | quadrant
       selectedGw: DEFAULT_GW,
-      deltaWindow: "7d", // 7d | 14d | 30d
+      deltaWindow: "14d", // 7d | 14d | 30d
       sortRatingCol: "overall",
       sortRatingAsc: false,
       hlTeam: null,
@@ -1227,7 +1276,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       return `
         <div class="overview-grid">
-          <div class="card panel">
+          <div class="card panel ratings-panel">
             <div class="panel-head">
               <div class="panel-title">Team Ratings</div>
               <div class="ctrl-group">
@@ -1242,7 +1291,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               </div>
             </div>
             <div class="table-wrap">
-              <table class="data-tbl">
+              <table class="data-tbl ratings-tbl">
                 <thead>
                   <tr>
                     <th data-rsort="overall">#</th>
@@ -1354,9 +1403,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                         <span>${m.score ? `<b style="color:var(--green)">FT ${m.score}</b>` : "Upcoming"}</span>
                       </div>
                       <div class="mob-mc-mid">
-                        <span>${crestHTML(m.home_code, 16, 5)}${m.home}</span>
+                        <span class="mob-team-h"><span class="mob-team-name">${m.home}</span>${crestHTML(m.home_code, 16, 0)}</span>
                         <span class="pill" style="color:var(--text);">${m.home_xg.toFixed(2)} – ${m.away_xg.toFixed(2)}</span>
-                        <span>${m.away} ${crestHTML(m.away_code, 16, 0)}</span>
+                        <span class="mob-team-a">${crestHTML(m.away_code, 16, 0)}<span class="mob-team-name">${m.away}</span></span>
                       </div>
                       <div class="mob-mc-bot">
                         <span>Odds: <b>${m.home_xg_odds.toFixed(2)}–${m.away_xg_odds.toFixed(2)}</b></span>
