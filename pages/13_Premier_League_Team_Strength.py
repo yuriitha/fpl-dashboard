@@ -1029,14 +1029,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .upd-meta { font-size: 10.8px; }
     .panel { padding: 9px 8px; }
     .panel-title { font-size: 14px; }
-    .ratings-panel { padding: 6px 6px; }
-    .ratings-panel .panel-head { margin-bottom: 5px; }
-    .ratings-tbl { font-size: 10.5px !important; }
-    .ratings-tbl th { padding: 3.5px 2px !important; font-size: 10px !important; }
-    .ratings-tbl td { padding: 3px 2px !important; line-height: 1.1; }
-    .ratings-tbl .crest-ico { width: 14px !important; height: 14px !important; margin-right: 4px !important; }
-    .r-val-wrap { flex-direction: row; align-items: baseline; justify-content: center; gap: 2.5px; line-height: 1.05; }
-    .r-delta { font-size: 8.8px; padding: 0 2.5px; }
+    .ratings-panel { padding: 8px 8px; }
+    .ratings-panel .panel-head { margin-bottom: 6px; }
+    .ratings-tbl { font-size: 12px !important; }
+    .ratings-tbl th { padding: 5px 3px !important; font-size: 11px !important; }
+    .ratings-tbl td { padding: 4.8px 3px !important; line-height: 1.15; }
+    .ratings-tbl .crest-ico { width: 16px !important; height: 16px !important; margin-right: 5px !important; }
+    .r-val-wrap { flex-direction: row; align-items: baseline; justify-content: center; gap: 4px; line-height: 1.1; }
+    .r-delta { font-size: 9.8px; padding: 0.5px 3.5px; }
     table.data-tbl { font-size: 11px; }
     table.data-tbl th, table.data-tbl td { padding: 5px 3px; }
     .desk-matches-tbl { display: none; }
@@ -1056,8 +1056,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .chip { font-size: 10.5px; padding: 3px 6px; }
   }
   @media (max-width: 375px) {
-    .ratings-tbl { font-size: 10px !important; }
-    .r-delta { font-size: 8.2px; padding: 0 2px; }
+    .ratings-tbl { font-size: 11.2px !important; }
+    .r-delta { font-size: 9px; padding: 0 2.5px; }
     .mob-mc-mid { font-size: 11.8px; }
     .mob-mc-bot { font-size: 10px; }
   }
@@ -1207,6 +1207,15 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const dot = `<span class="team-dot" style="background:${teamColor(code)};margin-right:${marginRight}px;"></span>`;
       if (!t || !t.logo) return dot;
       return `<span class="crest-ico" style="width:${size}px;height:${size}px;margin-right:${marginRight}px;"><img class="crest-img" src="${t.logo}" alt="${code}" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-block';" /><span class="team-dot" style="display:none;background:${teamColor(code)};margin-right:0;"></span></span>`;
+    }
+
+    const MOB_NAME_MAP = {
+      "Manchester City": "Man City",
+      "Manchester United": "Man Utd",
+      "Nottingham Forest": "Nott'm Forest",
+    };
+    function mobTeamName(name) {
+      return MOB_NAME_MAP[name] || name;
     }
 
     // Smooth blue-amber diverging / intensity backgrounds
@@ -1403,9 +1412,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                         <span>${m.score ? `<b style="color:var(--green)">FT ${m.score}</b>` : "Upcoming"}</span>
                       </div>
                       <div class="mob-mc-mid">
-                        <span class="mob-team-h"><span class="mob-team-name">${m.home}</span>${crestHTML(m.home_code, 16, 0)}</span>
+                        <span class="mob-team-h"><span class="mob-team-name">${mobTeamName(m.home)}</span>${crestHTML(m.home_code, 16, 0)}</span>
                         <span class="pill" style="color:var(--text);">${m.home_xg.toFixed(2)} – ${m.away_xg.toFixed(2)}</span>
-                        <span class="mob-team-a">${crestHTML(m.away_code, 16, 0)}<span class="mob-team-name">${m.away}</span></span>
+                        <span class="mob-team-a">${crestHTML(m.away_code, 16, 0)}<span class="mob-team-name">${mobTeamName(m.away)}</span></span>
                       </div>
                       <div class="mob-mc-bot">
                         <span>Odds: <b>${m.home_xg_odds.toFixed(2)}–${m.away_xg_odds.toFixed(2)}</b></span>
