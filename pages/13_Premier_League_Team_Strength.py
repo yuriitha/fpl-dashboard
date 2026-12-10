@@ -2593,13 +2593,24 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const PB = isMob ? 18 : 46;
       const pw = W - PL - PR, ph = H - PT - PB;
 
-      const atts = TEAMS.map(t => t.att);
-      const defs = TEAMS.map(t => t.def);
+      const gwSnap = GW_RATINGS[String(state.selectedGw)];
+      const qTeams = (gwSnap && gwSnap.teams && gwSnap.teams.length)
+        ? gwSnap.teams.map(st => ({ ...(TEAM_MAP[st.code] || {}), ...st }))
+        : TEAMS;
+      const qTeamMap = Object.fromEntries(qTeams.map(t => [t.code, t]));
+      window.__QUAD_MAP = qTeamMap;
+
+      const atts = qTeams.map(t => t.att);
+      const defs = qTeams.map(t => t.def);
       const avgAtt = atts.reduce((a, b) => a + b, 0) / (atts.length || 1);
       const avgDef = defs.reduce((a, b) => a + b, 0) / (defs.length || 1);
 
-      const attMin = Math.min(...atts) - 0.16, attMax = Math.max(...atts) + 0.16;
-      const defMin = Math.min(...defs) - 0.14, defMax = Math.max(...defs) + 0.14;
+      const allSnapTeams = Object.values(GW_RATINGS).flatMap(s => s?.teams || []);
+      const refTeams = allSnapTeams.length ? allSnapTeams : qTeams;
+      const refAtts = refTeams.map(t => t.att);
+      const refDefs = refTeams.map(t => t.def);
+      const attMin = Math.min(...refAtts) - 0.14, attMax = Math.max(...refAtts) + 0.14;
+      const defMin = Math.min(...refDefs) - 0.12, defMax = Math.max(...refDefs) + 0.12;
 
       // X-axis inverted: smaller Defence Rating (stronger defence) goes to the RIGHT!
       const xPos = (defV) => PL + ((defMax - defV) / (defMax - defMin || 1)) * pw;
@@ -2615,7 +2626,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const crestSize = isMob ? 22 : 27;
       const minDist = isMob ? 23 : 29;
       const pad = isMob ? 15 : 19;
-      const nodes = TEAMS.map(t => ({
+      const nodes = qTeams.map(t => ({
         t,
         tx: xPos(t.def),
         ty: yPos(t.att),
@@ -2646,7 +2657,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         }
       }
 
-      const sel = TEAM_MAP[state.quadSelected] || TEAMS[0];
+      const sel = qTeamMap[state.quadSelected] || qTeams[0];
       const fixLimit = isMob ? 14 : Math.max(12, Math.min(18, Math.floor((quadH - 145) / 29)));
       const nextFixes = [];
       if (sel) {
@@ -2668,7 +2679,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return `
         <div class="card panel">
           <div class="panel-head">
-            <div class="panel-title">League Chart — Attack vs Defence Quadrant</div>
+            <div class="panel-title">League Chart — GW ${state.selectedGw}</div>
           </div>
           <div class="quad-layout">
             <div class="svg-stage quad-stage" style="height:${quadH}px;">
@@ -2785,7 +2796,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       else bodyHtml = renderQuadrantTab();
 
       const gwIdx = GW_LIST.indexOf(Number(state.selectedGw));
-      const gwCtrlHtml = state.activeTab === "overview" ? `
+      const gwCtrlHtml = (state.activeTab === "overview" || state.activeTab === "quadrant") ? `
         <div class="gw-pill-grp" title="Select Gameweek">
           <button type="button" class="gw-step" data-gwstep="-1" ${gwIdx <= 0 ? "disabled" : ""} title="Previous Gameweek">◀</button>
           <select id="sel-tab1-gw" class="sel-gw-inline">
@@ -3063,7 +3074,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const qNode = e.target.closest("#quad-svg [data-qteam]");
       const tip = document.getElementById("quad-tip");
       if (qNode && tip) {
-        const t = TEAM_MAP[qNode.dataset.qteam];
+        const t = (window.__QUAD_MAP && window.__QUAD_MAP[qNode.dataset.qteam]) || TEAM_MAP[qNode.dataset.qteam];
         const stage = tip.parentElement;
         if (t && stage) {
           tip.innerHTML = `
