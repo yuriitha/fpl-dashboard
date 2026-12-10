@@ -889,6 +889,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   table.data-tbl tbody tr.hl-row td {
     background: rgba(2, 132, 199, 0.11);
   }
+  @media (min-width: 641px) {
+    .ratings-panel table.data-tbl th { padding: 8px 6px; }
+    .ratings-panel table.data-tbl td { padding: 7.6px 6px; }
+  }
   .td-left { text-align: left !important; }
   .td-right { text-align: right !important; }
   .r-val-wrap {
@@ -2517,7 +2521,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       const histStageH = isMob
         ? Math.max(365, Math.min(460, vpH - 185))
-        : Math.max(520, Math.min(720, vpH - 190));
+        : Math.max(475, Math.min(675, vpH - 235));
       const W = isMob ? Math.max(340, winW - 24) : Math.max(920, winW - 56);
       const H = histStageH;
       const PL = isMob ? 36 : 50;
