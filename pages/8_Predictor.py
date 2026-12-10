@@ -453,15 +453,21 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     gap: 10px;
   }
   .kpi-card {
-    padding: 10px 12px;
+    padding: 8px 12px;
     border-radius: 10px;
     background: var(--card);
     border: 1px solid var(--border);
     min-width: 0;
   }
-  .kpi-label { font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+  .kpi-label {
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 3px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .kpi-val { font-size: 20px; font-weight: 800; line-height: 1.15; }
-  .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
 
   /* Booster Podium */
   .section-head {
@@ -1224,6 +1230,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   @media (max-width: 760px) {
     .mobile-only { display: inline-flex; }
     .toolbar-filters.collapsed-mobile { display: none; }
+    .kpi-card { padding: 7px 10px; }
+    .kpi-label { font-size: 11px; }
+    .kpi-val { font-size: 18px; }
     .booster-grid { grid-template-columns: 1fr; }
     .guide-body { grid-template-columns: 1fr; }
     .workbench { grid-template-columns: 1fr; }
@@ -1968,16 +1977,20 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       // Tour KPI totals (no Backtest bar)
       const top1BoosterIdx = boosterRanking[0]?.idx ?? 0;
-      let totalSev = 0, totalEv = 0, sumSafety = 0, underdogCnt = 0;
+      let totalSev = 0, totalEv = 0, sumSafety = 0, sumBeatPop = 0, beatPopCnt = 0;
       items.forEach(({ idx, m, a }) => {
         const k = a.bestVisible;
         const mult = idx === top1BoosterIdx ? 2 : 1;
         totalSev += (a.smartM[k] || 0) * mult;
         totalEv += (m.ev_matrix[k] || 0) * mult;
         sumSafety += 100 - (m.risk_matrix[k] ?? 50);
-        if (!a.pops.has(k)) underdogCnt += 1;
+        if (a.bcM && a.bcM[k] != null) {
+          sumBeatPop += Number(a.bcM[k]);
+          beatPopCnt += 1;
+        }
       });
       const avgSafety = (sumSafety / items.length).toFixed(1);
+      const avgBeatPop = beatPopCnt > 0 ? (sumBeatPop / beatPopCnt) : null;
 
       // Selected Scoreline Breakdown ({0, 2, 3, 5, 6, 10, 15})
       const dist = (am.pts_dist && am.pts_dist[cellKey]) || {"0": 0, "2": 0, "3": 0, "5": 0, "6": 0, "10": 0, "15": 0};
@@ -2054,22 +2067,18 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           <div class="kpi-card">
             <div class="kpi-label">Сумарний Smart EV (з 2×)</div>
             <div class="kpi-val" style="color:var(--primary);">${totalSev.toFixed(2)}</div>
-            <div class="kpi-sub">Пріоритетний індекс туру</div>
           </div>
           <div class="kpi-card">
             <div class="kpi-label">Очікувані очки EV (з 2×)</div>
             <div class="kpi-val" style="color:var(--green);">${totalEv.toFixed(2)} оч.</div>
-            <div class="kpi-sub">Топ 2×: ${boosterRanking[0]?.m.home_short}–${boosterRanking[0]?.m.away_short} (${boosterRanking[0]?.a.bestVisible})</div>
           </div>
           <div class="kpi-card">
             <div class="kpi-label">Середня надійність (100−R)</div>
             <div class="kpi-val">${avgSafety}%</div>
-            <div class="kpi-sub">Середній ризик нуля ${(100 - avgSafety).toFixed(1)}%</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-label">Матчів із Underdog Bonus</div>
-            <div class="kpi-val" style="color:var(--gold);">${underdogCnt} / ${items.length}</div>
-            <div class="kpi-sub">Поза топ-вибором Popular</div>
+            <div class="kpi-label">Перевага над Popular</div>
+            <div class="kpi-val" style="color:${avgBeatPop !== null && avgBeatPop >= 50 ? "var(--gold)" : "var(--muted)"};">${avgBeatPop !== null ? `${avgBeatPop.toFixed(1)}%` : "—"}</div>
           </div>
         </section>
 
