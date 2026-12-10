@@ -1063,6 +1063,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     border-right: 1px solid var(--border);
     cursor: pointer;
     user-select: none;
+    touch-action: manipulation;
     min-width: 72px;
   }
   table.cal-tbl th.sticky-col,
@@ -1533,6 +1534,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .cal-bgw { font-size: 9px; }
     .cal-gw-top { gap: 2px; }
     .cal-gw-hide { display: none; }
+    .cal-restore-bar { gap: 4px; margin-bottom: 4px; }
+    .cal-restore-lbl { font-size: 10px; }
+    .cal-restore-chip, .cal-restore-all { font-size: 10px; padding: 1.5px 6px; }
     .seg button, select.sel { font-size: 11px; padding: 4px 7px; }
     .hist-seg-row { width: 100%; flex-wrap: nowrap; justify-content: space-between; gap: 4px; }
     .hist-seg-row .seg { padding: 1.5px; gap: 1px; border-radius: 7px; min-width: 0; }
@@ -2135,7 +2139,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 <th class="sticky-col" data-csort="team">Team${sArr("team")}</th>
                 ${gws.map(gw => {
                   const dt = gwDatesMap[String(gw)] || "";
-                  return `<th data-csort="gw:${gw}">
+                  return `<th data-csort="gw:${gw}" data-can-hide="${canHideGw ? 1 : 0}">
                     <div class="cal-gw-top">
                       <span>GW${gw}${sArr("gw:" + gw)}</span>
                       ${canHideGw ? `<button type="button" class="cal-gw-hide" data-cal-hide-gw="${gw}" title="Remove GW${gw}" aria-label="Remove GW${gw}">×</button>` : ""}
@@ -2942,6 +2946,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       updateFrameHeight();
     }
 
+    let calGwTapTimer = null, calGwTapKey = null;
     document.addEventListener("click", (e) => {
       const dwBtn = e.target.closest("[data-dw]");
       if (dwBtn) { state.deltaWindow = dwBtn.dataset.dw; render(); return; }
@@ -2998,6 +3003,34 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const csort = e.target.closest("[data-csort]");
       if (csort) {
         const k = csort.dataset.csort;
+        if (window.innerWidth <= 640 && k.startsWith("gw:")) {
+          if (calGwTapTimer && calGwTapKey === k) {
+            clearTimeout(calGwTapTimer);
+            calGwTapTimer = null;
+            calGwTapKey = null;
+            if (csort.dataset.canHide === "1") {
+              const gw = Number(k.split(":")[1]);
+              if (!state.calExcludedGws.includes(gw)) state.calExcludedGws.push(gw);
+              render();
+            }
+            return;
+          }
+          if (calGwTapTimer) clearTimeout(calGwTapTimer);
+          calGwTapKey = k;
+          calGwTapTimer = setTimeout(() => {
+            calGwTapTimer = null;
+            calGwTapKey = null;
+            if (state.calSortKey === k) state.calSortAsc = !state.calSortAsc;
+            else { state.calSortKey = k; state.calSortAsc = false; }
+            render();
+          }, 280);
+          return;
+        }
+        if (calGwTapTimer) {
+          clearTimeout(calGwTapTimer);
+          calGwTapTimer = null;
+          calGwTapKey = null;
+        }
         if (state.calSortKey === k) state.calSortAsc = !state.calSortAsc;
         else { state.calSortKey = k; state.calSortAsc = (k === "team"); }
         render(); return;
