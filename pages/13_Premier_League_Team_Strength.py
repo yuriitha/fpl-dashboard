@@ -2719,7 +2719,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       const sel = qTeamMap[state.quadSelected] || qTeams[0];
       const selGw = Number(state.selectedGw || CALENDAR.active_gw || 1);
-      const totalSlots = isMob ? 14 : Math.max(12, Math.min(18, Math.floor((quadH - 145) / 29)));
+      const totalSlots = isMob ? 16 : Math.max(12, Math.min(18, Math.floor((quadH - 145) / 29)));
       const finishedFixes = [];
       if (sel) {
         const gwsFromSel = (GW_LIST || []).filter(gw => Number(gw) >= selGw);
