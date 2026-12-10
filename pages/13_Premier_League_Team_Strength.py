@@ -1195,6 +1195,100 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     font-weight: 700;
     cursor: pointer;
   }
+  .cal-range-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .cal-range-lbl {
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .cal-range-box {
+    position: relative;
+    width: 210px;
+    height: 22px;
+    display: flex;
+    align-items: center;
+    touch-action: none;
+  }
+  .cal-range-rail {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 5px;
+    border-radius: 999px;
+    background: var(--border);
+  }
+  .cal-range-fill {
+    position: absolute;
+    height: 5px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #06b6d4, #10b981);
+    pointer-events: none;
+  }
+  .cal-range-input {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    background: none;
+    pointer-events: none;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  .cal-range-input::-webkit-slider-runnable-track {
+    background: transparent;
+    border: none;
+  }
+  .cal-range-input::-moz-range-track {
+    background: transparent;
+    border: none;
+  }
+  .cal-range-input::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    pointer-events: auto;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #06b6d4;
+    border: 2px solid var(--card);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.30);
+    cursor: grab;
+  }
+  .cal-range-input::-webkit-slider-thumb:active {
+    cursor: grabbing;
+    transform: scale(1.08);
+  }
+  .cal-range-input::-moz-range-thumb {
+    pointer-events: auto;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #06b6d4;
+    border: 2px solid var(--card);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.30);
+    cursor: grab;
+  }
+  .cal-range-input::-moz-range-thumb:active {
+    cursor: grabbing;
+    transform: scale(1.08);
+  }
+  .cal-range-val {
+    font-size: 11.5px;
+    font-weight: 800;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    min-width: 82px;
+    text-align: right;
+  }
   .cal-split { margin-top: 12px; }
 
   /* Tab 3 & 4: Charts */
@@ -1537,6 +1631,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .cal-restore-bar { gap: 4px; margin-bottom: 4px; }
     .cal-restore-lbl { font-size: 10px; }
     .cal-restore-chip, .cal-restore-all { font-size: 10px; padding: 1.5px 6px; }
+    .cal-range-wrap { width: 100%; gap: 8px; }
+    .cal-range-box { flex: 1; width: auto; min-width: 120px; height: 24px; }
+    .cal-range-input::-webkit-slider-thumb { width: 18px; height: 18px; }
+    .cal-range-input::-moz-range-thumb { width: 18px; height: 18px; }
+    .cal-range-lbl { font-size: 9.8px; }
+    .cal-range-val { font-size: 11px; min-width: 74px; }
     .seg button, select.sel { font-size: 11px; padding: 4px 7px; }
     .hist-seg-row { width: 100%; flex-wrap: nowrap; justify-content: space-between; gap: 4px; }
     .hist-seg-row .seg { padding: 1.5px; gap: 1px; border-radius: 7px; min-width: 0; }
@@ -1601,7 +1701,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       calMode: "abs",  // abs | rel
       calRelMethod: "delta", // delta | fdr
       calStartGw: CALENDAR.active_gw || 1,
-      calHorizon: (typeof window !== "undefined" && window.innerWidth <= 640) ? 5 : 12,
+      calEndGw: Math.min(
+        CALENDAR.max_gw || 38,
+        (CALENDAR.active_gw || 1) + ((typeof window !== "undefined" && window.innerWidth <= 640) ? 5 : 11)
+      ),
       calExcludedGws: [],
       calSortKey: "avg", // avg | gw:<n> | team
       calSortAsc: false,
@@ -1999,8 +2102,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     function buildCalTableHTML(metricType) {
       const start = Math.max(CALENDAR.active_gw || 1, state.calStartGw);
       const maxGw = CALENDAR.max_gw || 38;
+      const end = Math.max(start, Math.min(maxGw, state.calEndGw));
       const rangeGws = [];
-      for (let gw = start; gw <= Math.min(maxGw, start + state.calHorizon - 1); gw++) {
+      for (let gw = start; gw <= end; gw++) {
         rangeGws.push(gw);
       }
       if (!rangeGws.length) return `<div style="color:var(--muted);">No upcoming Gameweeks in range.</div>`;
@@ -2180,14 +2284,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     function renderCalendarTab() {
       const startMin = CALENDAR.active_gw || 1;
       const maxGw = CALENDAR.max_gw || 38;
-      const gwOpts = [];
-      for (let g = startMin; g <= maxGw; g++) gwOpts.push(g);
-
-      const maxHor = 18;
-      if (state.calHorizon < 5) state.calHorizon = 5;
-      if (state.calHorizon > maxHor) state.calHorizon = maxHor;
-      const horOpts = [];
-      for (let h = 5; h <= maxHor; h++) horOpts.push(h);
+      const curStart = Math.max(startMin, Math.min(maxGw, state.calStartGw));
+      const curEnd = Math.max(curStart, Math.min(maxGw, state.calEndGw));
+      state.calStartGw = curStart;
+      state.calEndGw = curEnd;
+      const span = Math.max(1, maxGw - startMin);
+      const leftPct = ((curStart - startMin) / span) * 100;
+      const rightPct = ((curEnd - startMin) / span) * 100;
+      const rangeTxt = curStart === curEnd ? `GW${curStart}` : `GW${curStart} – GW${curEnd}`;
 
       return `
         <div class="card panel cal-panel">
@@ -2202,13 +2306,15 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 <button type="button" class="${state.calMode === "rel" ? "active" : ""}" data-cal-mode="rel">Relative</button>
               </div>
             </div>
-            <div class="ctrl-group">
-              <label style="font-size:12px;color:var(--muted);font-weight:700;">Start GW
-                <select id="sel-cal-gw" class="sel">${gwOpts.map(g => `<option value="${g}" ${g === state.calStartGw ? "selected" : ""}>GW ${g}</option>`).join("")}</select>
-              </label>
-              <label style="font-size:12px;color:var(--muted);font-weight:700;">Horizon
-                <select id="sel-cal-hor" class="sel">${horOpts.map(h => `<option value="${h}" ${h === state.calHorizon ? "selected" : ""}>${h} GWs</option>`).join("")}</select>
-              </label>
+            <div class="ctrl-group cal-range-wrap">
+              <span class="cal-range-lbl">GAMEWEEKS</span>
+              <div class="cal-range-box" data-min="${startMin}" data-max="${maxGw}">
+                <div class="cal-range-rail"></div>
+                <div class="cal-range-fill" id="cal-range-fill" style="left:${leftPct.toFixed(2)}%;width:${Math.max(0, rightPct - leftPct).toFixed(2)}%;"></div>
+                <input type="range" id="rng-cal-start" class="cal-range-input" min="${startMin}" max="${maxGw}" step="1" value="${curStart}" aria-label="Start Gameweek" style="z-index:${curStart >= maxGw ? 4 : 3};" />
+                <input type="range" id="rng-cal-end" class="cal-range-input" min="${startMin}" max="${maxGw}" step="1" value="${curEnd}" aria-label="End Gameweek" style="z-index:${curStart >= maxGw ? 3 : 4};" />
+              </div>
+              <span class="cal-range-val" id="cal-range-val">${rangeTxt}</span>
             </div>
           </div>
 
@@ -3188,10 +3294,47 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       if (qt) { state.quadSelected = qt.dataset.qteam; render(); return; }
     });
 
+    function syncCalSliderUI(changedId) {
+      const startEl = document.getElementById("rng-cal-start");
+      const endEl = document.getElementById("rng-cal-end");
+      const fillEl = document.getElementById("cal-range-fill");
+      const valEl = document.getElementById("cal-range-val");
+      if (!startEl || !endEl) return null;
+      const minV = Number(startEl.min), maxV = Number(startEl.max);
+      let s = Number(startEl.value), e = Number(endEl.value);
+      if (s > e) {
+        if (changedId === "rng-cal-start") { s = e; startEl.value = s; }
+        else { e = s; endEl.value = e; }
+      }
+      const span = Math.max(1, maxV - minV);
+      const l = ((s - minV) / span) * 100;
+      const r = ((e - minV) / span) * 100;
+      if (fillEl) {
+        fillEl.style.left = `${l.toFixed(2)}%`;
+        fillEl.style.width = `${Math.max(0, r - l).toFixed(2)}%`;
+      }
+      if (valEl) valEl.textContent = s === e ? `GW${s}` : `GW${s} – GW${e}`;
+      startEl.style.zIndex = s >= maxV ? "4" : "3";
+      endEl.style.zIndex = s >= maxV ? "3" : "4";
+      return [s, e];
+    }
+
+    document.addEventListener("input", (e) => {
+      if (e.target.id === "rng-cal-start" || e.target.id === "rng-cal-end") {
+        syncCalSliderUI(e.target.id);
+      }
+    });
+
     document.addEventListener("change", (e) => {
       if (e.target.id === "sel-tab1-gw") { state.selectedGw = Number(e.target.value); render(); }
-      else if (e.target.id === "sel-cal-gw") { state.calStartGw = Number(e.target.value); render(); }
-      else if (e.target.id === "sel-cal-hor") { state.calHorizon = Number(e.target.value); render(); }
+      else if (e.target.id === "rng-cal-start" || e.target.id === "rng-cal-end") {
+        const pair = syncCalSliderUI(e.target.id);
+        if (pair) {
+          state.calStartGw = pair[0];
+          state.calEndGw = pair[1];
+          render();
+        }
+      }
     });
 
     document.addEventListener("mousedown", (e) => {
@@ -3319,7 +3462,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const nowMob = window.innerWidth <= 640;
       if (nowMob !== lastIsMob) {
         lastIsMob = nowMob;
-        state.calHorizon = nowMob ? 5 : 12;
+        const defSpan = nowMob ? 6 : 12;
+        state.calEndGw = Math.min(CALENDAR.max_gw || 38, state.calStartGw + defSpan - 1);
         if (state.activeTab === "calendar") { render(); return; }
       }
       updateFrameHeight();
