@@ -1085,10 +1085,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       sortRatingCol: "overall",
       sortRatingAsc: false,
       hlTeam: null,
-      calMetric: "xg", // xg | cs | both
+      calMetric: "xg", // xg | cs
       calMode: "abs",  // abs | rel
       calStartGw: CALENDAR.active_gw || 1,
-      calHorizon: 5,
+      calHorizon: (typeof window !== "undefined" && window.innerWidth <= 640) ? 5 : 8,
       calSortKey: "avg", // avg | gw:<n> | team
       calSortAsc: false,
       histMetric: "ovr", // ovr | att | def
@@ -1500,9 +1500,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         : (isRel ? "Projected Goals (Relative)" : "Projected Goals (xG)");
 
       return `
-        <div style="margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div style="margin-bottom:6px;display:flex;justify-content:flex-start;align-items:center;">
           <b style="font-size:14px;">${title}</b>
-          <span class="pill">UPPER = Home · lower = Away · Click header to sort</span>
         </div>
         <div class="cal-scroll">
           <table class="cal-tbl">
@@ -1542,6 +1541,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const gwOpts = [];
       for (let g = startMin; g <= maxGw; g++) gwOpts.push(g);
 
+      const isMob = window.innerWidth <= 640;
+      const maxHor = isMob ? 10 : 18;
+      if (state.calHorizon < 5) state.calHorizon = 5;
+      if (state.calHorizon > maxHor) state.calHorizon = maxHor;
+      const horOpts = [];
+      for (let h = 5; h <= maxHor; h++) horOpts.push(h);
+
       return `
         <div class="card panel">
           <div class="ctrl-row">
@@ -1549,7 +1555,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               <div class="seg">
                 <button type="button" class="${state.calMetric === "xg" ? "active" : ""}" data-cal-metric="xg">Goals (xG)</button>
                 <button type="button" class="${state.calMetric === "cs" ? "active" : ""}" data-cal-metric="cs">Clean Sheets %</button>
-                <button type="button" class="${state.calMetric === "both" ? "active" : ""}" data-cal-metric="both">Both</button>
               </div>
               <div class="seg">
                 <button type="button" class="${state.calMode === "abs" ? "active" : ""}" data-cal-mode="abs">Absolute</button>
@@ -1561,14 +1566,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 <select id="sel-cal-gw" class="sel">${gwOpts.map(g => `<option value="${g}" ${g === state.calStartGw ? "selected" : ""}>GW ${g}</option>`).join("")}</select>
               </label>
               <label style="font-size:12px;color:var(--muted);font-weight:700;">Horizon
-                <select id="sel-cal-hor" class="sel">${[3, 5, 8, 12].map(h => `<option value="${h}" ${h === state.calHorizon ? "selected" : ""}>${h} GWs</option>`).join("")}</select>
+                <select id="sel-cal-hor" class="sel">${horOpts.map(h => `<option value="${h}" ${h === state.calHorizon ? "selected" : ""}>${h} GWs</option>`).join("")}</select>
               </label>
             </div>
           </div>
 
-          ${state.calMetric === "both"
-            ? `${buildCalTableHTML("xg")}<div class="cal-split">${buildCalTableHTML("cs")}</div>`
-            : buildCalTableHTML(state.calMetric)}
+          ${buildCalTableHTML(state.calMetric)}
         </div>
       `;
     }
@@ -1908,7 +1911,16 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
     });
 
-    window.addEventListener("resize", () => updateFrameHeight());
+    let lastIsMob = window.innerWidth <= 640;
+    window.addEventListener("resize", () => {
+      const nowMob = window.innerWidth <= 640;
+      if (nowMob !== lastIsMob) {
+        lastIsMob = nowMob;
+        state.calHorizon = nowMob ? Math.min(10, Math.max(5, state.calHorizon)) : Math.max(8, Math.min(18, state.calHorizon));
+        if (state.activeTab === "calendar") { render(); return; }
+      }
+      updateFrameHeight();
+    });
     applyTheme(false);
     try {
       const obs = new ResizeObserver(() => updateFrameHeight());
