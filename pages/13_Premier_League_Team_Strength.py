@@ -1087,7 +1087,24 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     border-right: 1px solid var(--border);
     vertical-align: middle;
   }
-  table.cal-tbl td.avg-cell { font-weight: 800; background: var(--card-2); min-width: 56px; }
+  table.cal-tbl th.sticky-right,
+  table.cal-tbl td.sticky-right {
+    position: sticky;
+    right: 0;
+    z-index: 2;
+    border-left: 1.5px solid var(--border);
+  }
+  table.cal-tbl th.sticky-right {
+    background: var(--card-2);
+    z-index: 3;
+    min-width: 56px;
+  }
+  table.cal-tbl td.avg-cell {
+    font-weight: 800;
+    background-color: var(--card);
+    background-image: linear-gradient(var(--avg-tint, transparent), var(--avg-tint, transparent));
+    min-width: 56px;
+  }
   .cal-val { font-weight: 800; font-size: 11.8px; line-height: 1.12; }
   .cal-opp { font-size: 9.8px; opacity: 0.78; font-weight: 600; line-height: 1.1; }
   .cal-gw-top {
@@ -1509,7 +1526,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       text-align: center;
       font-size: 9.8px;
     }
-    table.cal-tbl td.avg-cell { min-width: 38px; font-size: 9.8px; }
+    table.cal-tbl th.sticky-right, table.cal-tbl td.avg-cell { min-width: 38px; font-size: 9.8px; }
     .cal-val { font-size: 9.8px; line-height: 1.05; }
     .cal-opp { font-size: 8px; line-height: 1.02; }
     .cal-dgw .cal-opp { font-size: 7.2px; line-height: 1.0; white-space: normal; }
@@ -2126,7 +2143,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                     ${dt ? `<div class="desk-inline"><div class="cal-gw-dt">${dt}</div></div>` : ""}
                   </th>`;
                 }).join("")}
-                <th data-csort="avg">Avg${sArr("avg")}</th>
+                <th class="sticky-right" data-csort="avg">Avg${sArr("avg")}</th>
               </tr>
             </thead>
             <tbody>
@@ -2142,7 +2159,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                     const bg = isFdr ? calFdrBg(c.val, fdrMaxLog) : (isDelta ? calDeltaBg(c.val, relMaxAbs) : heatBg(c.val, vMin, vMax));
                     return `<td class="${c.isDgw ? "cal-dgw" : ""}" style="background:${bg};"><div class="cal-val">${c.text}</div><div class="cal-opp">${c.opp}</div></td>`;
                   }).join("")}
-                  <td class="avg-cell" style="background:${isFdr ? calFdrBg(r.avg, avgFdrMaxLog) : (isDelta ? calDeltaBg(r.avg, avgRelMaxAbs) : heatBg(r.avg, avgMin, avgMax))};">
+                  <td class="avg-cell sticky-right" style="--avg-tint:${isFdr ? calFdrBg(r.avg, avgFdrMaxLog) : (isDelta ? calDeltaBg(r.avg, avgRelMaxAbs) : heatBg(r.avg, avgMin, avgMax))};">
                     ${isFdr ? r.avg.toFixed(2) : (isDelta ? fmtCalDelta(r.avg, isCs) : (isCs ? r.avg.toFixed(1) + "%" : r.avg.toFixed(2)))}
                   </td>
                 </tr>
