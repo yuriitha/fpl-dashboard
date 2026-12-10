@@ -1198,20 +1198,22 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .cal-range-wrap {
     display: inline-flex;
     align-items: center;
-    gap: 10px;
+    gap: 9px;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 3px 10px;
   }
   .cal-range-lbl {
-    font-size: 10.5px;
-    font-weight: 800;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    font-size: 11.5px;
+    font-weight: 700;
     color: var(--muted);
     white-space: nowrap;
   }
   .cal-range-box {
     position: relative;
-    width: 210px;
-    height: 22px;
+    width: 170px;
+    height: 20px;
     display: flex;
     align-items: center;
     touch-action: none;
@@ -1220,15 +1222,15 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     position: absolute;
     left: 0;
     right: 0;
-    height: 5px;
+    height: 4px;
     border-radius: 999px;
     background: var(--border);
   }
   .cal-range-fill {
     position: absolute;
-    height: 5px;
+    height: 4px;
     border-radius: 999px;
-    background: linear-gradient(90deg, #06b6d4, #10b981);
+    background: var(--primary);
     pointer-events: none;
   }
   .cal-range-input {
@@ -1254,39 +1256,47 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .cal-range-input::-webkit-slider-thumb {
     -webkit-appearance: none;
     pointer-events: auto;
-    width: 16px;
-    height: 16px;
+    width: 14px;
+    height: 14px;
     border-radius: 50%;
-    background: #06b6d4;
+    background: var(--primary);
     border: 2px solid var(--card);
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.30);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.22);
     cursor: grab;
+  }
+  .cal-range-input::-webkit-slider-thumb:hover,
+  .cal-range-input::-webkit-slider-thumb:active {
+    box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.22);
   }
   .cal-range-input::-webkit-slider-thumb:active {
     cursor: grabbing;
-    transform: scale(1.08);
+    transform: scale(1.06);
   }
   .cal-range-input::-moz-range-thumb {
     pointer-events: auto;
-    width: 16px;
-    height: 16px;
+    width: 14px;
+    height: 14px;
     border-radius: 50%;
-    background: #06b6d4;
+    background: var(--primary);
     border: 2px solid var(--card);
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.30);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.22);
     cursor: grab;
+  }
+  .cal-range-input::-moz-range-thumb:hover,
+  .cal-range-input::-moz-range-thumb:active {
+    box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.22);
   }
   .cal-range-input::-moz-range-thumb:active {
     cursor: grabbing;
-    transform: scale(1.08);
+    transform: scale(1.06);
   }
   .cal-range-val {
     font-size: 11.5px;
     font-weight: 800;
-    color: var(--text);
+    color: var(--primary);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
-    min-width: 82px;
+    min-width: 78px;
     text-align: right;
   }
   .cal-split { margin-top: 12px; }
@@ -1631,12 +1641,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .cal-restore-bar { gap: 4px; margin-bottom: 4px; }
     .cal-restore-lbl { font-size: 10px; }
     .cal-restore-chip, .cal-restore-all { font-size: 10px; padding: 1.5px 6px; }
-    .cal-range-wrap { width: 100%; gap: 8px; }
-    .cal-range-box { flex: 1; width: auto; min-width: 120px; height: 24px; }
-    .cal-range-input::-webkit-slider-thumb { width: 18px; height: 18px; }
-    .cal-range-input::-moz-range-thumb { width: 18px; height: 18px; }
-    .cal-range-lbl { font-size: 9.8px; }
-    .cal-range-val { font-size: 11px; min-width: 74px; }
+    .cal-range-wrap { width: 100%; padding: 3px 8px; gap: 7px; border-radius: 7px; }
+    .cal-range-box { flex: 1; width: auto; min-width: 110px; height: 22px; }
+    .cal-range-input::-webkit-slider-thumb { width: 16px; height: 16px; }
+    .cal-range-input::-moz-range-thumb { width: 16px; height: 16px; }
+    .cal-range-lbl { font-size: 10.5px; }
+    .cal-range-val { font-size: 10.8px; min-width: 70px; }
     .seg button, select.sel { font-size: 11px; padding: 4px 7px; }
     .hist-seg-row { width: 100%; flex-wrap: nowrap; justify-content: space-between; gap: 4px; }
     .hist-seg-row .seg { padding: 1.5px; gap: 1px; border-radius: 7px; min-width: 0; }
@@ -2307,7 +2317,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               </div>
             </div>
             <div class="ctrl-group cal-range-wrap">
-              <span class="cal-range-lbl">GAMEWEEKS</span>
+              <span class="cal-range-lbl">Gameweeks</span>
               <div class="cal-range-box" data-min="${startMin}" data-max="${maxGw}">
                 <div class="cal-range-rail"></div>
                 <div class="cal-range-fill" id="cal-range-fill" style="left:${leftPct.toFixed(2)}%;width:${Math.max(0, rightPct - leftPct).toFixed(2)}%;"></div>
