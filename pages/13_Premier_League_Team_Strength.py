@@ -1121,9 +1121,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     background: var(--card-2);
     border: 1px solid var(--border);
   }
-  .hist-stage {
-    padding: 6px 8px;
-  }
   .svg-stage {
     position: relative;
     width: 100%;
@@ -1133,6 +1130,40 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     padding: 8px;
     overflow: hidden;
   }
+  .svg-stage.hist-stage {
+    padding: 4px 6px;
+  }
+  .hist-zoom-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+  .hist-zoom-hint {
+    font-size: 11px;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .hist-zoom-btns {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .hist-z-btn {
+    border: 1px solid var(--border);
+    background: var(--card-2);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 2px 8px;
+    font-size: 11.5px;
+    font-weight: 800;
+    cursor: pointer;
+    line-height: 1.3;
+  }
+  .hist-z-btn:hover { border-color: var(--primary); color: var(--primary); }
+  .hist-z-btn:disabled { opacity: 0.4; cursor: default; }
   .chart-tooltip {
     margin-top: 8px;
     padding: 8px 10px;
@@ -1339,8 +1370,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .q-fix-gw { padding: 1px 4.5px; }
     .q-fix-ha { font-size: 9.2px; padding: 1px 4px; }
     .q-fix-r .hm-pill { min-width: 38px; padding: 1.5px 5px; font-size: 10.5px; }
-    .hist-stage { padding: 3px 2px; }
+    .svg-stage.hist-stage { padding: 3px 2px; }
     .season-chips-bar { padding: 5px 6px; gap: 4px; }
+    .hist-zoom-hint { font-size: 10px; }
+    .hist-z-btn { padding: 2px 7px; font-size: 11px; }
   }
   @media (max-width: 375px) {
     .ratings-tbl { font-size: 11.2px !important; }
@@ -1387,6 +1420,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       histSeasons: BUNDLE.current_season ? [BUNDLE.current_season] : HIST_SEASONS.slice(0, 1),
       histTopPreset: 8,
       histHoverIdx: null,
+      histZoomMinTs: null,
+      histZoomMaxTs: null,
       quadSelected: TEAMS[0]?.code || null,
       themeSig: "",
     };
@@ -1976,18 +2011,109 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return [...TEAMS].sort((a, b) => metricKey === "def" ? (a.def - b.def) : (b[metricKey] - a[metricKey]));
     }
 
+    function niceHistYTicks(minRaw, maxRaw, targetIntervals = 7) {
+      const span = Math.max(0.05, maxRaw - minRaw);
+      const candidates = [0.05, 0.1, 0.2, 0.25, 0.5, 1.0];
+      let bestStep = 0.2, bestDiff = Infinity;
+      for (const s of candidates) {
+        const cnt = span / s;
+        if (cnt > 11) continue;
+        const d = Math.abs(cnt - targetIntervals);
+        if (d < bestDiff) { bestDiff = d; bestStep = s; }
+      }
+      const yMin = Math.floor((minRaw - bestStep * 0.12) / bestStep) * bestStep;
+      const yMax = Math.ceil((maxRaw + bestStep * 0.12) / bestStep) * bestStep;
+      const ticks = [];
+      for (let v = yMin; v <= yMax + 1e-6; v += bestStep) {
+        ticks.push(Number(v.toFixed(2)));
+      }
+      return { ticks, yMin, yMax };
+    }
+
+    function niceDateTicks(minTs, maxTs, isMob) {
+      if (!minTs || !maxTs || maxTs <= minTs) return minTs ? [{ ts: minTs, label: new Date(minTs).toISOString().slice(0, 10) }] : [];
+      const spanDays = (maxTs - minTs) / 86400000;
+      const ticks = [];
+      const monName = (m) => ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m];
+
+      if (spanDays <= 35) {
+        const stepD = isMob ? 7 : 5;
+        for (let ts = minTs; ts <= maxTs + 1000; ts += stepD * 86400000) {
+          const dt = new Date(ts);
+          ticks.push({ ts, label: `${dt.getUTCDate()} ${monName(dt.getUTCMonth())}` });
+        }
+      } else if (spanDays <= 155) {
+        const sDt = new Date(minTs);
+        let y = sDt.getUTCFullYear(), m = sDt.getUTCMonth();
+        while (Date.UTC(y, m, 1) <= maxTs) {
+          const ts1 = Date.UTC(y, m, 1);
+          if (ts1 >= minTs && ts1 <= maxTs) ticks.push({ ts: ts1, label: `1 ${monName(m)}` });
+          if (!isMob || spanDays <= 95) {
+            const ts15 = Date.UTC(y, m, 15);
+            if (ts15 >= minTs && ts15 <= maxTs) ticks.push({ ts: ts15, label: `15 ${monName(m)}` });
+          }
+          m += 1;
+          if (m > 11) { m = 0; y += 1; }
+        }
+      } else if (spanDays <= 450) {
+        const stepM = spanDays <= 230 ? (isMob ? 2 : 1) : (isMob ? 3 : 2);
+        const sDt = new Date(minTs);
+        let y = sDt.getUTCFullYear(), m = sDt.getUTCMonth();
+        while (Date.UTC(y, m, 1) <= maxTs) {
+          const ts1 = Date.UTC(y, m, 1);
+          if (ts1 >= minTs && ts1 <= maxTs) {
+            ticks.push({ ts: ts1, label: `${monName(m)} '${String(y).slice(2)}` });
+          }
+          m += stepM;
+          while (m > 11) { m -= 12; y += 1; }
+        }
+      } else if (spanDays <= 1350) {
+        const stepM = isMob ? 6 : 3;
+        const sDt = new Date(minTs);
+        let y = sDt.getUTCFullYear(), m = Math.floor(sDt.getUTCMonth() / stepM) * stepM;
+        while (Date.UTC(y, m, 1) <= maxTs) {
+          const ts1 = Date.UTC(y, m, 1);
+          if (ts1 >= minTs && ts1 <= maxTs) {
+            ticks.push({ ts: ts1, label: `${monName(m)} '${String(y).slice(2)}` });
+          }
+          m += stepM;
+          while (m > 11) { m -= 12; y += 1; }
+        }
+      } else {
+        const yrSpan = spanDays / 365.25;
+        const stepY = (yrSpan > 9 || (isMob && yrSpan > 5)) ? 2 : 1;
+        const sDt = new Date(minTs);
+        let y = sDt.getUTCFullYear();
+        while (Date.UTC(y, 0, 1) <= maxTs) {
+          const ts1 = Date.UTC(y, 0, 1);
+          if (ts1 >= minTs && ts1 <= maxTs) ticks.push({ ts: ts1, label: String(y) });
+          y += stepY;
+        }
+      }
+      if (ticks.length < 2) {
+        const n = isMob ? 4 : 6;
+        const out = [];
+        for (let i = 0; i < n; i++) {
+          const ts = minTs + (i / (n - 1)) * (maxTs - minTs);
+          const dt = new Date(ts);
+          out.push({ ts, label: spanDays > 250 ? `${monName(dt.getUTCMonth())} '${String(dt.getUTCFullYear()).slice(2)}` : `${dt.getUTCDate()} ${monName(dt.getUTCMonth())}` });
+        }
+        return out;
+      }
+      return ticks;
+    }
+
     function renderHistoryTab() {
       const isMob = window.innerWidth <= 640;
       const vpH = (() => {
         try { return (window.parent && window.parent.innerHeight) || window.innerHeight || 820; }
         catch (_) { return window.innerHeight || 820; }
       })();
+      const winW = window.innerWidth || 1200;
       const metricKey = state.histMetric; // ovr | att | def
       const selected = new Set(state.histTeams);
       const selectedSeasons = new Set(state.histSeasons);
-      const allDatesSet = new Set();
 
-      // Determine latest date in history so 6M / 12M are anchored cleanly to latest data
       let latestHistDate = "2026-12-01";
       Object.values(HISTORY).forEach(arr => {
         if (arr.length && arr[arr.length - 1].d > latestHistDate) latestHistDate = arr[arr.length - 1].d;
@@ -2000,64 +2126,86 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         ? cutoffDaysAgo(183)
         : (state.histRange === "12m" ? cutoffDaysAgo(365) : null);
 
-      const seriesByTeam = {};
+      const fullSeriesByTeam = {};
+      const fullDatesSet = new Set();
       TEAMS.forEach(t => {
         if (!selected.has(t.code)) return;
         const pts = (HISTORY[t.code] || []).filter(p => {
           if (state.histRange === "season") return p.s === BUNDLE.current_season;
           if (state.histRange === "seasons") return selectedSeasons.has(p.s);
           return minDate ? p.d >= minDate : true;
-        });
+        }).map(p => ({ ...p, ts: Date.parse(p.d + "T00:00:00Z") }));
         if (pts.length) {
-          seriesByTeam[t.code] = pts;
-          pts.forEach(p => allDatesSet.add(p.d));
+          fullSeriesByTeam[t.code] = pts;
+          pts.forEach(p => fullDatesSet.add(p.d));
         }
       });
 
-      const dates = Array.from(allDatesSet).sort();
+      const fullDates = Array.from(fullDatesSet).sort();
+      const fullMinTs = fullDates.length ? Date.parse(fullDates[0] + "T00:00:00Z") : 0;
+      const fullMaxTs = fullDates.length ? Date.parse(fullDates[fullDates.length - 1] + "T00:00:00Z") : 1;
+
+      let minTs = fullMinTs, maxTs = fullMaxTs;
+      if (state.histZoomMinTs != null && state.histZoomMaxTs != null && fullMaxTs > fullMinTs) {
+        const z0 = Math.max(fullMinTs, state.histZoomMinTs);
+        const z1 = Math.min(fullMaxTs, state.histZoomMaxTs);
+        if (z1 - z0 >= 6 * 86400000) {
+          minTs = z0;
+          maxTs = z1;
+        }
+      }
+      const isZoomed = (fullMaxTs > fullMinTs) && ((minTs > fullMinTs + 86400000) || (maxTs < fullMaxTs - 86400000));
+
+      const seriesByTeam = {};
+      const drawSeriesByTeam = {};
+      const visDatesSet = new Set();
+      Object.entries(fullSeriesByTeam).forEach(([code, pts]) => {
+        const inside = pts.filter(p => p.ts >= minTs && p.ts <= maxTs);
+        if (inside.length) {
+          seriesByTeam[code] = inside;
+          inside.forEach(p => visDatesSet.add(p.d));
+        }
+        // Include 1 boundary point inside same season for smooth clipped edges
+        const drawPts = [];
+        for (let i = 0; i < pts.length; i++) {
+          const p = pts[i];
+          const inWin = p.ts >= minTs && p.ts <= maxTs;
+          const prevOk = (i + 1 < pts.length) && pts[i + 1].ts >= minTs && pts[i + 1].s === p.s && p.ts < minTs;
+          const nextOk = (i - 1 >= 0) && pts[i - 1].ts <= maxTs && pts[i - 1].s === p.s && p.ts > maxTs;
+          if (inWin || prevOk || nextOk) drawPts.push(p);
+        }
+        if (drawPts.length) drawSeriesByTeam[code] = drawPts;
+      });
+
+      const dates = Array.from(visDatesSet).sort();
       const datesTs = dates.map(d => Date.parse(d + "T00:00:00Z"));
-      const minTs = datesTs.length ? datesTs[0] : 0;
-      const maxTs = datesTs.length ? datesTs[datesTs.length - 1] : 1;
 
       const histStageH = isMob
-        ? Math.max(255, Math.min(340, vpH - 270))
-        : Math.max(390, Math.min(560, vpH - 275));
-
-      const W = isMob ? 410 : 960;
-      const H = isMob ? 305 : 440;
-      const PL = isMob ? 32 : 48;
-      const PR = isMob ? 42 : 86;
-      const PT = isMob ? 12 : 16;
-      const PB = isMob ? 22 : 28;
+        ? Math.max(365, Math.min(460, vpH - 185))
+        : Math.max(440, Math.min(620, vpH - 250));
+      const W = isMob ? Math.max(340, winW - 24) : Math.max(920, winW - 56);
+      const H = histStageH;
+      const PL = isMob ? 34 : 46;
+      const PR = isMob ? 42 : 84;
+      const PT = isMob ? 12 : 14;
+      const PB = isMob ? 22 : 24;
       const pw = W - PL - PR, ph = H - PT - PB;
 
       const allY = Object.values(seriesByTeam).flat().map(p => p[metricKey]);
       const yMinRaw = allY.length ? Math.min(...allY) : 0;
       const yMaxRaw = allY.length ? Math.max(...allY) : 2;
-      const padY = Math.max(0.08, (yMaxRaw - yMinRaw) * 0.08);
-      const yMin = yMinRaw - padY, yMax = yMaxRaw + padY;
+      const { ticks: yTicks, yMin, yMax } = niceHistYTicks(yMinRaw, yMaxRaw, isMob ? 6 : 8);
 
       const xPosTs = (ts) => {
-        if (dates.length <= 1 || maxTs === minTs) return PL + pw / 2;
+        if (maxTs <= minTs) return PL + pw / 2;
         return PL + ((ts - minTs) / (maxTs - minTs)) * pw;
       };
       const xPos = (d) => xPosTs(Date.parse(d + "T00:00:00Z"));
       const yPos = (v) => PT + (1 - (v - yMin) / (yMax - yMin || 1)) * ph;
 
-      window.__HIST_META = { W, PL, PR, minTs, maxTs, dates, datesTs };
+      window.__HIST_META = { W, PL, PR, PT, ph, minTs, maxTs, fullMinTs, fullMaxTs, dates, datesTs };
 
-      const yTicks = [0, 0.25, 0.5, 0.75, 1].map(t => yMin + t * (yMax - yMin));
-      const xTickFrac = isMob ? [0, 0.33, 0.67, 1] : [0, 0.25, 0.5, 0.75, 1];
-      const xTickVals = dates.length > 1
-        ? xTickFrac.map(f => minTs + f * (maxTs - minTs))
-        : (dates.length === 1 ? [minTs] : []);
-      const fmtTickDate = (ts) => {
-        const dt = new Date(ts);
-        const yy = String(dt.getUTCFullYear()).slice(2);
-        const mm = dt.toLocaleString("en-US", { month: "short", timeZone: "UTC" });
-        const dd = dt.getUTCDate();
-        return (maxTs - minTs) > 220 * 86400000 ? `${mm} '${yy}` : `${dd} ${mm}`;
-      };
+      const xTicks = niceDateTicks(minTs, maxTs, isMob);
 
       // End labels sorted without overlap and clamped inside plot vertical range
       const labelGap = isMob ? 11.5 : 13.5;
@@ -2088,6 +2236,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         return { code, val: exact[metricKey], color: teamColor(code) };
       }).sort((a, b) => metricKey === "def" ? a.val - b.val : b.val - a.val);
 
+      // Density-adaptive subtle match markers
+      const visTeamCount = Object.keys(seriesByTeam).length || 1;
+      const totalPtsCount = Object.values(seriesByTeam).reduce((acc, arr) => acc + arr.length, 0);
+      const avgPtsPerTeam = totalPtsCount / visTeamCount;
+      const dotR = avgPtsPerTeam <= 25 ? (isMob ? 2.4 : 2.8) : (avgPtsPerTeam <= 65 ? (isMob ? 1.8 : 2.1) : 1.4);
+      const dotOp = avgPtsPerTeam <= 25 ? 0.85 : (avgPtsPerTeam <= 65 ? 0.68 : 0.48);
+      const dotSw = avgPtsPerTeam <= 65 ? 0.7 : 0;
+
       // Group each team's points into separate season segments so lines break cleanly between seasons
       const splitBySeason = (pts) => {
         const segs = [];
@@ -2106,6 +2262,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       };
 
       const isAllSelected = selected.size === TEAMS.length;
+      const rangeSpanDays = Math.round((maxTs - minTs) / 86400000);
 
       return `
         <div class="card panel">
@@ -2151,29 +2308,47 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             </div>
           ` : ""}
 
-          ${dates.length ? `
+          ${fullDates.length ? `
+            <div class="hist-zoom-bar">
+              <span class="hist-zoom-hint">${isZoomed ? `Zoomed (${rangeSpanDays}d · dblclick to reset)` : (isMob ? "Use +/− to zoom" : "Drag chart to zoom · dblclick to reset")}</span>
+              <div class="hist-zoom-btns">
+                ${isZoomed ? `<button type="button" class="hist-z-btn" id="btn-h-panl" title="Pan earlier">◀</button><button type="button" class="hist-z-btn" id="btn-h-panr" title="Pan later">▶</button>` : ""}
+                <button type="button" class="hist-z-btn" id="btn-h-zout" title="Zoom out" ${!isZoomed ? "disabled" : ""}>−</button>
+                <button type="button" class="hist-z-btn" id="btn-h-zin" title="Zoom in">+</button>
+                ${isZoomed ? `<button type="button" class="hist-z-btn" id="btn-h-zreset" title="Reset zoom">Reset</button>` : ""}
+              </div>
+            </div>
             <div class="svg-stage hist-stage" style="height:${histStageH}px;">
-              <svg id="hist-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" data-n="${dates.length}" style="width:100%;height:100%;display:block;cursor:crosshair;">
+              <svg id="hist-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" data-n="${dates.length}" style="width:100%;height:100%;display:block;cursor:crosshair;user-select:none;">
+                <defs>
+                  <clipPath id="hist-clip"><rect x="${PL}" y="${PT}" width="${pw}" height="${ph}"/></clipPath>
+                </defs>
                 ${yTicks.map(v => `
                   <line x1="${PL}" y1="${yPos(v).toFixed(1)}" x2="${W - PR}" y2="${yPos(v).toFixed(1)}" stroke="currentColor" stroke-opacity="0.09"/>
-                  <text x="${PL - 5}" y="${(yPos(v) + 3.5).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="${isMob ? 9 : 10.5}">${v.toFixed(2)}</text>
+                  <text x="${PL - 6}" y="${(yPos(v) + 3.5).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="${isMob ? 9 : 10.5}">${v.toFixed(2)}</text>
                 `).join("")}
-                ${metricKey === "ovr" && yMin < 0 && yMax > 0 ? `<line x1="${PL}" y1="${yPos(0).toFixed(1)}" x2="${W - PR}" y2="${yPos(0).toFixed(1)}" stroke="var(--muted)" stroke-opacity="0.40" stroke-dasharray="4 4"/>` : ""}
-                ${xTickVals.map(ts => `
-                  <text x="${xPosTs(ts).toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="var(--muted)" font-size="${isMob ? 9 : 10.5}">${fmtTickDate(ts)}</text>
+                ${metricKey === "ovr" && yMin < 0 && yMax > 0 ? `<line x1="${PL}" y1="${yPos(0).toFixed(1)}" x2="${W - PR}" y2="${yPos(0).toFixed(1)}" stroke="var(--muted)" stroke-opacity="0.42" stroke-dasharray="4 4"/>` : ""}
+                ${xTicks.map(tk => `
+                  <line x1="${xPosTs(tk.ts).toFixed(1)}" y1="${PT}" x2="${xPosTs(tk.ts).toFixed(1)}" y2="${PT + ph}" stroke="currentColor" stroke-opacity="0.06"/>
+                  <text x="${xPosTs(tk.ts).toFixed(1)}" y="${H - 5}" text-anchor="middle" fill="var(--muted)" font-size="${isMob ? 8.8 : 10.2}">${tk.label}</text>
                 `).join("")}
                 ${hoverDate ? `<line x1="${xPos(hoverDate).toFixed(1)}" y1="${PT}" x2="${xPos(hoverDate).toFixed(1)}" y2="${PT + ph}" stroke="var(--primary)" stroke-opacity="0.55" stroke-dasharray="3 3"/>` : ""}
-                ${Object.entries(seriesByTeam).map(([code, pts]) => {
-                  const col = teamColor(code);
-                  const sw = isMob ? 1.35 : 1.5;
-                  return splitBySeason(pts).map(seg => {
-                    if (seg.length === 1) {
-                      return `<circle cx="${xPos(seg[0].d).toFixed(1)}" cy="${yPos(seg[0][metricKey]).toFixed(1)}" r="2.2" fill="${col}"/>`;
-                    }
-                    const poly = seg.map(p => `${xPos(p.d).toFixed(1)},${yPos(p[metricKey]).toFixed(1)}`).join(" ");
-                    return `<polyline fill="none" stroke="${col}" stroke-width="${sw}" stroke-opacity="0.88" stroke-linejoin="round" stroke-linecap="round" points="${poly}"/>`;
-                  }).join("");
-                }).join("")}
+                <g clip-path="url(#hist-clip)">
+                  ${Object.entries(drawSeriesByTeam).map(([code, pts]) => {
+                    const col = teamColor(code);
+                    const sw = isMob ? 1.35 : 1.5;
+                    const linesHtml = splitBySeason(pts).map(seg => {
+                      if (seg.length === 1) return "";
+                      const poly = seg.map(p => `${xPosTs(p.ts).toFixed(1)},${yPos(p[metricKey]).toFixed(1)}`).join(" ");
+                      return `<polyline fill="none" stroke="${col}" stroke-width="${sw}" stroke-opacity="0.86" stroke-linejoin="round" stroke-linecap="round" points="${poly}"/>`;
+                    }).join("");
+                    const dotsHtml = pts.map(p => (
+                      `<circle cx="${xPosTs(p.ts).toFixed(1)}" cy="${yPos(p[metricKey]).toFixed(1)}" r="${dotR}" fill="${col}" fill-opacity="${dotOp}"${dotSw ? ` stroke="var(--card)" stroke-width="${dotSw}"` : ""}/>`
+                    )).join("");
+                    return linesHtml + dotsHtml;
+                  }).join("")}
+                </g>
+                <rect id="hist-brush" x="0" y="${PT}" width="0" height="${ph}" fill="rgba(2, 132, 199, 0.16)" stroke="var(--primary)" stroke-width="1" stroke-dasharray="3 2" style="display:none;pointer-events:none;"/>
                 ${endLabels.map(el => `
                   <g>
                     <circle cx="${W - PR + 7}" cy="${el.y.toFixed(1)}" r="3" fill="${el.color}"/>
@@ -2183,7 +2358,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               </svg>
             </div>
             <div class="chart-tooltip">
-              <span style="color:var(--muted);font-weight:700;">Date: <b style="color:var(--text)">${hoverDate}</b></span>
+              <span style="color:var(--muted);font-weight:700;">Date: <b style="color:var(--text)">${hoverDate || "—"}</b></span>
               ${hoverRows.map(r => `<span><span class="team-dot" style="background:${r.color};margin-right:3px;"></span><b>${r.code}</b> ${r.val.toFixed(2)}</span>`).join("")}
             </div>
           ` : `<div style="color:var(--muted);padding:16px 0;">Select at least one team and season above to view rating history.</div>`}
@@ -2502,6 +2677,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       if (hr) {
         state.histRange = hr.dataset.hr;
         state.histHoverIdx = null;
+        state.histZoomMinTs = null;
+        state.histZoomMaxTs = null;
         if (state.histRange === "seasons" && !state.histSeasons.length) {
           state.histSeasons = BUNDLE.current_season ? [BUNDLE.current_season] : HIST_SEASONS.slice(0, 1);
         }
@@ -2530,10 +2707,72 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (s.has(sVal)) s.delete(sVal); else s.add(sVal);
         state.histSeasons = Array.from(s);
         state.histHoverIdx = null;
+        state.histZoomMinTs = null;
+        state.histZoomMaxTs = null;
         render(); return;
       }
       if (e.target.closest("#btn-h-all-seasons")) {
         state.histSeasons = [...HIST_SEASONS];
+        state.histHoverIdx = null;
+        state.histZoomMinTs = null;
+        state.histZoomMaxTs = null;
+        render(); return;
+      }
+      if (e.target.closest("#btn-h-zin")) {
+        const meta = window.__HIST_META;
+        if (meta && meta.maxTs > meta.minTs) {
+          const span = meta.maxTs - meta.minTs;
+          const nextSpan = Math.max(7 * 86400000, span * 0.55);
+          const mid = 0.5 * (meta.minTs + meta.maxTs);
+          state.histZoomMinTs = Math.max(meta.fullMinTs, mid - nextSpan / 2);
+          state.histZoomMaxTs = Math.min(meta.fullMaxTs, state.histZoomMinTs + nextSpan);
+          state.histHoverIdx = null;
+          render();
+        }
+        return;
+      }
+      if (e.target.closest("#btn-h-zout")) {
+        const meta = window.__HIST_META;
+        if (meta && meta.fullMaxTs > meta.fullMinTs) {
+          const span = meta.maxTs - meta.minTs;
+          const fullSpan = meta.fullMaxTs - meta.fullMinTs;
+          const nextSpan = Math.min(fullSpan, span * 1.8);
+          if (nextSpan >= fullSpan * 0.96) {
+            state.histZoomMinTs = null;
+            state.histZoomMaxTs = null;
+          } else {
+            const mid = 0.5 * (meta.minTs + meta.maxTs);
+            let z0 = Math.max(meta.fullMinTs, mid - nextSpan / 2);
+            let z1 = Math.min(meta.fullMaxTs, z0 + nextSpan);
+            if (z1 >= meta.fullMaxTs) z0 = Math.max(meta.fullMinTs, z1 - nextSpan);
+            state.histZoomMinTs = z0;
+            state.histZoomMaxTs = z1;
+          }
+          state.histHoverIdx = null;
+          render();
+        }
+        return;
+      }
+      if (e.target.closest("#btn-h-panl") || e.target.closest("#btn-h-panr")) {
+        const meta = window.__HIST_META;
+        if (meta && meta.fullMaxTs > meta.fullMinTs) {
+          const dir = e.target.closest("#btn-h-panl") ? -1 : 1;
+          const span = meta.maxTs - meta.minTs;
+          const step = span * 0.30 * dir;
+          let z0 = meta.minTs + step;
+          let z1 = meta.maxTs + step;
+          if (z0 < meta.fullMinTs) { z0 = meta.fullMinTs; z1 = Math.min(meta.fullMaxTs, z0 + span); }
+          if (z1 > meta.fullMaxTs) { z1 = meta.fullMaxTs; z0 = Math.max(meta.fullMinTs, z1 - span); }
+          state.histZoomMinTs = z0;
+          state.histZoomMaxTs = z1;
+          state.histHoverIdx = null;
+          render();
+        }
+        return;
+      }
+      if (e.target.closest("#btn-h-zreset")) {
+        state.histZoomMinTs = null;
+        state.histZoomMaxTs = null;
         state.histHoverIdx = null;
         render(); return;
       }
@@ -2548,6 +2787,48 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       if (e.target.id === "sel-tab1-gw") { state.selectedGw = Number(e.target.value); render(); }
       else if (e.target.id === "sel-cal-gw") { state.calStartGw = Number(e.target.value); render(); }
       else if (e.target.id === "sel-cal-hor") { state.calHorizon = Number(e.target.value); render(); }
+    });
+
+    document.addEventListener("mousedown", (e) => {
+      const svg = e.target.closest("#hist-svg");
+      const meta = window.__HIST_META;
+      if (!svg || !meta || e.button !== 0) return;
+      const rect = svg.getBoundingClientRect();
+      const svgX = Math.max(meta.PL, Math.min(meta.W - meta.PR, ((e.clientX - rect.left) / rect.width) * meta.W));
+      window.__HIST_BRUSH = { active: true, startX: svgX, curX: svgX };
+    });
+
+    document.addEventListener("mouseup", () => {
+      const b = window.__HIST_BRUSH;
+      const meta = window.__HIST_META;
+      if (!b || !b.active) return;
+      window.__HIST_BRUSH = null;
+      const brushEl = document.getElementById("hist-brush");
+      if (brushEl) brushEl.style.display = "none";
+      if (!meta || Math.abs(b.curX - b.startX) < 14 || meta.fullMaxTs <= meta.fullMinTs) return;
+      const x0 = Math.min(b.startX, b.curX);
+      const x1 = Math.max(b.startX, b.curX);
+      const plotW = meta.W - meta.PL - meta.PR;
+      if (plotW <= 0) return;
+      const f0 = Math.max(0, Math.min(1, (x0 - meta.PL) / plotW));
+      const f1 = Math.max(0, Math.min(1, (x1 - meta.PL) / plotW));
+      const t0 = meta.minTs + f0 * (meta.maxTs - meta.minTs);
+      const t1 = meta.minTs + f1 * (meta.maxTs - meta.minTs);
+      if (t1 - t0 >= 6 * 86400000) {
+        state.histZoomMinTs = Math.max(meta.fullMinTs, t0);
+        state.histZoomMaxTs = Math.min(meta.fullMaxTs, t1);
+        state.histHoverIdx = null;
+        render();
+      }
+    });
+
+    document.addEventListener("dblclick", (e) => {
+      if (e.target.closest("#hist-svg") && (state.histZoomMinTs != null || state.histZoomMaxTs != null)) {
+        state.histZoomMinTs = null;
+        state.histZoomMaxTs = null;
+        state.histHoverIdx = null;
+        render();
+      }
     });
 
     document.addEventListener("mousemove", (e) => {
@@ -2581,6 +2862,21 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       const svg = e.target.closest("#hist-svg");
       const meta = window.__HIST_META;
+      if (window.__HIST_BRUSH && window.__HIST_BRUSH.active && meta) {
+        const sEl = document.getElementById("hist-svg");
+        const bEl = document.getElementById("hist-brush");
+        if (sEl && bEl) {
+          const rect = sEl.getBoundingClientRect();
+          const svgX = Math.max(meta.PL, Math.min(meta.W - meta.PR, ((e.clientX - rect.left) / rect.width) * meta.W));
+          window.__HIST_BRUSH.curX = svgX;
+          const x = Math.min(window.__HIST_BRUSH.startX, svgX);
+          const w = Math.abs(svgX - window.__HIST_BRUSH.startX);
+          bEl.setAttribute("x", x.toFixed(1));
+          bEl.setAttribute("width", w.toFixed(1));
+          bEl.style.display = w >= 4 ? "block" : "none";
+        }
+        return;
+      }
       if (!svg || !meta || !meta.datesTs || meta.datesTs.length <= 1) return;
       const rect = svg.getBoundingClientRect();
       const relX = (e.clientX - rect.left) / rect.width;
