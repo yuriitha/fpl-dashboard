@@ -3,6 +3,9 @@ import pandas as pd
 import json
 
 st.set_page_config(page_title="FPL Players Stats", layout="wide", initial_sidebar_state="expanded")
+from sidebar_icons import inject_sidebar_icons
+inject_sidebar_icons()
+
 
 st.markdown("""
     <style>

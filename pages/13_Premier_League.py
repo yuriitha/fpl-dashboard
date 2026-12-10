@@ -9,10 +9,17 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 st.set_page_config(
-    page_title="Premier League Team Strength",
+    page_title="Premier League",
     layout="wide",
     initial_sidebar_state="expanded",
 )
+import os as _os, sys as _sys
+_ROOT_DIR = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+if _ROOT_DIR not in _sys.path:
+    _sys.path.insert(0, _ROOT_DIR)
+from sidebar_icons import inject_sidebar_icons
+inject_sidebar_icons()
+
 
 st.markdown("""
     <style>

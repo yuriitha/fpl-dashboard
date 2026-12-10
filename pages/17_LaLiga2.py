@@ -7,10 +7,17 @@ import matplotlib.pyplot as plt
 import matplotlib.colors as mcolors
 
 st.set_page_config(
-    page_title="Championship Team Strength",
+    page_title="LaLiga2",
     layout="wide",
     initial_sidebar_state="expanded"
 )
+import os as _os, sys as _sys
+_ROOT_DIR = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+if _ROOT_DIR not in _sys.path:
+    _sys.path.insert(0, _ROOT_DIR)
+from sidebar_icons import inject_sidebar_icons
+inject_sidebar_icons()
+
 
 st.markdown("""
     <style>
@@ -212,7 +219,7 @@ def load_data():
             meta_json = meta_resp.json()
             
             divisions = meta_json.get("divisions", {})
-            div_data = divisions.get("England__Championship__2", {})
+            div_data = divisions.get("Spain__LaLiga2__2", {})
             dt_raw = div_data.get("last_scraped") or meta_json.get("last_scraped_at") or meta_json.get("last_processed_date")
             
             if dt_raw:
@@ -222,7 +229,7 @@ def load_data():
         pass
 
     if not last_update_str and 'match_date' in df.columns:
-        played = df[(df['league'] == "Championship")].dropna(subset=['match_result'])
+        played = df[(df['league'] == "LaLiga2")].dropna(subset=['match_result'])
         if not played.empty:
             last_update_str = pd.to_datetime(played['match_date'].max()).strftime("%d/%m/%Y %H:%M")
 
@@ -295,21 +302,18 @@ is_light = (get_active_theme() == 'light')
 team_colors = team_colors_light if is_light else team_colors_dark
 team_code_to_name = {}
 
-
-ch_teams_all = df[df['league'] == 'Championship']
-for _, row in ch_teams_all[['home_team_code', 'home_team']].dropna().drop_duplicates().iterrows():
+ll2_teams_all = df[df['league'] == 'LaLiga2']
+for _, row in ll2_teams_all[['home_team_code', 'home_team']].dropna().drop_duplicates().iterrows():
     team_code_to_name[row['home_team_code']] = row['home_team']
-for _, row in ch_teams_all[['away_team_code', 'away_team']].dropna().drop_duplicates().iterrows():
+for _, row in ll2_teams_all[['away_team_code', 'away_team']].dropna().drop_duplicates().iterrows():
     team_code_to_name[row['away_team_code']] = row['away_team']
-
 
 for _, row in df[['home_team_code', 'home_team']].dropna().drop_duplicates().iterrows():
     if row['home_team_code'] not in team_code_to_name: team_code_to_name[row['home_team_code']] = row['home_team']
 for _, row in df[['away_team_code', 'away_team']].dropna().drop_duplicates().iterrows():
     if row['away_team_code'] not in team_code_to_name: team_code_to_name[row['away_team_code']] = row['away_team']
 
-all_seasons = sorted([s for s in df['season'].dropna().unique() if s != "2009/10"])
-
+all_seasons = sorted([s for s in df[df['league'] == 'LaLiga2']['season'].dropna().unique() if s >= "2010/11"])
 
 if st.sidebar.button("Reset All Filters", width="stretch", type="primary"):
     keys_to_delete = [k for k in st.session_state.keys() if k.startswith('ts_')]
@@ -317,25 +321,22 @@ if st.sidebar.button("Reset All Filters", width="stretch", type="primary"):
         del st.session_state[key]
     st.rerun()
 
-
 season_range = st.sidebar.select_slider(
     "Seasons",
     options=all_seasons,
     value=(all_seasons[-2], all_seasons[-1]) if len(all_seasons) >= 2 else (all_seasons[-1], all_seasons[-1]),
-    key="ts_ch_seasons"
+    key="ts_ll2_seasons"
 )
 
 s_start, s_end = season_range
-ch_df = df[(df['league'] == 'Championship') & (df['season'] >= s_start) & (df['season'] <= s_end)]
-all_teams = sorted([t for t in set(ch_df['home_team_code'].dropna()).union(set(ch_df['away_team_code'].dropna())) if t and str(t).strip()])
+ll2_df_filtered = df[(df['league'] == 'LaLiga2') & (df['season'] >= s_start) & (df['season'] <= s_end)]
+all_teams = sorted([t for t in set(ll2_df_filtered['home_team_code'].dropna()).union(set(ll2_df_filtered['away_team_code'].dropna())) if t and str(t).strip()])
 
+if 'ts_ll2_pills_teams' not in st.session_state or st.session_state.get('ts_ll2_prev_all_teams') != all_teams:
+    st.session_state.ts_ll2_pills_teams = all_teams
+    st.session_state.ts_ll2_prev_all_teams = all_teams
 
-if 'ts_ch_pills_teams' not in st.session_state or st.session_state.get('ts_ch_prev_all_teams') != all_teams:
-    st.session_state.ts_ch_pills_teams = all_teams
-    st.session_state.ts_ch_prev_all_teams = all_teams
-
-search_name = st.sidebar.text_input("Search Team", placeholder="Enter team name...", key="ts_ch_search_name")
-
+search_name = st.sidebar.text_input("Search Team", placeholder="Enter team name...", key="ts_ll2_search_name")
 
 def filter_header(label, options, key_prefix):
     cols = st.sidebar.columns([1.4, 0.8, 0.8])
@@ -347,17 +348,15 @@ def filter_header(label, options, key_prefix):
         st.session_state[f"ts_{key_prefix}"] = []
         st.rerun()
 
-filter_header("Teams", all_teams, "ch_pills_teams")
+filter_header("Teams", all_teams, "ll2_pills_teams")
 selected_teams = st.sidebar.pills(
-    "Teams", options=all_teams, key="ts_ch_pills_teams",
+    "Teams", options=all_teams, key="ts_ll2_pills_teams",
     selection_mode="multi", label_visibility="collapsed"
 )
-
 
 final_teams = selected_teams if selected_teams else []
 if search_name:
     final_teams = [t for t in final_teams if search_name.lower() in t.lower() or search_name.lower() in team_code_to_name.get(t, "").lower()]
-
 
 inactive_teams = [t for t in all_teams if t not in final_teams]
 js = f"""
@@ -419,9 +418,7 @@ def soft_gradient(s, cmap_name='Blues', alpha=0.5, fixed_min=None, fixed_max=Non
             else:
                 intensity = 1.0
 
-
             intensity = intensity ** power
-
             dynamic_alpha = intensity * alpha
             styles.append(f'background-color: rgba({int(r*255)}, {int(g*255)}, {int(b*255)}, {dynamic_alpha:.3f})')
     return styles
@@ -463,22 +460,20 @@ def soft_honey_blue_gradient(s, min_alpha=0.04, max_alpha=0.60, reverse=False):
 light_blues = mcolors.LinearSegmentedColormap.from_list("LightBlues", ["#ffffff", "#00B4FF"])
 honey_blue = mcolors.LinearSegmentedColormap.from_list("HoneyBlue", ["#F58C19", "#ffffff", "#00B4FF"])
 
-
 col1, col2 = st.columns([0.30, 0.70])
-
 
 with col1:
     st.subheader("Current Team Ratings", anchor=False)
 
     current_season = all_seasons[-1]
-    curr_season_df = df[(df['league'] == 'Championship') & (df['season'] == current_season)]
+    curr_season_df = df[(df['league'] == 'LaLiga2') & (df['season'] == current_season)]
     current_season_teams = sorted(list(set(curr_season_df['home_team_code'].dropna()).union(set(curr_season_df['away_team_code'].dropna()))))
 
-    df_played = df[(df['league'] == 'Championship')].dropna(subset=['match_result'])
+    df_played = df[(df['league'] == 'LaLiga2')].dropna(subset=['match_result'])
     latest_home = df_played.sort_values('match_date').groupby('home_team_code').last()[['match_date', 'home_rating_att_post', 'home_rating_def_post', 'home_rating_att', 'home_rating_def']]
     latest_away = df_played.sort_values('match_date').groupby('away_team_code').last()[['match_date', 'away_rating_att_post', 'away_rating_def_post', 'away_rating_att', 'away_rating_def']]
 
-    df_unplayed = df[(df['league'] == 'Championship') & (df['match_result'].isna())]
+    df_unplayed = df[(df['league'] == 'LaLiga2') & (df['match_result'].isna())]
     first_unplayed_home = df_unplayed.sort_values('match_date').groupby('home_team_code').first()[['match_date', 'home_rating_att', 'home_rating_def']]
     first_unplayed_away = df_unplayed.sort_values('match_date').groupby('away_team_code').first()[['match_date', 'away_rating_att', 'away_rating_def']]
 
@@ -490,7 +485,6 @@ with col1:
 
         att, def_rating = None, None
 
-
         if uh is not None and ua is not None:
             if uh['match_date'] < ua['match_date']:
                 att, def_rating = uh['home_rating_att'], uh['home_rating_def']
@@ -500,7 +494,6 @@ with col1:
             att, def_rating = uh['home_rating_att'], uh['home_rating_def']
         elif ua is not None:
             att, def_rating = ua['away_rating_att'], ua['away_rating_def']
-
 
         if pd.isna(att) or pd.isna(def_rating):
             h = latest_home.loc[t_code] if t_code in latest_home.index else None
@@ -583,7 +576,7 @@ with col1:
             df_ratings_styled,
             hide_index=True,
             width="stretch",
-            height=878,
+            height=808,
             column_config=column_config_ratings
         )
     else:
@@ -599,7 +592,7 @@ with col2:
             st.markdown(f"<p style='text-align: right; font-size: 0.8rem; color: #888888; margin-top: 0.6rem; margin-bottom: 0;'>Data updated: <b>{last_update_str}</b></p>", unsafe_allow_html=True)
     threshold = pd.Timestamp.now() - pd.Timedelta(hours=48)
     df_future = df[
-        (df['league'] == 'Championship') & 
+        (df['league'] == 'LaLiga2') & 
         (df['match_result'].isna() | (df['match_date'] >= threshold))
     ].copy()
     if not df_future.empty:
@@ -709,7 +702,6 @@ with col2:
 
 st.subheader("Historical Ratings", anchor=False)
 
-
 hist_home = df_played[['match_date', 'season', 'league', 'home_team', 'home_team_code', 'home_rating_att_post', 'home_rating_def_post']].rename(
     columns={'match_date':'date', 'season':'season', 'league':'league', 'home_team':'team_name', 'home_team_code':'team_code', 'home_rating_att_post':'att', 'home_rating_def_post':'def'}
 )
@@ -718,8 +710,8 @@ hist_away = df_played[['match_date', 'season', 'league', 'away_team', 'away_team
 )
 
 df_hist = pd.concat([hist_home, hist_away]).sort_values('date')
-df_hist = df_hist[df_hist['season'] != "2009/10"]
-df_hist = df_hist[df_hist['league'] == 'Championship']
+df_hist = df_hist[df_hist['season'] >= "2010/11"]
+df_hist = df_hist[df_hist['league'] == 'LaLiga2']
 
 if season_range:
     s_start, s_end = season_range
@@ -730,7 +722,6 @@ if final_teams:
 
 if not df_hist.empty:
     df_hist['total'] = df_hist['att'] - df_hist['def']
-
 
     selected_seasons = sorted(df_hist['season'].unique())
     season_offsets = {}
@@ -763,7 +754,6 @@ if not df_hist.empty:
     def create_chart(df, y_col, title):
         fig = go.Figure()
         all_annotations = []
-
 
         is_defense = (title in ["Defence Rating", "Defense Rating"])
         latest_ratings = {}
@@ -842,13 +832,11 @@ if not df_hist.empty:
                         'color': color
                     })
 
-
         if all_annotations:
             ann_df = pd.DataFrame(all_annotations)
             y_min = df[y_col].min()
             y_max = df[y_col].max()
             y_span = (y_max - y_min) if (pd.notna(y_max) and pd.notna(y_min) and y_max > y_min) else 1.0
-
 
             min_gap = max(0.015, y_span * 0.020)
             max_shift = min_gap * 2.5
@@ -883,7 +871,6 @@ if not df_hist.empty:
                     shift_center = y_vals.mean() - y_sorted['y'].values.mean()
                     y_vals -= shift_center
 
-
                     shifts = y_vals - y_sorted['y'].values
                     shifts_clamped = np.clip(shifts, -max_shift, max_shift)
                     final_y = y_sorted['y'].values + shifts_clamped
@@ -896,7 +883,6 @@ if not df_hist.empty:
                             font=dict(color=r['color'], size=11, family="Arial, sans-serif"),
                             xanchor='left', xshift=5
                         )
-
 
         for sb in season_start_boundaries:
             fig.add_vline(x=sb, line_dash="dash", line_color="rgba(150, 150, 150, 0.5)", line_width=1)

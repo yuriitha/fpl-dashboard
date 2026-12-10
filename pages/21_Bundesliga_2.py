@@ -7,10 +7,17 @@ import matplotlib.pyplot as plt
 import matplotlib.colors as mcolors
 
 st.set_page_config(
-    page_title="LaLiga2 Team Strength",
+    page_title="Bundesliga 2",
     layout="wide",
     initial_sidebar_state="expanded"
 )
+import os as _os, sys as _sys
+_ROOT_DIR = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
+if _ROOT_DIR not in _sys.path:
+    _sys.path.insert(0, _ROOT_DIR)
+from sidebar_icons import inject_sidebar_icons
+inject_sidebar_icons()
+
 
 st.markdown("""
     <style>
@@ -74,75 +81,49 @@ def apply_team_code_and_color_fallbacks(df):
             except Exception:
                 pass
 
-    code_map = {t: info['abbr'] for t, info in team_dict.items()} if team_dict else {}
-    light_map = {t: info.get('color_light', '#888888') for t, info in team_dict.items()} if team_dict else {}
-    dark_map = {t: info.get('color_dark', '#888888') for t, info in team_dict.items()} if team_dict else {}
-
-    h_code_new = df['home_team'].map(code_map)
-    a_code_new = df['away_team'].map(code_map)
-
-    if 'home_team_code' not in df.columns:
-        df['home_team_code'] = h_code_new.fillna(df['home_team'].str[:3].str.upper())
-    else:
-        df['home_team_code'] = df['home_team_code'].fillna('').replace('', pd.NA).combine_first(h_code_new).fillna(df['home_team'].str[:3].str.upper())
-
-    if 'away_team_code' not in df.columns:
-        df['away_team_code'] = a_code_new.fillna(df['away_team'].str[:3].str.upper())
-    else:
-        df['away_team_code'] = df['away_team_code'].fillna('').replace('', pd.NA).combine_first(a_code_new).fillna(df['away_team'].str[:3].str.upper())
-
-    h_light = df['home_team'].map(light_map)
-    h_dark = df['home_team'].map(dark_map)
-    a_light = df['away_team'].map(light_map)
-    a_dark = df['away_team'].map(dark_map)
-
-    if 'home_color_light' not in df.columns:
-        df['home_color_light'] = h_light.fillna('#888888')
-    else:
-        df['home_color_light'] = df['home_color_light'].replace('#CCCCCC', pd.NA).combine_first(h_light).fillna('#888888')
-
-    if 'home_color_dark' not in df.columns:
-        df['home_color_dark'] = h_dark.fillna('#888888')
-    else:
-        df['home_color_dark'] = df['home_color_dark'].replace('#CCCCCC', pd.NA).combine_first(h_dark).fillna('#888888')
-
-    if 'away_color_light' not in df.columns:
-        df['away_color_light'] = a_light.fillna('#888888')
-    else:
-        df['away_color_light'] = df['away_color_light'].replace('#CCCCCC', pd.NA).combine_first(a_light).fillna('#888888')
-
-    if 'away_color_dark' not in df.columns:
-        df['away_color_dark'] = a_dark.fillna('#888888')
-    else:
-        df['away_color_dark'] = df['away_color_dark'].replace('#CCCCCC', pd.NA).combine_first(a_dark).fillna('#888888')
-
-    return df
-
-
-def apply_team_code_and_color_fallbacks(df):
-    import os
-    team_dict = {}
-    base_dir = os.path.dirname(os.path.abspath(__file__)) if '__file__' in globals() else os.getcwd()
-    for p in [
-        os.path.join(base_dir, '..', 'team_colors.csv'),
-        os.path.join(base_dir, 'team_colors.csv'),
-        os.path.join(base_dir, '..', '..', 'streamlit', 'team_colors.csv'),
-        os.path.join(base_dir, '..', '..', 'Team Strength Model', 'team_colors.csv'),
-    ]:
-        if os.path.exists(p):
-            try:
-                df_c = pd.read_csv(p)
-                for _, r in df_c.iterrows():
-                    t_name = str(r['team_name']).strip()
-                    team_dict[t_name] = {
-                        'abbr': str(r.get('abbr', t_name[:3])).strip().upper(),
-                        'color_light': str(r.get('color_light', r.get('color', '#888888'))).strip(),
-                        'color_dark': str(r.get('color_dark', r.get('color', '#888888'))).strip()
-                    }
-                if team_dict:
-                    break
-            except Exception:
-                pass
+    
+    german_defaults = {
+        'Bayern Munich': {'abbr': 'BAY', 'color_light': '#DC052D', 'color_dark': '#FF3B56'},
+        'Dortmund': {'abbr': 'DOR', 'color_light': '#E0C800', 'color_dark': '#FDE100'},
+        'Bayer Leverkusen': {'abbr': 'LEV', 'color_light': '#E32221', 'color_dark': '#FF4D4D'},
+        'RB Leipzig': {'abbr': 'RBL', 'color_light': '#DD0741', 'color_dark': '#FF2D65'},
+        'Eintracht Frankfurt': {'abbr': 'SGE', 'color_light': '#C0000D', 'color_dark': '#FF2A3A'},
+        'VfB Stuttgart': {'abbr': 'VFB', 'color_light': '#E32219', 'color_dark': '#FF473E'},
+        'Freiburg': {'abbr': 'FRE', 'color_light': '#B00010', 'color_dark': '#FF3344'},
+        'Hoffenheim': {'abbr': 'TSG', 'color_light': '#005CA9', 'color_dark': '#1C86EE'},
+        'Union Berlin': {'abbr': 'FCU', 'color_light': '#EB1923', 'color_dark': '#FF4049'},
+        'B. Monchengladbach': {'abbr': 'BMG', 'color_light': '#008542', 'color_dark': '#00C864'},
+        'Werder Bremen': {'abbr': 'SVW', 'color_light': '#1D9053', 'color_dark': '#2BD67B'},
+        'Augsburg': {'abbr': 'AUG', 'color_light': '#BA3733', 'color_dark': '#E04A46'},
+        'Mainz': {'abbr': 'M05', 'color_light': '#C3141E', 'color_dark': '#E62E38'},
+        '1. FC Koln': {'abbr': 'KOL', 'color_light': '#ED1C24', 'color_dark': '#FF474E'},
+        'Hamburger': {'abbr': 'HSV', 'color_light': '#004F9F', 'color_dark': '#0070E0'},
+        'Schalke': {'abbr': 'S04', 'color_light': '#004D9D', 'color_dark': '#0070E0'},
+        'Paderborn': {'abbr': 'PAD', 'color_light': '#005CA9', 'color_dark': '#1E90FF'},
+        'Elversberg': {'abbr': 'ELV', 'color_light': '#C00016', 'color_dark': '#FF334B'},
+        'Wolfsburg': {'abbr': 'WOB', 'color_light': '#65B32E', 'color_dark': '#7FE03A'},
+        'Heidenheim': {'abbr': 'FCH', 'color_light': '#E30613', 'color_dark': '#FF3340'},
+        'St. Pauli': {'abbr': 'STP', 'color_light': '#704214', 'color_dark': '#A0522D'},
+        'Bochum': {'abbr': 'BOC', 'color_light': '#005CA9', 'color_dark': '#1E90FF'},
+        'Holstein Kiel': {'abbr': 'KSV', 'color_light': '#004F9F', 'color_dark': '#1E90FF'},
+        'Darmstadt': {'abbr': 'D98', 'color_light': '#004E9F', 'color_dark': '#1E90FF'},
+        'Hertha Berlin': {'abbr': 'BSC', 'color_light': '#004D9D', 'color_dark': '#1E90FF'},
+        'Dusseldorf': {'abbr': 'F95', 'color_light': '#E30613', 'color_dark': '#FF3340'},
+        'Hannover': {'abbr': 'H96', 'color_light': '#222222', 'color_dark': '#00873D'},
+        'Nurnberg': {'abbr': 'FCN', 'color_light': '#8E182A', 'color_dark': '#B52239'},
+        'Kaiserslautern': {'abbr': 'FCK', 'color_light': '#E30613', 'color_dark': '#FF3340'},
+        'Karlsruher': {'abbr': 'KSC', 'color_light': '#004D9D', 'color_dark': '#1E90FF'},
+        'Greuther Furth': {'abbr': 'SGF', 'color_light': '#00873D', 'color_dark': '#00B050'},
+        'Magdeburg': {'abbr': 'FCM', 'color_light': '#004D9D', 'color_dark': '#1E90FF'},
+        'Braunschweig': {'abbr': 'EBS', 'color_light': '#E6C200', 'color_dark': '#FFD700'},
+        'Dresden': {'abbr': 'SGD', 'color_light': '#E6C200', 'color_dark': '#FFD700'},
+        'Arminia Bielefeld': {'abbr': 'DSC', 'color_light': '#004D9D', 'color_dark': '#1E90FF'},
+        'VfL Osnabruck': {'abbr': 'OSN', 'color_light': '#5C246E', 'color_dark': '#8B3A9E'},
+        'Energie Cottbus': {'abbr': 'FCE', 'color_light': '#E30613', 'color_dark': '#FF3340'}
+    }
+    for k, v in german_defaults.items():
+        if k not in team_dict:
+            team_dict[k] = v
 
     code_map = {t: info['abbr'] for t, info in team_dict.items()} if team_dict else {}
     light_map = {t: info.get('color_light', '#888888') for t, info in team_dict.items()} if team_dict else {}
@@ -187,6 +168,8 @@ def apply_team_code_and_color_fallbacks(df):
         df['away_color_dark'] = df['away_color_dark'].replace('#CCCCCC', pd.NA).combine_first(a_dark).fillna('#888888')
 
     return df
+
+
 
 
 @st.cache_data(ttl=300)
@@ -212,7 +195,7 @@ def load_data():
             meta_json = meta_resp.json()
             
             divisions = meta_json.get("divisions", {})
-            div_data = divisions.get("Spain__LaLiga2__2", {})
+            div_data = divisions.get("Italy__2. Bundesliga__2", {})
             dt_raw = div_data.get("last_scraped") or meta_json.get("last_scraped_at") or meta_json.get("last_processed_date")
             
             if dt_raw:
@@ -222,7 +205,7 @@ def load_data():
         pass
 
     if not last_update_str and 'match_date' in df.columns:
-        played = df[(df['league'] == "LaLiga2")].dropna(subset=['match_result'])
+        played = df[(df['league'] == "2. Bundesliga")].dropna(subset=['match_result'])
         if not played.empty:
             last_update_str = pd.to_datetime(played['match_date'].max()).strftime("%d/%m/%Y %H:%M")
 
@@ -295,10 +278,10 @@ is_light = (get_active_theme() == 'light')
 team_colors = team_colors_light if is_light else team_colors_dark
 team_code_to_name = {}
 
-ll2_teams_all = df[df['league'] == 'LaLiga2']
-for _, row in ll2_teams_all[['home_team_code', 'home_team']].dropna().drop_duplicates().iterrows():
+b2_teams_all = df[df['league'] == '2. Bundesliga']
+for _, row in b2_teams_all[['home_team_code', 'home_team']].dropna().drop_duplicates().iterrows():
     team_code_to_name[row['home_team_code']] = row['home_team']
-for _, row in ll2_teams_all[['away_team_code', 'away_team']].dropna().drop_duplicates().iterrows():
+for _, row in b2_teams_all[['away_team_code', 'away_team']].dropna().drop_duplicates().iterrows():
     team_code_to_name[row['away_team_code']] = row['away_team']
 
 for _, row in df[['home_team_code', 'home_team']].dropna().drop_duplicates().iterrows():
@@ -306,7 +289,7 @@ for _, row in df[['home_team_code', 'home_team']].dropna().drop_duplicates().ite
 for _, row in df[['away_team_code', 'away_team']].dropna().drop_duplicates().iterrows():
     if row['away_team_code'] not in team_code_to_name: team_code_to_name[row['away_team_code']] = row['away_team']
 
-all_seasons = sorted([s for s in df[df['league'] == 'LaLiga2']['season'].dropna().unique() if s >= "2010/11"])
+all_seasons = sorted([s for s in df[df['league'] == '2. Bundesliga']['season'].dropna().unique() if s >= "2010/11"])
 
 if st.sidebar.button("Reset All Filters", width="stretch", type="primary"):
     keys_to_delete = [k for k in st.session_state.keys() if k.startswith('ts_')]
@@ -318,18 +301,18 @@ season_range = st.sidebar.select_slider(
     "Seasons",
     options=all_seasons,
     value=(all_seasons[-2], all_seasons[-1]) if len(all_seasons) >= 2 else (all_seasons[-1], all_seasons[-1]),
-    key="ts_ll2_seasons"
+    key="ts_b2_seasons"
 )
 
 s_start, s_end = season_range
-ll2_df_filtered = df[(df['league'] == 'LaLiga2') & (df['season'] >= s_start) & (df['season'] <= s_end)]
-all_teams = sorted([t for t in set(ll2_df_filtered['home_team_code'].dropna()).union(set(ll2_df_filtered['away_team_code'].dropna())) if t and str(t).strip()])
+b2_df_filtered = df[(df['league'] == '2. Bundesliga') & (df['season'] >= s_start) & (df['season'] <= s_end)]
+all_teams = sorted([t for t in set(b2_df_filtered['home_team_code'].dropna()).union(set(b2_df_filtered['away_team_code'].dropna())) if t and str(t).strip()])
 
-if 'ts_ll2_pills_teams' not in st.session_state or st.session_state.get('ts_ll2_prev_all_teams') != all_teams:
-    st.session_state.ts_ll2_pills_teams = all_teams
-    st.session_state.ts_ll2_prev_all_teams = all_teams
+if 'ts_b2_pills_teams' not in st.session_state or st.session_state.get('ts_b2_prev_all_teams') != all_teams:
+    st.session_state.ts_b2_pills_teams = all_teams
+    st.session_state.ts_b2_prev_all_teams = all_teams
 
-search_name = st.sidebar.text_input("Search Team", placeholder="Enter team name...", key="ts_ll2_search_name")
+search_name = st.sidebar.text_input("Search Team", placeholder="Enter team name...", key="ts_b2_search_name")
 
 def filter_header(label, options, key_prefix):
     cols = st.sidebar.columns([1.4, 0.8, 0.8])
@@ -341,9 +324,9 @@ def filter_header(label, options, key_prefix):
         st.session_state[f"ts_{key_prefix}"] = []
         st.rerun()
 
-filter_header("Teams", all_teams, "ll2_pills_teams")
+filter_header("Teams", all_teams, "sb_pills_teams")
 selected_teams = st.sidebar.pills(
-    "Teams", options=all_teams, key="ts_ll2_pills_teams",
+    "Teams", options=all_teams, key="ts_b2_pills_teams",
     selection_mode="multi", label_visibility="collapsed"
 )
 
@@ -459,14 +442,14 @@ with col1:
     st.subheader("Current Team Ratings", anchor=False)
 
     current_season = all_seasons[-1]
-    curr_season_df = df[(df['league'] == 'LaLiga2') & (df['season'] == current_season)]
+    curr_season_df = df[(df['league'] == '2. Bundesliga') & (df['season'] == current_season)]
     current_season_teams = sorted(list(set(curr_season_df['home_team_code'].dropna()).union(set(curr_season_df['away_team_code'].dropna()))))
 
-    df_played = df[(df['league'] == 'LaLiga2')].dropna(subset=['match_result'])
+    df_played = df[(df['league'] == '2. Bundesliga')].dropna(subset=['match_result'])
     latest_home = df_played.sort_values('match_date').groupby('home_team_code').last()[['match_date', 'home_rating_att_post', 'home_rating_def_post', 'home_rating_att', 'home_rating_def']]
     latest_away = df_played.sort_values('match_date').groupby('away_team_code').last()[['match_date', 'away_rating_att_post', 'away_rating_def_post', 'away_rating_att', 'away_rating_def']]
 
-    df_unplayed = df[(df['league'] == 'LaLiga2') & (df['match_result'].isna())]
+    df_unplayed = df[(df['league'] == '2. Bundesliga') & (df['match_result'].isna())]
     first_unplayed_home = df_unplayed.sort_values('match_date').groupby('home_team_code').first()[['match_date', 'home_rating_att', 'home_rating_def']]
     first_unplayed_away = df_unplayed.sort_values('match_date').groupby('away_team_code').first()[['match_date', 'away_rating_att', 'away_rating_def']]
 
@@ -569,7 +552,7 @@ with col1:
             df_ratings_styled,
             hide_index=True,
             width="stretch",
-            height=808,
+            height=668,
             column_config=column_config_ratings
         )
     else:
@@ -585,7 +568,7 @@ with col2:
             st.markdown(f"<p style='text-align: right; font-size: 0.8rem; color: #888888; margin-top: 0.6rem; margin-bottom: 0;'>Data updated: <b>{last_update_str}</b></p>", unsafe_allow_html=True)
     threshold = pd.Timestamp.now() - pd.Timedelta(hours=48)
     df_future = df[
-        (df['league'] == 'LaLiga2') & 
+        (df['league'] == '2. Bundesliga') & 
         (df['match_result'].isna() | (df['match_date'] >= threshold))
     ].copy()
     if not df_future.empty:
@@ -704,7 +687,7 @@ hist_away = df_played[['match_date', 'season', 'league', 'away_team', 'away_team
 
 df_hist = pd.concat([hist_home, hist_away]).sort_values('date')
 df_hist = df_hist[df_hist['season'] >= "2010/11"]
-df_hist = df_hist[df_hist['league'] == 'LaLiga2']
+df_hist = df_hist[df_hist['league'] == '2. Bundesliga']
 
 if season_range:
     s_start, s_end = season_range
