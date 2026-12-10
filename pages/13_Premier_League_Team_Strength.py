@@ -890,8 +890,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     background: rgba(2, 132, 199, 0.11);
   }
   @media (min-width: 641px) {
-    .ratings-panel table.data-tbl th { padding: 8px 6px; }
-    .ratings-panel table.data-tbl td { padding: 7.6px 6px; }
+    .ratings-panel table.data-tbl th { padding: 7.5px 6px; }
+    .ratings-panel table.data-tbl td { padding: 7.1px 6px; }
   }
   .td-left { text-align: left !important; }
   .td-right { text-align: right !important; }
