@@ -465,7 +465,7 @@ def build_bundle(df_all: pd.DataFrame, df_fix: pd.DataFrame, last_update_str: st
     matches = gw_matches.get(str(default_gw), [])
 
     # Calendar fixtures from fpl_fixtures_model
-    calendar = {"active_gw": 1, "max_gw": 38, "fixtures": {}}
+    calendar = {"active_gw": 1, "max_gw": 38, "fixtures": {}, "gw_dates": {}}
     if df_fix is not None and not df_fix.empty:
         fix = df_fix.copy()
         if "kickoff_time" in fix.columns:
@@ -478,6 +478,17 @@ def build_bundle(df_all: pd.DataFrame, df_fix: pd.DataFrame, last_update_str: st
             fix["event"] = fix["event"].astype(int)
             calendar["active_gw"] = int(fix["event"].min())
             calendar["max_gw"] = int(fix["event"].max())
+            gw_dates = {}
+            if "kickoff_dt" in fix.columns:
+                for gw_val, grp in fix.groupby("event"):
+                    dts = grp["kickoff_dt"].dropna()
+                    if not dts.empty:
+                        d0 = dts.min()
+                        d1 = dts.max()
+                        s0 = f"{d0.day} {d0.strftime('%b')}"
+                        s1 = f"{d1.day} {d1.strftime('%b')}"
+                        gw_dates[str(int(gw_val))] = s0 if d0.date() == d1.date() else f"{s0} - {s1}"
+            calendar["gw_dates"] = gw_dates
             cal_map = {t["code"]: {} for t in teams}
             has_rel = all(c in fix.columns for c in ("home_xg_rel", "away_xg_rel", "home_cs_rel", "away_cs_rel"))
             for _, r in fix.iterrows():
@@ -892,12 +903,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     width: 100%;
     border-collapse: separate;
     border-spacing: 0;
-    font-size: 12px;
+    font-size: 11.5px;
     text-align: center;
   }
   table.cal-tbl th {
-    padding: 7px 4px;
-    font-size: 11.5px;
+    padding: 5px 4px;
+    font-size: 11px;
     font-weight: 700;
     color: var(--muted);
     background: var(--card-2);
@@ -905,7 +916,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     border-right: 1px solid var(--border);
     cursor: pointer;
     user-select: none;
-    min-width: 56px;
+    min-width: 76px;
   }
   table.cal-tbl th.sticky-col,
   table.cal-tbl td.sticky-col {
@@ -915,21 +926,87 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     background: var(--card);
     border-right: 1.5px solid var(--border);
     text-align: left;
-    padding: 6px 10px;
-    min-width: 148px;
-    max-width: 168px;
+    padding: 3.5px 9px;
+    width: 168px;
+    min-width: 158px;
+    max-width: 176px;
     font-weight: 700;
+    white-space: nowrap;
   }
   table.cal-tbl th.sticky-col { background: var(--card-2); z-index: 3; text-align: center; }
   table.cal-tbl td {
-    padding: 5px 4px;
+    padding: 3.5px 4px;
     border-bottom: 1px solid var(--border);
     border-right: 1px solid var(--border);
     vertical-align: middle;
   }
-  table.cal-tbl td.avg-cell { font-weight: 800; background: var(--card-2); min-width: 58px; }
-  .cal-val { font-weight: 800; font-size: 12px; line-height: 1.15; }
-  .cal-opp { font-size: 10px; opacity: 0.78; font-weight: 600; line-height: 1.15; }
+  table.cal-tbl td.avg-cell { font-weight: 800; background: var(--card-2); min-width: 56px; }
+  .cal-val { font-weight: 800; font-size: 11.5px; line-height: 1.1; }
+  .cal-opp { font-size: 9.5px; opacity: 0.78; font-weight: 600; line-height: 1.1; }
+  .cal-gw-top {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+  .cal-gw-hide {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    padding: 0;
+    border: none;
+    border-radius: 4px;
+    background: rgba(148, 163, 184, 0.22);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 1;
+    cursor: pointer;
+    transition: background 0.12s, color 0.12s;
+  }
+  .cal-gw-hide:hover { background: var(--red); color: #ffffff; }
+  .cal-gw-dt {
+    font-size: 9.5px;
+    font-weight: 600;
+    color: var(--muted);
+    line-height: 1.1;
+    margin-top: 2px;
+    white-space: nowrap;
+  }
+  .cal-restore-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    margin-bottom: 6px;
+  }
+  .cal-restore-lbl { font-size: 11px; font-weight: 700; color: var(--muted); }
+  .cal-restore-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--card-2);
+    color: var(--text);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .cal-restore-chip:hover { border-color: var(--primary); color: var(--primary); }
+  .cal-restore-all {
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(2, 132, 199, 0.35);
+    background: rgba(2, 132, 199, 0.12);
+    color: var(--primary);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+  }
   .cal-split { margin-top: 12px; }
 
   /* Tab 3 & 4: Charts */
@@ -1042,16 +1119,24 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .desk-matches-tbl { display: none; }
     .mob-matches { display: flex; }
 
-    table.cal-tbl th, table.cal-tbl td { min-width: 46px; padding: 4px 2px; font-size: 10.5px; }
+    .cal-panel { padding: 7px 7px; }
+    .cal-panel .ctrl-row { gap: 5px; margin-bottom: 5px; }
+    .cal-head-row { margin-bottom: 4px !important; }
+    .cal-head-row b { font-size: 12.5px !important; }
+    table.cal-tbl th, table.cal-tbl td { min-width: 44px; padding: 2px 1.5px; font-size: 10px; }
+    table.cal-tbl th { padding: 3.5px 2px; font-size: 10px; }
     table.cal-tbl th.sticky-col, table.cal-tbl td.sticky-col {
-      min-width: 46px;
-      max-width: 48px;
-      padding: 4px 4px;
+      width: 40px;
+      min-width: 40px;
+      max-width: 42px;
+      padding: 2px 3px;
       text-align: center;
-      font-size: 11px;
+      font-size: 10px;
     }
-    .cal-val { font-size: 11px; }
-    .cal-opp { font-size: 9px; }
+    .cal-val { font-size: 10px; line-height: 1.05; }
+    .cal-opp { font-size: 8.2px; line-height: 1.02; }
+    .cal-gw-top { gap: 2px; }
+    .cal-gw-hide { width: 12px; height: 12px; font-size: 9.5px; }
     .seg button, select.sel { font-size: 11px; padding: 4px 7px; }
     .chip { font-size: 10.5px; padding: 3px 6px; }
   }
@@ -1088,7 +1173,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       calMetric: "xg", // xg | cs
       calMode: "abs",  // abs | rel
       calStartGw: CALENDAR.active_gw || 1,
-      calHorizon: (typeof window !== "undefined" && window.innerWidth <= 640) ? 5 : 8,
+      calHorizon: (typeof window !== "undefined" && window.innerWidth <= 640) ? 5 : 10,
+      calExcludedGws: [],
       calSortKey: "avg", // avg | gw:<n> | team
       calSortAsc: false,
       histMetric: "ovr", // ovr | att | def
@@ -1434,11 +1520,38 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     function buildCalTableHTML(metricType) {
       const start = Math.max(CALENDAR.active_gw || 1, state.calStartGw);
       const maxGw = CALENDAR.max_gw || 38;
-      const gws = [];
+      const rangeGws = [];
       for (let gw = start; gw <= Math.min(maxGw, start + state.calHorizon - 1); gw++) {
-        gws.push(gw);
+        rangeGws.push(gw);
       }
-      if (!gws.length) return `<div style="color:var(--muted);">No upcoming Gameweeks in range.</div>`;
+      if (!rangeGws.length) return `<div style="color:var(--muted);">No upcoming Gameweeks in range.</div>`;
+
+      const exclSet = new Set(state.calExcludedGws);
+      const gws = rangeGws.filter(gw => !exclSet.has(gw));
+      const excludedInRange = rangeGws.filter(gw => exclSet.has(gw));
+
+      if (state.calSortKey.startsWith("gw:")) {
+        const sGw = Number(state.calSortKey.split(":")[1]);
+        if (!gws.includes(sGw)) {
+          state.calSortKey = "avg";
+          state.calSortAsc = false;
+        }
+      }
+
+      const restoreBarHTML = excludedInRange.length ? `
+        <div class="cal-restore-bar">
+          <span class="cal-restore-lbl">Hidden GWs:</span>
+          ${excludedInRange.map(gw => `<button type="button" class="cal-restore-chip" data-cal-restore-gw="${gw}" title="Restore GW${gw}">+ GW${gw}</button>`).join("")}
+          <button type="button" class="cal-restore-all" id="btn-cal-restore-all">Restore all</button>
+        </div>
+      ` : "";
+
+      if (!gws.length) {
+        return `
+          ${restoreBarHTML}
+          <div style="color:var(--muted);padding:10px 0;">All Gameweeks in this range are hidden. Click a GW chip above to restore.</div>
+        `;
+      }
 
       const isRel = state.calMode === "rel";
       const isCs = metricType === "cs";
@@ -1498,17 +1611,29 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const title = isCs
         ? (isRel ? "Clean Sheets (Relative)" : "Clean Sheets %")
         : (isRel ? "Projected Goals (Relative)" : "Projected Goals (xG)");
+      const gwDatesMap = CALENDAR.gw_dates || {};
+      const canHideGw = gws.length > 1;
 
       return `
-        <div style="margin-bottom:6px;display:flex;justify-content:flex-start;align-items:center;">
-          <b style="font-size:14px;">${title}</b>
+        <div class="cal-head-row" style="margin-bottom:5px;display:flex;justify-content:flex-start;align-items:center;">
+          <b style="font-size:13.5px;">${title}</b>
         </div>
+        ${restoreBarHTML}
         <div class="cal-scroll">
           <table class="cal-tbl">
             <thead>
               <tr>
                 <th class="sticky-col" data-csort="team">Team${sArr("team")}</th>
-                ${gws.map(gw => `<th data-csort="gw:${gw}">GW${gw}${sArr("gw:" + gw)}</th>`).join("")}
+                ${gws.map(gw => {
+                  const dt = gwDatesMap[String(gw)] || "";
+                  return `<th data-csort="gw:${gw}">
+                    <div class="cal-gw-top">
+                      <span>GW${gw}${sArr("gw:" + gw)}</span>
+                      ${canHideGw ? `<button type="button" class="cal-gw-hide" data-cal-hide-gw="${gw}" title="Remove GW${gw}" aria-label="Remove GW${gw}">×</button>` : ""}
+                    </div>
+                    ${dt ? `<div class="desk-inline"><div class="cal-gw-dt">${dt}</div></div>` : ""}
+                  </th>`;
+                }).join("")}
                 <th data-csort="avg">Avg${sArr("avg")}</th>
               </tr>
             </thead>
@@ -1516,7 +1641,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               ${rows.map(r => `
                 <tr>
                   <td class="sticky-col">
-                    <span class="desk-inline">${crestHTML(r.code, 16, 6)}${r.name}</span>
+                    <span class="desk-inline">${crestHTML(r.code, 15, 6)}${r.name}</span>
                     <span class="mob-inline">${r.code}</span>
                   </td>
                   ${gws.map(gw => {
@@ -1549,7 +1674,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       for (let h = 5; h <= maxHor; h++) horOpts.push(h);
 
       return `
-        <div class="card panel">
+        <div class="card panel cal-panel">
           <div class="ctrl-row">
             <div class="ctrl-group">
               <div class="seg">
@@ -1862,6 +1987,22 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       if (calMet) { state.calMetric = calMet.dataset.calMetric; render(); return; }
       const calMode = e.target.closest("[data-cal-mode]");
       if (calMode) { state.calMode = calMode.dataset.calMode; render(); return; }
+      const calHide = e.target.closest("[data-cal-hide-gw]");
+      if (calHide) {
+        const gw = Number(calHide.dataset.calHideGw);
+        if (!state.calExcludedGws.includes(gw)) state.calExcludedGws.push(gw);
+        render(); return;
+      }
+      const calRestore = e.target.closest("[data-cal-restore-gw]");
+      if (calRestore) {
+        const gw = Number(calRestore.dataset.calRestoreGw);
+        state.calExcludedGws = state.calExcludedGws.filter(g => g !== gw);
+        render(); return;
+      }
+      if (e.target.closest("#btn-cal-restore-all")) {
+        state.calExcludedGws = [];
+        render(); return;
+      }
       const csort = e.target.closest("[data-csort]");
       if (csort) {
         const k = csort.dataset.csort;
@@ -1916,7 +2057,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const nowMob = window.innerWidth <= 640;
       if (nowMob !== lastIsMob) {
         lastIsMob = nowMob;
-        state.calHorizon = nowMob ? Math.min(10, Math.max(5, state.calHorizon)) : Math.max(8, Math.min(18, state.calHorizon));
+        state.calHorizon = nowMob ? Math.min(10, Math.max(5, state.calHorizon)) : Math.max(10, Math.min(18, state.calHorizon));
         if (state.activeTab === "calendar") { render(); return; }
       }
       updateFrameHeight();
