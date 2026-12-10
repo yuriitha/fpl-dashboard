@@ -85,6 +85,32 @@ PL_LOGO_FALLBACKS = {
     "BLP": "https://images.fotmob.com/image_resources/logo/teamlogo/8483.png",
 }
 
+# Contrast-verified colors for clubs whose raw FotMob shade falls below 2.5:1 on light (#f1f4f9) or dark (#161b26)
+PL_COLOR_OVERRIDES = {
+    "WOL": ("#c97a00", "#FBA71B"),
+    "WAT": ("#b88200", "#FBEE23"),
+    "COV": ("#2b82c9", "#6bb5ea"),
+    "HUL": ("#c76f00", "#fd9416"),
+    "MCI": ("#2e7db8", "#76b4e5"),
+    "LIV": ("#911712", "#e02424"),
+    "CHE": ("#051495", "#2563eb"),
+    "WHU": ("#7B2B3A", "#b84a68"),
+    "BUR": ("#5E1444", "#a8558c"),
+    "AVL": ("#7D1142", "#c43c76"),
+    "CRY": ("#0055A5", "#1d7be0"),
+    "WBA": ("#002F68", "#3b7dd8"),
+    "QPR": ("#0054A4", "#1d7be0"),
+    "IPS": ("#0333A0", "#2974e6"),
+    "BIR": ("#0032A0", "#2b78e4"),
+}
+
+
+def resolve_team_colors(code: str, cl: str, cd: str) -> tuple[str, str]:
+    c_str = str(code)
+    if c_str in PL_COLOR_OVERRIDES:
+        return PL_COLOR_OVERRIDES[c_str]
+    return cl, cd
+
 
 def team_logo_url(code: str, badge_codes: dict) -> str:
     bc = badge_codes.get(str(code))
@@ -299,14 +325,19 @@ def build_bundle(df_all: pd.DataFrame, df_fix: pd.DataFrame, last_update_str: st
 
         if pd.notna(att) and pd.notna(def_r):
             att_f, def_f = float(att), float(def_r)
+            cl_v, cd_v = resolve_team_colors(
+                str(t_code),
+                code_color_light.get(str(t_code), "#2563eb"),
+                code_color_dark.get(str(t_code), "#38bdf8"),
+            )
             teams.append({
                 "code": str(t_code),
                 "name": code_to_name.get(str(t_code), str(t_code)),
                 "att": round(att_f, 3),
                 "def": round(def_f, 3),
                 "overall": round(att_f - def_f, 3),
-                "color_light": code_color_light.get(str(t_code), "#2563eb"),
-                "color_dark": code_color_dark.get(str(t_code), "#38bdf8"),
+                "color_light": cl_v,
+                "color_dark": cd_v,
                 "logo": team_logo_url(str(t_code), badge_codes),
             })
 
@@ -612,11 +643,16 @@ def build_bundle(df_all: pd.DataFrame, df_fix: pd.DataFrame, last_update_str: st
     hist_only_meta = {}
     for _, r in df_hist[~df_hist["code"].isin(curr_code_set)].iterrows():
         c = str(r["code"])
+        cl_v, cd_v = resolve_team_colors(
+            c,
+            str(r["cl"]) if pd.notna(r["cl"]) else code_color_light.get(c, "#2563eb"),
+            str(r["cd"]) if pd.notna(r["cd"]) else code_color_dark.get(c, "#38bdf8"),
+        )
         hist_only_meta[c] = {
             "code": c,
             "name": str(r["name"]) if pd.notna(r["name"]) else c,
-            "color_light": str(r["cl"]) if pd.notna(r["cl"]) else code_color_light.get(c, "#2563eb"),
-            "color_dark": str(r["cd"]) if pd.notna(r["cd"]) else code_color_dark.get(c, "#38bdf8"),
+            "color_light": cl_v,
+            "color_dark": cd_v,
             "logo": team_logo_url(c, badge_codes),
         }
 
@@ -903,6 +939,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .pair-sep { color: var(--muted); font-weight: 400; }
 
   /* Mobile match cards (hidden on desktop) */
+  .desk-matches-tbl table.data-tbl { table-layout: fixed; width: 100%; }
+  .desk-matches-tbl th, .desk-matches-tbl td { padding: 6px 3px; }
+  .desk-matches-tbl .hm-pill { min-width: 38px; padding: 2px 4px; font-size: 11.2px; }
+  .desk-matches-tbl .match-pair { gap: 3px; }
+  .desk-matches-tbl td.td-right,
+  .desk-matches-tbl td.td-left { overflow: hidden; text-overflow: ellipsis; }
   .mob-matches { display: none; flex-direction: column; gap: 7px; }
   .mob-mc {
     padding: 9px 10px;
@@ -1797,6 +1839,16 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             ${activeMatches.length ? `
               <div class="table-wrap desk-matches-tbl">
                 <table class="data-tbl">
+                  <colgroup>
+                    <col style="width:13%;" />
+                    <col style="width:17.5%;" />
+                    <col style="width:5%;" />
+                    <col style="width:17.5%;" />
+                    <col style="width:12%;" />
+                    <col style="width:12%;" />
+                    <col style="width:11%;" />
+                    <col style="width:12%;" />
+                  </colgroup>
                   <thead>
                     <tr>
                       <th>Date</th>
@@ -1816,7 +1868,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                         <tr class="${isHl ? "hl-row" : ""}">
                           <td style="color:var(--muted);font-size:11.5px;">${m.date_str}</td>
                           <td class="td-right" style="padding-right:8px;">${crestHTML(m.home_code, 18, 6)}<b>${m.home}</b></td>
-                          <td style="min-width:46px;"><b>${m.score || "—"}</b></td>
+                          <td style="min-width:38px;"><b>${m.score || "—"}</b></td>
                           <td class="td-left" style="padding-left:8px;"><b>${m.away}</b>${crestHTML(m.away_code, 18, 0, 6)}</td>
                           <td>
                             <span class="match-pair">
@@ -2425,6 +2477,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             <div class="season-chips-bar">
               <span style="font-size:11px;font-weight:700;color:var(--muted);margin-right:2px;">Seasons:</span>
               <button type="button" class="pill pill-btn ${selectedSeasons.size === HIST_SEASONS.length ? "active" : ""}" id="btn-h-all-seasons" style="padding:2px 8px;font-size:11px;">All Seasons</button>
+              <button type="button" class="pill pill-btn" id="btn-h-clr-seasons" style="padding:2px 8px;font-size:11px;">Clear</button>
               ${HIST_SEASONS.map(s => `
                 <button type="button" class="chip ${selectedSeasons.has(s) ? "on" : ""}" data-hseason="${s}" style="padding:2.5px 7px;font-size:11px;">${s}</button>
               `).join("")}
@@ -2434,6 +2487,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           ${availHistTeams.length && state.histShowHistorical ? `
             <div class="season-chips-bar">
               <span style="font-size:11px;font-weight:700;color:var(--muted);margin-right:2px;">Historical:</span>
+              <button type="button" class="pill pill-btn" id="btn-h-clr-hist" style="padding:2px 8px;font-size:11px;">Clear</button>
               ${availHistTeams.map(t => `
                 <button type="button" class="chip ${selected.has(t.code) ? "on" : ""}" data-htoggle="${t.code}" title="${t.name}" style="padding:2.5px 7px;font-size:11px;">
                   ${crestHTML(t.code, 13, 0)}
@@ -2873,6 +2927,19 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         state.histHoverIdx = null;
         state.histZoomMinTs = null;
         state.histZoomMaxTs = null;
+        render(); return;
+      }
+      if (e.target.closest("#btn-h-clr-seasons")) {
+        state.histSeasons = [];
+        state.histHoverIdx = null;
+        state.histZoomMinTs = null;
+        state.histZoomMaxTs = null;
+        render(); return;
+      }
+      if (e.target.closest("#btn-h-clr-hist")) {
+        const histOnlySet = new Set(HIST_ONLY_TEAMS.map(t => t.code));
+        state.histTeams = state.histTeams.filter(c => !histOnlySet.has(c));
+        state.histHoverIdx = null;
         render(); return;
       }
       if (e.target.closest("#btn-h-hist-toggle")) {
