@@ -47,6 +47,28 @@ API_BASE = "http://198.244.151.163:8000"
 LEAGUE_NAME = "Premier League"
 DIV_KEY = "England__Premier League__1"
 
+PL_BADGE_CODES = {
+    "ARS": 3, "AVL": 7, "BOU": 91, "BRE": 94, "BHA": 36,
+    "CHE": 8, "COV": 9, "CRY": 31, "EVE": 11, "FUL": 54,
+    "HUL": 88, "IPS": 40, "LEE": 2, "LIV": 14, "MCI": 43,
+    "MUN": 1, "NEW": 4, "NFO": 17, "TOT": 6, "SUN": 56,
+}
+
+
+@st.cache_data(ttl=86400)
+def load_pl_badge_codes():
+    codes = dict(PL_BADGE_CODES)
+    try:
+        r = requests.get("https://fantasy.premierleague.com/api/bootstrap-static/", timeout=2)
+        if r.status_code == 200:
+            for t in r.json().get("teams", []):
+                sn, tc = t.get("short_name"), t.get("code")
+                if sn and tc:
+                    codes[str(sn).strip()] = int(tc)
+    except Exception:
+        pass
+    return codes
+
 
 def apply_team_code_and_color_fallbacks(df: pd.DataFrame) -> pd.DataFrame:
     team_dict = {}
@@ -195,6 +217,7 @@ def build_bundle(df_all: pd.DataFrame, df_fix: pd.DataFrame, last_update_str: st
     first_unplayed_home = df_unplayed.groupby("home_team_code").first()[["match_date", "home_rating_att", "home_rating_def"]]
     first_unplayed_away = df_unplayed.groupby("away_team_code").first()[["match_date", "away_rating_att", "away_rating_def"]]
 
+    badge_codes = load_pl_badge_codes()
     teams = []
     for t_code in current_codes:
         uh = first_unplayed_home.loc[t_code] if t_code in first_unplayed_home.index else None
@@ -229,6 +252,7 @@ def build_bundle(df_all: pd.DataFrame, df_fix: pd.DataFrame, last_update_str: st
 
         if pd.notna(att) and pd.notna(def_r):
             att_f, def_f = float(att), float(def_r)
+            bc = badge_codes.get(str(t_code))
             teams.append({
                 "code": str(t_code),
                 "name": code_to_name.get(str(t_code), str(t_code)),
@@ -237,6 +261,7 @@ def build_bundle(df_all: pd.DataFrame, df_fix: pd.DataFrame, last_update_str: st
                 "overall": round(att_f - def_f, 3),
                 "color_light": code_color_light.get(str(t_code), "#2563eb"),
                 "color_dark": code_color_dark.get(str(t_code), "#38bdf8"),
+                "logo": f"https://resources.premierleague.com/premierleague/badges/70/t{bc}.png" if bc else "",
             })
 
     teams.sort(key=lambda x: -x["overall"])
@@ -311,8 +336,8 @@ def build_bundle(df_all: pd.DataFrame, df_fix: pd.DataFrame, last_update_str: st
         h_cs = float(r["home_cs_odds"]) if pd.notna(r.get("home_cs_odds")) else float(np.exp(-a_xg_odds) * 100.0)
         a_cs = float(r["away_cs_odds"]) if pd.notna(r.get("away_cs_odds")) else float(np.exp(-h_xg_odds) * 100.0)
         return {
-            "date_str": r["match_date"].strftime("%d/%m/%Y %H:%M"),
-            "date_short": r["match_date"].strftime("%d.%m %H:%M"),
+            "date_str": r["match_date"].strftime("%a, %d %b · %H:%M"),
+            "date_short": r["match_date"].strftime("%d %b · %H:%M"),
             "home": str(r["home_team"]),
             "away": str(r["away_team"]),
             "home_code": str(r["home_team_code"]),
@@ -605,6 +630,48 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     color: var(--primary-fg);
     border-color: var(--primary);
   }
+  .nav-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .gw-pill-grp {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 2px 3px;
+  }
+  .gw-step {
+    border: none;
+    background: transparent;
+    color: var(--text);
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    font-weight: 800;
+    cursor: pointer;
+    line-height: 1;
+  }
+  .gw-step:hover { background: var(--card); color: var(--primary); }
+  .gw-step:disabled { opacity: 0.35; cursor: default; }
+  select.sel-gw-inline {
+    border: none;
+    background: transparent;
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 800;
+    padding: 3px 4px;
+    cursor: pointer;
+    outline: none;
+  }
+  select.sel-gw-inline option {
+    background: var(--card);
+    color: var(--text);
+  }
   .upd-meta {
     font-size: 12px;
     color: var(--muted);
@@ -690,33 +757,20 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .r-delta.pos { color: var(--green); background: rgba(16, 185, 129, 0.14); }
   .r-delta.neg { color: var(--red); background: rgba(225, 29, 72, 0.13); }
   .r-delta.flat { color: var(--muted); background: rgba(100, 116, 139, 0.10); }
-  .gw-bar {
-    padding: 8px 12px;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 10px;
-  }
-  .gw-nav {
+
+  .crest-ico {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    justify-content: center;
+    flex-shrink: 0;
+    vertical-align: middle;
   }
-  .gw-step {
-    border: 1px solid var(--border);
-    background: var(--card-2);
-    color: var(--text);
-    padding: 4px 9px;
-    border-radius: 7px;
-    font-size: 12px;
-    font-weight: 800;
-    cursor: pointer;
+  .crest-img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
   }
-  .gw-step:hover { border-color: var(--primary); }
-  .gw-step:disabled { opacity: 0.4; cursor: default; }
-
   .team-dot {
     display: inline-block;
     width: 8px;
@@ -934,12 +988,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .nav-bar { padding: 7px 8px; gap: 6px; }
     .tabs-wrap { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
     .tab-btn { padding: 6px 6px; font-size: 11.2px; text-align: center; }
+    .nav-right { width: 100%; justify-content: space-between; }
     .upd-meta { font-size: 10.8px; }
     .panel { padding: 9px 8px; }
     .panel-title { font-size: 14px; }
     .r-val-wrap { flex-direction: column; align-items: center; gap: 1px; line-height: 1.1; }
     .r-delta { font-size: 9.5px; padding: 0 3px; }
-    .gw-bar { padding: 7px 9px; margin-bottom: 8px; }
     table.data-tbl { font-size: 11px; }
     table.data-tbl th, table.data-tbl td { padding: 5px 3px; }
     .desk-matches-tbl { display: none; }
@@ -1099,6 +1153,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return state.isLight ? t.color_light : t.color_dark;
     }
 
+    function crestHTML(code, size = 18, marginRight = 6) {
+      const t = TEAM_MAP[code];
+      const dot = `<span class="team-dot" style="background:${teamColor(code)};margin-right:${marginRight}px;"></span>`;
+      if (!t || !t.logo) return dot;
+      return `<span class="crest-ico" style="width:${size}px;height:${size}px;margin-right:${marginRight}px;"><img class="crest-img" src="${t.logo}" alt="${code}" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-block';" /><span class="team-dot" style="display:none;background:${teamColor(code)};margin-right:0;"></span></span>`;
+    }
+
     // Smooth blue-amber diverging / intensity backgrounds
     function heatBg(val, minV, maxV, reverse = false) {
       if (maxV === minV || val == null || isNaN(val)) return "transparent";
@@ -1164,30 +1225,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const csMin = allCs.length ? Math.min(...allCs) : 5;
       const csMax = allCs.length ? Math.max(...allCs) : 60;
 
-      const gwIdx = GW_LIST.indexOf(Number(state.selectedGw));
-      const statusText = snap.played === 0
-        ? "Upcoming"
-        : (snap.played >= snap.total ? `Completed (${snap.played}/${snap.total})` : `In Progress (${snap.played}/${snap.total})`);
-
       return `
-        <div class="card gw-bar">
-          <div class="gw-nav">
-            <button type="button" class="gw-step" data-gwstep="-1" ${gwIdx <= 0 ? "disabled" : ""} title="Previous Gameweek">◀</button>
-            <select id="sel-tab1-gw" class="sel">
-              ${GW_LIST.map(g => {
-                const s = GW_RATINGS[String(g)];
-                const tag = g === DEFAULT_GW ? " (Current)" : (s && s.played > 0 ? " · Played" : "");
-                return `<option value="${g}" ${g === Number(state.selectedGw) ? "selected" : ""}>GW ${g}${tag}</option>`;
-              }).join("")}
-            </select>
-            <button type="button" class="gw-step" data-gwstep="1" ${gwIdx >= GW_LIST.length - 1 ? "disabled" : ""} title="Next Gameweek">▶</button>
-          </div>
-          <div class="ctrl-group">
-            <span class="pill">${statusText}</span>
-            <span class="pill">Snapshot: ${snap.as_of}</span>
-          </div>
-        </div>
-
         <div class="overview-grid">
           <div class="card panel">
             <div class="panel-head">
@@ -1222,9 +1260,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                       <tr class="${isHl ? "hl-row" : ""}" data-hl-team="${t.code}">
                         <td style="color:var(--muted);font-weight:700;">${t.ovr_rank}</td>
                         <td class="td-left">
-                          <span class="team-dot" style="background:${teamColor(t.code)};"></span>
-                          <span class="desk-inline"><b>${t.name}</b></span>
-                          <span class="mob-inline"><b>${t.code}</b></span>
+                          ${crestHTML(t.code, 18, 6)}<span class="desk-inline"><b>${t.name}</b></span><span class="mob-inline"><b>${t.code}</b></span>
                         </td>
                         <td style="background:${heatBg(t.att, attMin, attMax, false)};">
                           <span class="r-val-wrap"><b>${t.att.toFixed(2)}</b>${formatRatingDelta(dw ? dw.att : null, false)}</span>
@@ -1270,8 +1306,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                       return `
                         <tr class="${isHl ? "hl-row" : ""}">
                           <td style="color:var(--muted);font-size:11.5px;">${m.date_str}</td>
-                          <td class="td-left"><span class="team-dot" style="background:${teamColor(m.home_code)};"></span><b>${m.home}</b></td>
-                          <td class="td-left"><span class="team-dot" style="background:${teamColor(m.away_code)};"></span><b>${m.away}</b></td>
+                          <td class="td-left">${crestHTML(m.home_code, 18, 6)}<b>${m.home}</b></td>
+                          <td class="td-left">${crestHTML(m.away_code, 18, 6)}<b>${m.away}</b></td>
                           <td><b>${m.score || "—"}</b></td>
                           <td>
                             <span class="match-pair">
@@ -1318,9 +1354,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                         <span>${m.score ? `<b style="color:var(--green)">FT ${m.score}</b>` : "Upcoming"}</span>
                       </div>
                       <div class="mob-mc-mid">
-                        <span><span class="team-dot" style="background:${teamColor(m.home_code)};"></span>${m.home}</span>
+                        <span>${crestHTML(m.home_code, 16, 5)}${m.home}</span>
                         <span class="pill" style="color:var(--text);">${m.home_xg.toFixed(2)} – ${m.away_xg.toFixed(2)}</span>
-                        <span>${m.away} <span class="team-dot" style="background:${teamColor(m.away_code)};margin:0 0 0 4px;"></span></span>
+                        <span>${m.away} ${crestHTML(m.away_code, 16, 0)}</span>
                       </div>
                       <div class="mob-mc-bot">
                         <span>Odds: <b>${m.home_xg_odds.toFixed(2)}–${m.away_xg_odds.toFixed(2)}</b></span>
@@ -1423,7 +1459,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               ${rows.map(r => `
                 <tr>
                   <td class="sticky-col">
-                    <span class="desk-inline"><span class="team-dot" style="background:${teamColor(r.code)};"></span>${r.name}</span>
+                    <span class="desk-inline">${crestHTML(r.code, 16, 6)}${r.name}</span>
                     <span class="mob-inline">${r.code}</span>
                   </td>
                   ${gws.map(gw => {
@@ -1563,7 +1599,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           <div class="chips-wrap">
             ${TEAMS.map(t => `
               <button type="button" class="chip ${selected.has(t.code) ? "on" : ""}" data-htoggle="${t.code}">
-                <span class="team-dot" style="background:${teamColor(t.code)};margin-right:0;"></span>
+                ${crestHTML(t.code, 14, 0)}
                 <span>${t.code}</span>
               </button>
             `).join("")}
@@ -1670,7 +1706,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               <div class="team-detail-card">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
                   <div style="font-size:16px;font-weight:900;">
-                    <span class="team-dot" style="background:${teamColor(sel.code)};width:10px;height:10px;"></span>${sel.name}
+                    ${crestHTML(sel.code, 22, 7)}${sel.name}
                   </div>
                   <span class="pill" style="color:var(--primary);border-color:var(--primary);">#${sel.ovr_rank} Overall</span>
                 </div>
@@ -1701,6 +1737,17 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       else if (state.activeTab === "history") bodyHtml = renderHistoryTab();
       else bodyHtml = renderQuadrantTab();
 
+      const gwIdx = GW_LIST.indexOf(Number(state.selectedGw));
+      const gwCtrlHtml = state.activeTab === "overview" ? `
+        <div class="gw-pill-grp" title="Select Gameweek">
+          <button type="button" class="gw-step" data-gwstep="-1" ${gwIdx <= 0 ? "disabled" : ""} title="Previous Gameweek">◀</button>
+          <select id="sel-tab1-gw" class="sel-gw-inline">
+            ${GW_LIST.map(g => `<option value="${g}" ${g === Number(state.selectedGw) ? "selected" : ""}>GW ${g}</option>`).join("")}
+          </select>
+          <button type="button" class="gw-step" data-gwstep="1" ${gwIdx >= GW_LIST.length - 1 ? "disabled" : ""} title="Next Gameweek">▶</button>
+        </div>
+      ` : "";
+
       app.innerHTML = `
         <section class="card nav-bar">
           <div class="tabs-wrap">
@@ -1709,7 +1756,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             <button type="button" class="tab-btn ${state.activeTab === "history" ? "active" : ""}" data-tab="history">Ratings History</button>
             <button type="button" class="tab-btn ${state.activeTab === "quadrant" ? "active" : ""}" data-tab="quadrant">League Chart</button>
           </div>
-          <div class="upd-meta">Updated: <b>${BUNDLE.last_updated}</b></div>
+          <div class="nav-right">
+            ${gwCtrlHtml}
+            <div class="upd-meta">Updated: <b>${BUNDLE.last_updated}</b></div>
+          </div>
         </section>
         ${bodyHtml}
       `;
