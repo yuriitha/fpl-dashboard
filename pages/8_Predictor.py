@@ -422,6 +422,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     align-items: center;
     gap: 8px;
   }
+  .toolbar-selects, .toolbar-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
   .toolbar-filters {
     display: flex;
     flex-wrap: wrap;
@@ -1229,6 +1235,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   @media (max-width: 760px) {
     .mobile-only { display: inline-flex; }
+    .toolbar { padding: 10px; gap: 7px; }
+    .toolbar-top { flex-direction: column; align-items: stretch; gap: 7px; }
+    .toolbar-left { width: 100%; flex-direction: column; align-items: stretch; gap: 7px; }
+    .toolbar-selects { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; width: 100%; }
+    .toolbar-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; width: 100%; }
+    .toolbar-selects .sel, .toolbar-actions .btn { width: 100%; justify-content: center; text-align: center; white-space: nowrap; }
+    .toolbar-right { width: 100%; justify-content: space-between; }
     .toolbar-filters.collapsed-mobile { display: none; }
     .kpi-card { padding: 7px 10px; }
     .kpi-label { font-size: 11px; }
@@ -2013,22 +2026,26 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         <section class="card toolbar">
           <div class="toolbar-top">
             <div class="toolbar-left">
-              <select id="sel-tour" class="sel" title="Tournament">
-                ${TOURNAMENTS.map(t => `<option value="${t}" ${t === state.tour ? "selected" : ""}>${t}</option>`).join("")}
-              </select>
-              <select id="sel-md" class="sel" title="Matchday">
-                ${availMds.map(md => `<option value="${md}" ${Number(md) === Number(state.md) ? "selected" : ""}>MD ${md}${Number(md) === Number(currMd) ? " 🟢" : ""}</option>`).join("")}
-              </select>
-              <select id="sel-strategy" class="sel" title="Стратегія відбору">
-                <option value="smart" ${state.strategy === "smart" ? "selected" : ""}>Smart EV</option>
-                <option value="ev" ${state.strategy === "ev" ? "selected" : ""}>Classic EV</option>
-              </select>
-              <button type="button" id="btn-cheatsheet" class="btn ${state.showCheatSheet ? "active" : ""}">📄 Короткий огляд</button>
-              <button type="button" id="btn-copy" class="btn">${state.copied ? "✅ Скопійовано!" : "📋 Копіювати прогнози"}</button>
+              <div class="toolbar-selects">
+                <select id="sel-tour" class="sel" title="Tournament">
+                  ${TOURNAMENTS.map(t => `<option value="${t}" ${t === state.tour ? "selected" : ""}>${t}</option>`).join("")}
+                </select>
+                <select id="sel-md" class="sel" title="Matchday">
+                  ${availMds.map(md => `<option value="${md}" ${Number(md) === Number(state.md) ? "selected" : ""}>MD ${md}${Number(md) === Number(currMd) ? " 🟢" : ""}</option>`).join("")}
+                </select>
+                <select id="sel-strategy" class="sel" title="Стратегія відбору">
+                  <option value="smart" ${state.strategy === "smart" ? "selected" : ""}>Smart EV</option>
+                  <option value="ev" ${state.strategy === "ev" ? "selected" : ""}>Classic EV</option>
+                </select>
+              </div>
+              <div class="toolbar-actions">
+                <button type="button" id="btn-cheatsheet" class="btn ${state.showCheatSheet ? "active" : ""}">Короткий огляд</button>
+                <button type="button" id="btn-copy" class="btn">${state.copied ? "Скопійовано!" : "Копіювати прогнози"}</button>
+              </div>
             </div>
             <div class="toolbar-right">
               <span style="font-size:12px;color:var(--muted);">Оновлено: <b style="color:var(--text)">${ds.last_updated}</b></span>
-              <button type="button" id="btn-filters" class="btn mobile-only ${state.filtersOpen ? "active" : ""}">⚙️ Фільтри</button>
+              <button type="button" id="btn-filters" class="btn mobile-only ${state.filtersOpen ? "active" : ""}">Фільтри</button>
             </div>
           </div>
 
