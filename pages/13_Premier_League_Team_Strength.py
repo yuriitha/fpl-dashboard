@@ -1610,6 +1610,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       histTeams: TEAMS.slice(0, 8).map(t => t.code),
       histSeasons: BUNDLE.current_season ? [BUNDLE.current_season] : HIST_SEASONS.slice(0, 1),
       histShowHistorical: false,
+      histSeasonsCollapsed: false,
       histTopPreset: 8,
       histHoverIdx: null,
       histZoomMinTs: null,
@@ -2513,7 +2514,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 <button type="button" class="${state.histRange === "season" ? "active" : ""}" data-hr="season">This Season</button>
                 <button type="button" class="${state.histRange === "6m" ? "active" : ""}" data-hr="6m">6M</button>
                 <button type="button" class="${state.histRange === "12m" ? "active" : ""}" data-hr="12m">12M</button>
-                <button type="button" class="${state.histRange === "seasons" ? "active" : ""}" data-hr="seasons">Seasons</button>
+                <button type="button" class="${state.histRange === "seasons" ? "active" : ""}" data-hr="seasons">${isMob && state.histRange === "seasons" ? (state.histSeasonsCollapsed ? "Seasons ▸" : "Seasons ▾") : "Seasons"}</button>
               </div>
             </div>
             <div class="ctrl-group">
@@ -2535,9 +2536,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             `).join("")}
           </div>
 
-          ${state.histRange === "seasons" ? `
+          ${state.histRange === "seasons" && !(isMob && state.histSeasonsCollapsed) ? `
             <div class="season-chips-bar">
-              <span style="font-size:11px;font-weight:700;color:var(--muted);margin-right:2px;">Seasons:</span>
+              ${isMob
+                ? `<button type="button" id="btn-h-toggle-seasons" title="Hide seasons" style="background:transparent;border:none;padding:0 2px 0 0;font-size:11px;font-weight:700;color:var(--muted);cursor:pointer;">Seasons ▾</button>`
+                : `<span style="font-size:11px;font-weight:700;color:var(--muted);margin-right:2px;">Seasons:</span>`}
               <button type="button" class="pill pill-btn ${selectedSeasons.size === HIST_SEASONS.length ? "active" : ""}" id="btn-h-all-seasons" style="padding:2px 8px;font-size:11px;">All Seasons</button>
               <button type="button" class="pill pill-btn" id="btn-h-clr-seasons" style="padding:2px 8px;font-size:11px;">Clear</button>
               ${HIST_SEASONS.map(s => `
@@ -3049,13 +3052,22 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
       const hr = e.target.closest("[data-hr]");
       if (hr) {
+        if (hr.dataset.hr === "seasons" && state.histRange === "seasons" && window.innerWidth <= 640) {
+          state.histSeasonsCollapsed = !state.histSeasonsCollapsed;
+          render(); return;
+        }
         state.histRange = hr.dataset.hr;
+        state.histSeasonsCollapsed = false;
         state.histHoverIdx = null;
         state.histZoomMinTs = null;
         state.histZoomMaxTs = null;
         if (state.histRange === "seasons" && !state.histSeasons.length) {
           state.histSeasons = BUNDLE.current_season ? [BUNDLE.current_season] : HIST_SEASONS.slice(0, 1);
         }
+        render(); return;
+      }
+      if (e.target.closest("#btn-h-toggle-seasons") && window.innerWidth <= 640) {
+        state.histSeasonsCollapsed = true;
         render(); return;
       }
       const htog = e.target.closest("[data-htoggle]");
