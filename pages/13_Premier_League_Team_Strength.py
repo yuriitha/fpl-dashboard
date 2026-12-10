@@ -1595,7 +1595,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       calMode: "abs",  // abs | rel
       calRelMethod: "delta", // delta | fdr
       calStartGw: CALENDAR.active_gw || 1,
-      calHorizon: (typeof window !== "undefined" && window.innerWidth <= 640) ? 6 : 12,
+      calHorizon: (typeof window !== "undefined" && window.innerWidth <= 640) ? 5 : 12,
       calExcludedGws: [],
       calSortKey: "avg", // avg | gw:<n> | team
       calSortAsc: false,
@@ -2176,8 +2176,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const gwOpts = [];
       for (let g = startMin; g <= maxGw; g++) gwOpts.push(g);
 
-      const isMob = window.innerWidth <= 640;
-      const maxHor = isMob ? 10 : 18;
+      const maxHor = 18;
       if (state.calHorizon < 5) state.calHorizon = 5;
       if (state.calHorizon > maxHor) state.calHorizon = maxHor;
       const horOpts = [];
@@ -3272,7 +3271,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const nowMob = window.innerWidth <= 640;
       if (nowMob !== lastIsMob) {
         lastIsMob = nowMob;
-        state.calHorizon = nowMob ? 6 : 12;
+        state.calHorizon = nowMob ? 5 : 12;
         if (state.activeTab === "calendar") { render(); return; }
       }
       updateFrameHeight();
