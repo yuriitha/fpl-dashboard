@@ -2394,7 +2394,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         return PL + ((ts - minTs) / (maxTs - minTs)) * pw;
       };
       const xPos = (d) => xPosTs(Date.parse(d + "T00:00:00Z"));
-      const yPos = (v) => PT + (1 - (v - yMin) / (yMax - yMin || 1)) * ph;
+      const yPos = (v) => metricKey === "def"
+        ? PT + ((v - yMin) / (yMax - yMin || 1)) * ph
+        : PT + (1 - (v - yMin) / (yMax - yMin || 1)) * ph;
 
       window.__HIST_META = { W, PL, PR, PT, ph, minTs, maxTs, fullMinTs, fullMaxTs, dates, datesTs };
 
@@ -2716,8 +2718,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               const ga = isHome ? ag : hg;
               resCls = gf > ga ? "w" : (gf < ga ? "l" : "d");
             }
-            const myXg = isHome ? Number(m.home_xg) : Number(m.away_xg);
-            const oppXg = isHome ? Number(m.away_xg) : Number(m.home_xg);
+            const homeXg = Number(m.home_xg);
+            const awayXg = Number(m.away_xg);
             const dt = (m.date_short || "").split(" · ")[0];
             finishedFixes.push({
               gw,
@@ -2726,8 +2728,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               dt,
               score: String(m.score).trim(),
               resCls,
-              myXg: Number.isFinite(myXg) ? myXg.toFixed(1) : "—",
-              oppXg: Number.isFinite(oppXg) ? oppXg.toFixed(1) : "—",
+              homeXg: Number.isFinite(homeXg) ? homeXg.toFixed(1) : "—",
+              awayXg: Number.isFinite(awayXg) ? awayXg.toFixed(1) : "—",
               dgw: teamPlayed.length > 1,
             });
           });
@@ -2838,7 +2840,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                           <span class="q-fix-ha ${f.home ? "h" : "a"}">${f.home ? "H" : "A"}</span>
                         </span>
                         <span class="q-fix-r">
-                          <span class="q-xg-mini">${f.myXg}–${f.oppXg}</span>
+                          <span class="q-xg-mini">${f.homeXg}–${f.awayXg}</span>
                           <span class="q-res-pill ${f.resCls}">${f.score}</span>
                         </span>
                       </button>
