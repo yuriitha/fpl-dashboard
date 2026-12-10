@@ -1645,6 +1645,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .cal-restore-bar { gap: 4px; margin-bottom: 4px; }
     .cal-restore-lbl { font-size: 10px; }
     .cal-restore-chip, .cal-restore-all { font-size: 10px; padding: 1.5px 6px; }
+    .cal-seg-row { width: 100%; flex-wrap: nowrap; justify-content: space-between; gap: 6px; }
     .cal-range-wrap { width: 100%; padding: 3px 8px; gap: 7px; border-radius: 7px; }
     .cal-range-box { flex: 1; width: auto; min-width: 110px; height: 22px; }
     .cal-range-input::-webkit-slider-thumb { width: 16px; height: 16px; }
@@ -2310,7 +2311,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return `
         <div class="card panel cal-panel">
           <div class="ctrl-row">
-            <div class="ctrl-group">
+            <div class="ctrl-group cal-seg-row">
               <div class="seg">
                 <button type="button" class="${state.calMetric === "xg" ? "active" : ""}" data-cal-metric="xg">Goals (xG)</button>
                 <button type="button" class="${state.calMetric === "cs" ? "active" : ""}" data-cal-metric="cs">Clean Sheets %</button>
