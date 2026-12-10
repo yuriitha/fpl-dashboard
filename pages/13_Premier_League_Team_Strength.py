@@ -575,8 +575,9 @@ def build_bundle(df_all: pd.DataFrame, df_fix: pd.DataFrame, last_update_str: st
     df_hist["d_str"] = df_hist["date"].dt.strftime("%Y-%m-%d")
 
     history = {}
+    seasons_hist = sorted({str(s) for s in df_hist["season"].dropna().unique()}, reverse=True)
     for code, grp in df_hist.groupby("code"):
-        grp_u = grp.drop_duplicates(subset=["d_str"], keep="last").tail(220)
+        grp_u = grp.drop_duplicates(subset=["d_str"], keep="last")
         history[str(code)] = [
             {
                 "d": str(r["d_str"]),
@@ -591,6 +592,7 @@ def build_bundle(df_all: pd.DataFrame, df_fix: pd.DataFrame, last_update_str: st
     return {
         "last_updated": last_update_str,
         "current_season": str(current_season or ""),
+        "seasons": seasons_hist,
         "teams": teams,
         "matches": matches,
         "gw_list": gw_list,
@@ -1103,6 +1105,25 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     border-color: var(--primary);
     box-shadow: inset 0 0 0 1px var(--primary);
   }
+  .pill-btn.active {
+    background: var(--primary);
+    color: var(--primary-fg);
+    border-color: var(--primary);
+  }
+  .season-chips-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    margin-bottom: 10px;
+    padding: 6px 8px;
+    border-radius: 9px;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+  }
+  .hist-stage {
+    padding: 6px 8px;
+  }
   .svg-stage {
     position: relative;
     width: 100%;
@@ -1197,8 +1218,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 2.5px;
-    justify-content: flex-start;
+    gap: 4px;
+    justify-content: space-between;
     overflow-y: auto;
   }
   .q-fix-item {
@@ -1206,13 +1227,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 6px;
-    padding: 3px 6px;
-    border-radius: 7px;
+    gap: 8px;
+    padding: 5px 9px;
+    border-radius: 8px;
     background: var(--card);
     border: 1px solid var(--border);
     color: var(--text);
-    font-size: 10.8px;
+    font-size: 12px;
     cursor: pointer;
     text-align: left;
     transition: border-color 0.14s, background 0.14s;
@@ -1221,19 +1242,19 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     border-color: var(--primary);
     background: rgba(2, 132, 199, 0.06);
   }
-  .q-fix-l { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+  .q-fix-l { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
   .q-fix-gw {
-    font-size: 9.8px;
+    font-size: 10.5px;
     font-weight: 800;
     color: var(--muted);
     background: var(--card-2);
     border: 1px solid var(--border);
-    padding: 1px 5px;
+    padding: 1.5px 6px;
     border-radius: 5px;
     flex-shrink: 0;
   }
   .q-fix-dt {
-    font-size: 9.8px;
+    font-size: 11px;
     font-weight: 600;
     color: var(--muted);
     white-space: nowrap;
@@ -1241,16 +1262,16 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
   .q-fix-opp { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .q-fix-ha {
-    font-size: 9.5px;
+    font-size: 10px;
     font-weight: 800;
-    padding: 1px 4px;
+    padding: 1.5px 5px;
     border-radius: 4px;
     flex-shrink: 0;
   }
   .q-fix-ha.h { color: var(--green); background: rgba(16, 185, 129, 0.14); }
   .q-fix-ha.a { color: var(--amber); background: rgba(217, 119, 6, 0.14); }
-  .q-fix-r { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; font-size: 10.5px; }
-  .q-fix-r .hm-pill { min-width: 38px; padding: 1.5px 5px; font-size: 10.5px; text-align: center; }
+  .q-fix-r { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; font-size: 11px; }
+  .q-fix-r .hm-pill { min-width: 44px; padding: 2px 6px; font-size: 11px; text-align: center; }
 
   .desk-inline { display: inline; }
   .mob-inline { display: none; }
@@ -1311,6 +1332,15 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .chip { font-size: 10.5px; padding: 3px 6px; }
     .quad-stage { padding: 2px; }
     .team-detail-card { padding: 9px 10px; gap: 6px; }
+    .q-fix-list { gap: 2.5px; justify-content: flex-start; }
+    .q-fix-item { padding: 3px 6px; font-size: 10.8px; border-radius: 7px; gap: 5px; }
+    .q-fix-l { gap: 4px; }
+    .q-fix-gw, .q-fix-dt { font-size: 9.8px; }
+    .q-fix-gw { padding: 1px 4.5px; }
+    .q-fix-ha { font-size: 9.2px; padding: 1px 4px; }
+    .q-fix-r .hm-pill { min-width: 38px; padding: 1.5px 5px; font-size: 10.5px; }
+    .hist-stage { padding: 3px 2px; }
+    .season-chips-bar { padding: 5px 6px; gap: 4px; }
   }
   @media (max-width: 375px) {
     .ratings-tbl { font-size: 11.2px !important; }
@@ -1332,6 +1362,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     const GW_RATINGS = BUNDLE.gw_ratings || {};
     const CALENDAR = BUNDLE.calendar || { active_gw: 1, max_gw: 38, fixtures: {} };
     const HISTORY = BUNDLE.history || {};
+    const HIST_SEASONS = BUNDLE.seasons || (BUNDLE.current_season ? [BUNDLE.current_season] : []);
     const TEAM_MAP = Object.fromEntries(TEAMS.map(t => [t.code, t]));
 
     const state = {
@@ -1351,8 +1382,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       calSortKey: "avg", // avg | gw:<n> | team
       calSortAsc: false,
       histMetric: "ovr", // ovr | att | def
-      histRange: "season", // season | 12m | all
-      histTeams: TEAMS.slice(0, 6).map(t => t.code),
+      histRange: "season", // season | 6m | 12m | seasons
+      histTeams: TEAMS.slice(0, 8).map(t => t.code),
+      histSeasons: BUNDLE.current_season ? [BUNDLE.current_season] : HIST_SEASONS.slice(0, 1),
+      histTopPreset: 8,
       histHoverIdx: null,
       quadSelected: TEAMS[0]?.code || null,
       themeSig: "",
@@ -1939,21 +1972,42 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       `;
     }
 
+    function getSortedTeamsForHistory(metricKey) {
+      return [...TEAMS].sort((a, b) => metricKey === "def" ? (a.def - b.def) : (b[metricKey] - a[metricKey]));
+    }
+
     function renderHistoryTab() {
+      const isMob = window.innerWidth <= 640;
+      const vpH = (() => {
+        try { return (window.parent && window.parent.innerHeight) || window.innerHeight || 820; }
+        catch (_) { return window.innerHeight || 820; }
+      })();
       const metricKey = state.histMetric; // ovr | att | def
       const selected = new Set(state.histTeams);
+      const selectedSeasons = new Set(state.histSeasons);
       const allDatesSet = new Set();
 
-      const minDate = state.histRange === "season"
-        ? "2026-07-01"
-        : state.histRange === "12m"
-          ? new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10)
-          : "2000-01-01";
+      // Determine latest date in history so 6M / 12M are anchored cleanly to latest data
+      let latestHistDate = "2026-12-01";
+      Object.values(HISTORY).forEach(arr => {
+        if (arr.length && arr[arr.length - 1].d > latestHistDate) latestHistDate = arr[arr.length - 1].d;
+      });
+      const cutoffDaysAgo = (days) => {
+        const dt = new Date(Date.parse(latestHistDate + "T00:00:00Z") - days * 86400000);
+        return dt.toISOString().slice(0, 10);
+      };
+      const minDate = state.histRange === "6m"
+        ? cutoffDaysAgo(183)
+        : (state.histRange === "12m" ? cutoffDaysAgo(365) : null);
 
       const seriesByTeam = {};
       TEAMS.forEach(t => {
         if (!selected.has(t.code)) return;
-        const pts = (HISTORY[t.code] || []).filter(p => p.d >= minDate);
+        const pts = (HISTORY[t.code] || []).filter(p => {
+          if (state.histRange === "season") return p.s === BUNDLE.current_season;
+          if (state.histRange === "seasons") return selectedSeasons.has(p.s);
+          return minDate ? p.d >= minDate : true;
+        });
         if (pts.length) {
           seriesByTeam[t.code] = pts;
           pts.forEach(p => allDatesSet.add(p.d));
@@ -1961,33 +2015,69 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       });
 
       const dates = Array.from(allDatesSet).sort();
-      const W = 900, H = 310, PL = 46, PR = 78, PT = 18, PB = 28;
+      const datesTs = dates.map(d => Date.parse(d + "T00:00:00Z"));
+      const minTs = datesTs.length ? datesTs[0] : 0;
+      const maxTs = datesTs.length ? datesTs[datesTs.length - 1] : 1;
+
+      const histStageH = isMob
+        ? Math.max(255, Math.min(340, vpH - 270))
+        : Math.max(390, Math.min(560, vpH - 275));
+
+      const W = isMob ? 410 : 960;
+      const H = isMob ? 305 : 440;
+      const PL = isMob ? 32 : 48;
+      const PR = isMob ? 42 : 86;
+      const PT = isMob ? 12 : 16;
+      const PB = isMob ? 22 : 28;
       const pw = W - PL - PR, ph = H - PT - PB;
 
       const allY = Object.values(seriesByTeam).flat().map(p => p[metricKey]);
       const yMinRaw = allY.length ? Math.min(...allY) : 0;
       const yMaxRaw = allY.length ? Math.max(...allY) : 2;
-      const padY = Math.max(0.08, (yMaxRaw - yMinRaw) * 0.1);
+      const padY = Math.max(0.08, (yMaxRaw - yMinRaw) * 0.08);
       const yMin = yMinRaw - padY, yMax = yMaxRaw + padY;
 
-      const xPos = (d) => {
-        if (dates.length <= 1) return PL + pw / 2;
-        return PL + (dates.indexOf(d) / (dates.length - 1)) * pw;
+      const xPosTs = (ts) => {
+        if (dates.length <= 1 || maxTs === minTs) return PL + pw / 2;
+        return PL + ((ts - minTs) / (maxTs - minTs)) * pw;
       };
+      const xPos = (d) => xPosTs(Date.parse(d + "T00:00:00Z"));
       const yPos = (v) => PT + (1 - (v - yMin) / (yMax - yMin || 1)) * ph;
 
-      const yTicks = [0, 0.25, 0.5, 0.75, 1].map(t => yMin + t * (yMax - yMin));
-      const xTickIdx = dates.length > 1
-        ? [0, Math.floor((dates.length - 1) * 0.25), Math.floor((dates.length - 1) * 0.5), Math.floor((dates.length - 1) * 0.75), dates.length - 1]
-        : [0];
+      window.__HIST_META = { W, PL, PR, minTs, maxTs, dates, datesTs };
 
-      // End labels sorted without overlap
+      const yTicks = [0, 0.25, 0.5, 0.75, 1].map(t => yMin + t * (yMax - yMin));
+      const xTickFrac = isMob ? [0, 0.33, 0.67, 1] : [0, 0.25, 0.5, 0.75, 1];
+      const xTickVals = dates.length > 1
+        ? xTickFrac.map(f => minTs + f * (maxTs - minTs))
+        : (dates.length === 1 ? [minTs] : []);
+      const fmtTickDate = (ts) => {
+        const dt = new Date(ts);
+        const yy = String(dt.getUTCFullYear()).slice(2);
+        const mm = dt.toLocaleString("en-US", { month: "short", timeZone: "UTC" });
+        const dd = dt.getUTCDate();
+        return (maxTs - minTs) > 220 * 86400000 ? `${mm} '${yy}` : `${dd} ${mm}`;
+      };
+
+      // End labels sorted without overlap and clamped inside plot vertical range
+      const labelGap = isMob ? 11.5 : 13.5;
       const endLabels = Object.entries(seriesByTeam).map(([code, pts]) => {
         const last = pts[pts.length - 1];
         return { code, val: last[metricKey], y: yPos(last[metricKey]), color: teamColor(code) };
       }).sort((a, b) => a.y - b.y);
       for (let i = 1; i < endLabels.length; i++) {
-        if (endLabels[i].y - endLabels[i - 1].y < 13) endLabels[i].y = endLabels[i - 1].y + 13;
+        if (endLabels[i].y - endLabels[i - 1].y < labelGap) endLabels[i].y = endLabels[i - 1].y + labelGap;
+      }
+      const maxLabelY = PT + ph - 3;
+      const minLabelY = PT + 8;
+      if (endLabels.length && endLabels[endLabels.length - 1].y > maxLabelY) {
+        endLabels[endLabels.length - 1].y = maxLabelY;
+        for (let i = endLabels.length - 2; i >= 0; i--) {
+          if (endLabels[i + 1].y - endLabels[i].y < labelGap) endLabels[i].y = endLabels[i + 1].y - labelGap;
+        }
+      }
+      for (const el of endLabels) {
+        el.y = Math.max(minLabelY, Math.min(maxLabelY, el.y));
       }
 
       const hoverIdx = state.histHoverIdx != null && state.histHoverIdx < dates.length ? state.histHoverIdx : dates.length - 1;
@@ -1997,6 +2087,25 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const exact = pts.findLast(p => p.d <= hoverDate) || pts[0];
         return { code, val: exact[metricKey], color: teamColor(code) };
       }).sort((a, b) => metricKey === "def" ? a.val - b.val : b.val - a.val);
+
+      // Group each team's points into separate season segments so lines break cleanly between seasons
+      const splitBySeason = (pts) => {
+        const segs = [];
+        let curS = null, curArr = [];
+        for (const p of pts) {
+          if (p.s !== curS) {
+            if (curArr.length) segs.push(curArr);
+            curS = p.s;
+            curArr = [p];
+          } else {
+            curArr.push(p);
+          }
+        }
+        if (curArr.length) segs.push(curArr);
+        return segs;
+      };
+
+      const isAllSelected = selected.size === TEAMS.length;
 
       return `
         <div class="card panel">
@@ -2009,13 +2118,16 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               </div>
               <div class="seg">
                 <button type="button" class="${state.histRange === "season" ? "active" : ""}" data-hr="season">This Season</button>
+                <button type="button" class="${state.histRange === "6m" ? "active" : ""}" data-hr="6m">6M</button>
                 <button type="button" class="${state.histRange === "12m" ? "active" : ""}" data-hr="12m">12M</button>
-                <button type="button" class="${state.histRange === "all" ? "active" : ""}" data-hr="all">All</button>
+                <button type="button" class="${state.histRange === "seasons" ? "active" : ""}" data-hr="seasons">Seasons</button>
               </div>
             </div>
             <div class="ctrl-group">
-              <button type="button" class="pill pill-btn" id="btn-h-top6">Top 6</button>
-              <button type="button" class="pill pill-btn" id="btn-h-all">All (20)</button>
+              ${[4, 8, 12, 16].map(n => `
+                <button type="button" class="pill pill-btn ${state.histTopPreset === n ? "active" : ""}" data-htop="${n}">Top ${n}</button>
+              `).join("")}
+              <button type="button" class="pill pill-btn ${isAllSelected ? "active" : ""}" id="btn-h-all">All</button>
               <button type="button" class="pill pill-btn" id="btn-h-clr">Clear</button>
             </div>
           </div>
@@ -2029,24 +2141,44 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             `).join("")}
           </div>
 
+          ${state.histRange === "seasons" ? `
+            <div class="season-chips-bar">
+              <span style="font-size:11px;font-weight:700;color:var(--muted);margin-right:2px;">Seasons:</span>
+              <button type="button" class="pill pill-btn ${selectedSeasons.size === HIST_SEASONS.length ? "active" : ""}" id="btn-h-all-seasons" style="padding:2px 8px;font-size:11px;">All Seasons</button>
+              ${HIST_SEASONS.map(s => `
+                <button type="button" class="chip ${selectedSeasons.has(s) ? "on" : ""}" data-hseason="${s}" style="padding:2.5px 7px;font-size:11px;">${s}</button>
+              `).join("")}
+            </div>
+          ` : ""}
+
           ${dates.length ? `
-            <div class="svg-stage">
-              <svg id="hist-svg" viewBox="0 0 ${W} ${H}" data-n="${dates.length}" style="width:100%;height:auto;display:block;cursor:crosshair;">
+            <div class="svg-stage hist-stage" style="height:${histStageH}px;">
+              <svg id="hist-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" data-n="${dates.length}" style="width:100%;height:100%;display:block;cursor:crosshair;">
                 ${yTicks.map(v => `
-                  <line x1="${PL}" y1="${yPos(v).toFixed(1)}" x2="${W - PR}" y2="${yPos(v).toFixed(1)}" stroke="currentColor" stroke-opacity="0.10"/>
-                  <text x="${PL - 6}" y="${(yPos(v) + 3.5).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="10.5">${v.toFixed(2)}</text>
+                  <line x1="${PL}" y1="${yPos(v).toFixed(1)}" x2="${W - PR}" y2="${yPos(v).toFixed(1)}" stroke="currentColor" stroke-opacity="0.09"/>
+                  <text x="${PL - 5}" y="${(yPos(v) + 3.5).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="${isMob ? 9 : 10.5}">${v.toFixed(2)}</text>
                 `).join("")}
-                ${metricKey === "ovr" && yMin < 0 && yMax > 0 ? `<line x1="${PL}" y1="${yPos(0).toFixed(1)}" x2="${W - PR}" y2="${yPos(0).toFixed(1)}" stroke="var(--muted)" stroke-opacity="0.45" stroke-dasharray="4 4"/>` : ""}
-                ${xTickIdx.map(i => `
-                  <text x="${xPos(dates[i]).toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="var(--muted)" font-size="10.5">${dates[i].slice(2)}</text>
+                ${metricKey === "ovr" && yMin < 0 && yMax > 0 ? `<line x1="${PL}" y1="${yPos(0).toFixed(1)}" x2="${W - PR}" y2="${yPos(0).toFixed(1)}" stroke="var(--muted)" stroke-opacity="0.40" stroke-dasharray="4 4"/>` : ""}
+                ${xTickVals.map(ts => `
+                  <text x="${xPosTs(ts).toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="var(--muted)" font-size="${isMob ? 9 : 10.5}">${fmtTickDate(ts)}</text>
                 `).join("")}
                 ${hoverDate ? `<line x1="${xPos(hoverDate).toFixed(1)}" y1="${PT}" x2="${xPos(hoverDate).toFixed(1)}" y2="${PT + ph}" stroke="var(--primary)" stroke-opacity="0.55" stroke-dasharray="3 3"/>` : ""}
                 ${Object.entries(seriesByTeam).map(([code, pts]) => {
-                  const poly = pts.map(p => `${xPos(p.d).toFixed(1)},${yPos(p[metricKey]).toFixed(1)}`).join(" ");
-                  return `<polyline fill="none" stroke="${teamColor(code)}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="${poly}"/>`;
+                  const col = teamColor(code);
+                  const sw = isMob ? 1.35 : 1.5;
+                  return splitBySeason(pts).map(seg => {
+                    if (seg.length === 1) {
+                      return `<circle cx="${xPos(seg[0].d).toFixed(1)}" cy="${yPos(seg[0][metricKey]).toFixed(1)}" r="2.2" fill="${col}"/>`;
+                    }
+                    const poly = seg.map(p => `${xPos(p.d).toFixed(1)},${yPos(p[metricKey]).toFixed(1)}`).join(" ");
+                    return `<polyline fill="none" stroke="${col}" stroke-width="${sw}" stroke-opacity="0.88" stroke-linejoin="round" stroke-linecap="round" points="${poly}"/>`;
+                  }).join("");
                 }).join("")}
                 ${endLabels.map(el => `
-                  <text x="${W - PR + 6}" y="${Math.max(PT + 10, Math.min(PT + ph, el.y + 3)).toFixed(1)}" fill="${el.color}" font-size="10.5" font-weight="800">${el.code} ${el.val.toFixed(2)}</text>
+                  <g>
+                    <circle cx="${W - PR + 7}" cy="${el.y.toFixed(1)}" r="3" fill="${el.color}"/>
+                    <text x="${W - PR + 13}" y="${(el.y + 3.2).toFixed(1)}" fill="var(--text)" font-size="${isMob ? 9.2 : 10.5}" font-weight="800">${el.code}${isMob ? "" : ` <tspan fill="var(--muted)" font-weight="700">${el.val.toFixed(2)}</tspan>`}</text>
+                  </g>
                 `).join("")}
               </svg>
             </div>
@@ -2054,7 +2186,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               <span style="color:var(--muted);font-weight:700;">Date: <b style="color:var(--text)">${hoverDate}</b></span>
               ${hoverRows.map(r => `<span><span class="team-dot" style="background:${r.color};margin-right:3px;"></span><b>${r.code}</b> ${r.val.toFixed(2)}</span>`).join("")}
             </div>
-          ` : `<div style="color:var(--muted);padding:16px 0;">Select at least one team above to view rating history.</div>`}
+          ` : `<div style="color:var(--muted);padding:16px 0;">Select at least one team and season above to view rating history.</div>`}
         </div>
       `;
     }
@@ -2359,20 +2491,54 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
 
       const hm = e.target.closest("[data-hm]");
-      if (hm) { state.histMetric = hm.dataset.hm; render(); return; }
+      if (hm) {
+        state.histMetric = hm.dataset.hm;
+        if (state.histTopPreset) {
+          state.histTeams = getSortedTeamsForHistory(state.histMetric).slice(0, state.histTopPreset).map(t => t.code);
+        }
+        render(); return;
+      }
       const hr = e.target.closest("[data-hr]");
-      if (hr) { state.histRange = hr.dataset.hr; state.histHoverIdx = null; render(); return; }
+      if (hr) {
+        state.histRange = hr.dataset.hr;
+        state.histHoverIdx = null;
+        if (state.histRange === "seasons" && !state.histSeasons.length) {
+          state.histSeasons = BUNDLE.current_season ? [BUNDLE.current_season] : HIST_SEASONS.slice(0, 1);
+        }
+        render(); return;
+      }
       const htog = e.target.closest("[data-htoggle]");
       if (htog) {
         const code = htog.dataset.htoggle;
         const s = new Set(state.histTeams);
         if (s.has(code)) s.delete(code); else s.add(code);
         state.histTeams = Array.from(s);
+        state.histTopPreset = null;
         render(); return;
       }
-      if (e.target.closest("#btn-h-top6")) { state.histTeams = TEAMS.slice(0, 6).map(t => t.code); render(); return; }
-      if (e.target.closest("#btn-h-all")) { state.histTeams = TEAMS.map(t => t.code); render(); return; }
-      if (e.target.closest("#btn-h-clr")) { state.histTeams = []; render(); return; }
+      const htop = e.target.closest("[data-htop]");
+      if (htop) {
+        const n = Number(htop.dataset.htop);
+        state.histTopPreset = n;
+        state.histTeams = getSortedTeamsForHistory(state.histMetric).slice(0, n).map(t => t.code);
+        render(); return;
+      }
+      const hseason = e.target.closest("[data-hseason]");
+      if (hseason) {
+        const sVal = hseason.dataset.hseason;
+        const s = new Set(state.histSeasons);
+        if (s.has(sVal)) s.delete(sVal); else s.add(sVal);
+        state.histSeasons = Array.from(s);
+        state.histHoverIdx = null;
+        render(); return;
+      }
+      if (e.target.closest("#btn-h-all-seasons")) {
+        state.histSeasons = [...HIST_SEASONS];
+        state.histHoverIdx = null;
+        render(); return;
+      }
+      if (e.target.closest("#btn-h-all")) { state.histTopPreset = null; state.histTeams = TEAMS.map(t => t.code); render(); return; }
+      if (e.target.closest("#btn-h-clr")) { state.histTopPreset = null; state.histTeams = []; render(); return; }
 
       const qt = e.target.closest("[data-qteam]");
       if (qt) { state.quadSelected = qt.dataset.qteam; render(); return; }
@@ -2414,15 +2580,20 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
 
       const svg = e.target.closest("#hist-svg");
-      if (!svg) return;
-      const n = Number(svg.dataset.n || 0);
-      if (n <= 1) return;
+      const meta = window.__HIST_META;
+      if (!svg || !meta || !meta.datesTs || meta.datesTs.length <= 1) return;
       const rect = svg.getBoundingClientRect();
       const relX = (e.clientX - rect.left) / rect.width;
-      const frac = Math.max(0, Math.min(1, (relX * 900 - 46) / (900 - 46 - 78)));
-      const idx = Math.round(frac * (n - 1));
-      if (idx !== state.histHoverIdx) {
-        state.histHoverIdx = idx;
+      const svgX = relX * meta.W;
+      const frac = Math.max(0, Math.min(1, (svgX - meta.PL) / (meta.W - meta.PL - meta.PR)));
+      const targetTs = meta.minTs + frac * (meta.maxTs - meta.minTs);
+      let bestIdx = 0, bestDiff = Infinity;
+      for (let i = 0; i < meta.datesTs.length; i++) {
+        const d = Math.abs(meta.datesTs[i] - targetTs);
+        if (d < bestDiff) { bestDiff = d; bestIdx = i; }
+      }
+      if (bestIdx !== state.histHoverIdx) {
+        state.histHoverIdx = bestIdx;
         render();
       }
     });
