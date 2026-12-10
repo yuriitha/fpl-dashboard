@@ -68,11 +68,29 @@ LEAGUE_NAME = "Premier League"
 DIV_KEY = "England__Premier League__1"
 
 PL_BADGE_CODES = {
+    # Current 20 PL clubs
     "ARS": 3, "AVL": 7, "BOU": 91, "BRE": 94, "BHA": 36,
     "CHE": 8, "COV": 9, "CRY": 31, "EVE": 11, "FUL": 54,
     "HUL": 88, "IPS": 40, "LEE": 2, "LIV": 14, "MCI": 43,
     "MUN": 1, "NEW": 4, "NFO": 17, "TOT": 6, "SUN": 56,
+    # Historical PL clubs (2010/11-2025/26)
+    "BIR": 41, "BLB": 5, "BOL": 30, "BUR": 90, "CAR": 97,
+    "HUD": 38, "LEI": 13, "LUT": 102, "MID": 25, "NOR": 45,
+    "QPR": 52, "REA": 108, "SHU": 49, "SOU": 20, "STK": 110,
+    "SWA": 80, "WAT": 57, "WBA": 35, "WHU": 21, "WIG": 111,
+    "WOL": 39,
 }
+
+PL_LOGO_FALLBACKS = {
+    "BLP": "https://images.fotmob.com/image_resources/logo/teamlogo/8483.png",
+}
+
+
+def team_logo_url(code: str, badge_codes: dict) -> str:
+    bc = badge_codes.get(str(code))
+    if bc:
+        return f"https://resources.premierleague.com/premierleague/badges/70/t{bc}.png"
+    return PL_LOGO_FALLBACKS.get(str(code), "")
 
 
 @st.cache_data(ttl=86400)
@@ -281,7 +299,6 @@ def build_bundle(df_all: pd.DataFrame, df_fix: pd.DataFrame, last_update_str: st
 
         if pd.notna(att) and pd.notna(def_r):
             att_f, def_f = float(att), float(def_r)
-            bc = badge_codes.get(str(t_code))
             teams.append({
                 "code": str(t_code),
                 "name": code_to_name.get(str(t_code), str(t_code)),
@@ -290,7 +307,7 @@ def build_bundle(df_all: pd.DataFrame, df_fix: pd.DataFrame, last_update_str: st
                 "overall": round(att_f - def_f, 3),
                 "color_light": code_color_light.get(str(t_code), "#2563eb"),
                 "color_dark": code_color_dark.get(str(t_code), "#38bdf8"),
-                "logo": f"https://resources.premierleague.com/premierleague/badges/70/t{bc}.png" if bc else "",
+                "logo": team_logo_url(str(t_code), badge_codes),
             })
 
     teams.sort(key=lambda x: -x["overall"])
@@ -562,23 +579,53 @@ def build_bundle(df_all: pd.DataFrame, df_fix: pd.DataFrame, last_update_str: st
                     })
             calendar["fixtures"] = cal_map
 
-    # Historical ratings for the 20 current PL teams across seasons
-    hist_home = df_played[df_played["home_team_code"].isin(current_codes)][
-        ["match_date", "season", "home_team_code", "home_rating_att_post", "home_rating_def_post"]
-    ].rename(columns={"match_date": "date", "home_team_code": "code", "home_rating_att_post": "att", "home_rating_def_post": "def"})
-    hist_away = df_played[df_played["away_team_code"].isin(current_codes)][
-        ["match_date", "season", "away_team_code", "away_rating_att_post", "away_rating_def_post"]
-    ].rename(columns={"match_date": "date", "away_team_code": "code", "away_rating_att_post": "att", "away_rating_def_post": "def"})
-    df_hist = pd.concat([hist_home, hist_away], ignore_index=True).dropna(subset=["att", "def"])
+    # Historical ratings for ALL PL teams (current 20 + historical 22) across seasons
+    hist_home = df_played[
+        ["match_date", "season", "home_team_code", "home_team", "home_color_light", "home_color_dark", "home_rating_att_post", "home_rating_def_post"]
+    ].rename(columns={
+        "match_date": "date",
+        "home_team_code": "code",
+        "home_team": "name",
+        "home_color_light": "cl",
+        "home_color_dark": "cd",
+        "home_rating_att_post": "att",
+        "home_rating_def_post": "def",
+    })
+    hist_away = df_played[
+        ["match_date", "season", "away_team_code", "away_team", "away_color_light", "away_color_dark", "away_rating_att_post", "away_rating_def_post"]
+    ].rename(columns={
+        "match_date": "date",
+        "away_team_code": "code",
+        "away_team": "name",
+        "away_color_light": "cl",
+        "away_color_dark": "cd",
+        "away_rating_att_post": "att",
+        "away_rating_def_post": "def",
+    })
+    df_hist = pd.concat([hist_home, hist_away], ignore_index=True).dropna(subset=["code", "att", "def"])
     df_hist = df_hist[df_hist["season"].astype(str) != "2009/10"].sort_values("date")
+    df_hist["code"] = df_hist["code"].astype(str)
     df_hist["ovr"] = df_hist["att"] - df_hist["def"]
     df_hist["d_str"] = df_hist["date"].dt.strftime("%Y-%m-%d")
+
+    curr_code_set = {str(c) for c in current_codes}
+    hist_only_meta = {}
+    for _, r in df_hist[~df_hist["code"].isin(curr_code_set)].iterrows():
+        c = str(r["code"])
+        hist_only_meta[c] = {
+            "code": c,
+            "name": str(r["name"]) if pd.notna(r["name"]) else c,
+            "color_light": str(r["cl"]) if pd.notna(r["cl"]) else code_color_light.get(c, "#2563eb"),
+            "color_dark": str(r["cd"]) if pd.notna(r["cd"]) else code_color_dark.get(c, "#38bdf8"),
+            "logo": team_logo_url(c, badge_codes),
+        }
 
     history = {}
     seasons_hist = sorted({str(s) for s in df_hist["season"].dropna().unique()}, reverse=True)
     for code, grp in df_hist.groupby("code"):
         grp_u = grp.drop_duplicates(subset=["d_str"], keep="last")
-        history[str(code)] = [
+        c_str = str(code)
+        history[c_str] = [
             {
                 "d": str(r["d_str"]),
                 "s": str(r["season"]),
@@ -588,12 +635,17 @@ def build_bundle(df_all: pd.DataFrame, df_fix: pd.DataFrame, last_update_str: st
             }
             for _, r in grp_u.iterrows()
         ]
+        if c_str in hist_only_meta:
+            hist_only_meta[c_str]["seasons"] = sorted({str(s) for s in grp_u["season"].dropna().unique()}, reverse=True)
+
+    history_teams = sorted(hist_only_meta.values(), key=lambda x: x["name"])
 
     return {
         "last_updated": last_update_str,
         "current_season": str(current_season or ""),
         "seasons": seasons_hist,
         "teams": teams,
+        "history_teams": history_teams,
         "matches": matches,
         "gw_list": gw_list,
         "default_gw": default_gw,
@@ -1395,8 +1447,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     const GW_RATINGS = BUNDLE.gw_ratings || {};
     const CALENDAR = BUNDLE.calendar || { active_gw: 1, max_gw: 38, fixtures: {} };
     const HISTORY = BUNDLE.history || {};
+    const HIST_ONLY_TEAMS = BUNDLE.history_teams || [];
+    const ALL_HIST_TEAMS = [...TEAMS, ...HIST_ONLY_TEAMS];
     const HIST_SEASONS = BUNDLE.seasons || (BUNDLE.current_season ? [BUNDLE.current_season] : []);
     const TEAM_MAP = Object.fromEntries(TEAMS.map(t => [t.code, t]));
+    const ALL_TEAM_MAP = Object.fromEntries(ALL_HIST_TEAMS.map(t => [t.code, t]));
 
     const state = {
       isLight: true,
@@ -1418,6 +1473,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       histRange: "season", // season | 6m | 12m | seasons
       histTeams: TEAMS.slice(0, 8).map(t => t.code),
       histSeasons: BUNDLE.current_season ? [BUNDLE.current_season] : HIST_SEASONS.slice(0, 1),
+      histShowHistorical: false,
       histTopPreset: 8,
       histHoverIdx: null,
       histZoomMinTs: null,
@@ -1524,13 +1580,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     function teamColor(code) {
-      const t = TEAM_MAP[code];
+      const t = ALL_TEAM_MAP[code] || TEAM_MAP[code];
       if (!t) return state.isLight ? "#2563eb" : "#38bdf8";
       return state.isLight ? t.color_light : t.color_dark;
     }
 
     function crestHTML(code, size = 18, marginRight = 6, marginLeft = 0) {
-      const t = TEAM_MAP[code];
+      const t = ALL_TEAM_MAP[code] || TEAM_MAP[code];
       const dot = `<span class="team-dot" style="background:${teamColor(code)};margin-right:${marginRight}px;margin-left:${marginLeft}px;"></span>`;
       if (!t || !t.logo) return dot;
       return `<span class="crest-ico" style="width:${size}px;height:${size}px;margin-right:${marginRight}px;margin-left:${marginLeft}px;"><img class="crest-img" src="${t.logo}" alt="${code}" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-block';" /><span class="team-dot" style="display:none;background:${teamColor(code)};margin-right:0;margin-left:0;"></span></span>`;
@@ -2131,7 +2187,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       const fullSeriesByTeam = {};
       const fullDatesSet = new Set();
-      TEAMS.forEach(t => {
+      ALL_HIST_TEAMS.forEach(t => {
         if (!selected.has(t.code)) return;
         const pts = (HISTORY[t.code] || []).filter(p => {
           if (state.histRange === "season") return p.s === BUNDLE.current_season;
@@ -2143,6 +2199,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           pts.forEach(p => fullDatesSet.add(p.d));
         }
       });
+
+      const availHistTeams = (state.histRange === "12m" || state.histRange === "seasons")
+        ? HIST_ONLY_TEAMS.filter(t => (HISTORY[t.code] || []).some(p => (
+            state.histRange === "seasons" ? selectedSeasons.has(p.s) : (minDate ? p.d >= minDate : true)
+          )))
+        : [];
 
       const fullDates = Array.from(fullDatesSet).sort();
       const fullMinTs = fullDates.length ? Date.parse(fullDates[0] + "T00:00:00Z") : 0;
@@ -2289,12 +2351,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               `).join("")}
               <button type="button" class="pill pill-btn ${isAllSelected ? "active" : ""}" id="btn-h-all">All</button>
               <button type="button" class="pill pill-btn" id="btn-h-clr">Clear</button>
+              ${availHistTeams.length ? `<button type="button" class="pill pill-btn ${state.histShowHistorical ? "active" : ""}" id="btn-h-hist-toggle">Historical (${availHistTeams.length})</button>` : ""}
             </div>
           </div>
 
           <div class="chips-wrap">
             ${TEAMS.map(t => `
-              <button type="button" class="chip ${selected.has(t.code) ? "on" : ""}" data-htoggle="${t.code}">
+              <button type="button" class="chip ${selected.has(t.code) ? "on" : ""}" data-htoggle="${t.code}" title="${t.name}">
                 ${crestHTML(t.code, 14, 0)}
                 <span>${t.code}</span>
               </button>
@@ -2307,6 +2370,18 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               <button type="button" class="pill pill-btn ${selectedSeasons.size === HIST_SEASONS.length ? "active" : ""}" id="btn-h-all-seasons" style="padding:2px 8px;font-size:11px;">All Seasons</button>
               ${HIST_SEASONS.map(s => `
                 <button type="button" class="chip ${selectedSeasons.has(s) ? "on" : ""}" data-hseason="${s}" style="padding:2.5px 7px;font-size:11px;">${s}</button>
+              `).join("")}
+            </div>
+          ` : ""}
+
+          ${availHistTeams.length && state.histShowHistorical ? `
+            <div class="season-chips-bar">
+              <span style="font-size:11px;font-weight:700;color:var(--muted);margin-right:2px;">Historical:</span>
+              ${availHistTeams.map(t => `
+                <button type="button" class="chip ${selected.has(t.code) ? "on" : ""}" data-htoggle="${t.code}" title="${t.name}" style="padding:2.5px 7px;font-size:11px;">
+                  ${crestHTML(t.code, 13, 0)}
+                  <span>${t.code}</span>
+                </button>
               `).join("")}
             </div>
           ` : ""}
@@ -2709,6 +2784,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const s = new Set(state.histSeasons);
         if (s.has(sVal)) s.delete(sVal); else s.add(sVal);
         state.histSeasons = Array.from(s);
+        if (sVal !== BUNDLE.current_season && s.has(sVal)) state.histShowHistorical = true;
         state.histHoverIdx = null;
         state.histZoomMinTs = null;
         state.histZoomMaxTs = null;
@@ -2716,9 +2792,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
       if (e.target.closest("#btn-h-all-seasons")) {
         state.histSeasons = [...HIST_SEASONS];
+        state.histShowHistorical = true;
         state.histHoverIdx = null;
         state.histZoomMinTs = null;
         state.histZoomMaxTs = null;
+        render(); return;
+      }
+      if (e.target.closest("#btn-h-hist-toggle")) {
+        state.histShowHistorical = !state.histShowHistorical;
         render(); return;
       }
       if (e.target.closest("#btn-h-zin")) {
