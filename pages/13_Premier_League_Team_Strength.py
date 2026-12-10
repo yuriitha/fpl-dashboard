@@ -1542,7 +1542,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .hist-seg-row .seg { padding: 1.5px; gap: 1px; border-radius: 7px; min-width: 0; }
     .hist-seg-row .seg button { font-size: 9.8px; padding: 3.5px 5px; white-space: nowrap; border-radius: 5px; }
     .chip { font-size: 10.5px; padding: 3px 6px; }
-    .quad-stage { padding: 2px; }
+    .quad-panel { padding: 6px 3px; }
+    .quad-panel .panel-head { margin-bottom: 4px; padding: 0 5px; }
+    .quad-panel .quad-stage { padding: 0; border-radius: 8px; }
     .team-detail-card { padding: 9px 10px; gap: 6px; }
     .q-fix-list { gap: 2.5px; justify-content: flex-start; }
     .q-fix-item { padding: 3px 6px; font-size: 10.8px; border-radius: 7px; gap: 5px; }
@@ -2637,20 +2639,21 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     function renderQuadrantTab() {
       const isMob = window.innerWidth <= 640;
+      const winW = window.innerWidth || 390;
       const vpH = (() => {
         try { return (window.parent && window.parent.innerHeight) || window.innerHeight || 820; }
         catch (_) { return window.innerHeight || 820; }
       })();
       const quadH = isMob
-        ? Math.max(350, Math.min(440, vpH - 135))
+        ? Math.max(460, Math.min(640, vpH - 125))
         : Math.max(520, Math.min(760, vpH - 145));
 
-      const W = isMob ? 400 : 880;
-      const H = isMob ? 376 : 620;
-      const PL = isMob ? 26 : 54;
-      const PR = isMob ? 6 : 22;
-      const PT = isMob ? 8 : 22;
-      const PB = isMob ? 18 : 46;
+      const W = isMob ? Math.max(330, Math.round(winW - 14)) : 880;
+      const H = isMob ? quadH : 620;
+      const PL = isMob ? 23 : 54;
+      const PR = isMob ? 4 : 22;
+      const PT = isMob ? 6 : 22;
+      const PB = isMob ? 16 : 46;
       const pw = W - PL - PR, ph = H - PT - PB;
 
       const gwSnap = GW_RATINGS[String(state.selectedGw)];
@@ -2680,11 +2683,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const avgY = yPos(avgAtt);
 
       const xTicks = niceTicks(defMin, defMax, isMob ? 4 : 5);
-      const yTicks = niceTicks(attMin, attMax, isMob ? 4 : 5);
+      const yTicks = niceTicks(attMin, attMax, 5);
 
       // Build club crest nodes with collision avoidance so crests never heavily overlap
-      const crestSize = isMob ? 22 : 27;
-      const minDist = isMob ? 23 : 29;
+      const crestSize = isMob ? 25 : 27;
+      const minDist = isMob ? 26 : 29;
       const pad = isMob ? 15 : 19;
       const nodes = qTeams.map(t => ({
         t,
@@ -2778,7 +2781,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const mobFixCardStyle = isMob ? `min-height:${Math.max(360, vpH - 140)}px;` : `height:${quadH}px;`;
 
       return `
-        <div class="card panel">
+        <div class="card panel quad-panel">
           <div class="panel-head">
             <div class="panel-title">League Chart — GW ${state.selectedGw}</div>
           </div>
