@@ -94,7 +94,7 @@ def team_logo_url(code: str, badge_codes: dict) -> str:
 
 
 @st.cache_data(ttl=86400)
-def load_pl_badge_codes():
+def load_pl_badge_codes(_ver: int = 2):
     codes = dict(PL_BADGE_CODES)
     try:
         r = requests.get("https://fantasy.premierleague.com/api/bootstrap-static/", timeout=2)
@@ -264,7 +264,7 @@ def build_bundle(df_all: pd.DataFrame, df_fix: pd.DataFrame, last_update_str: st
     first_unplayed_home = df_unplayed.groupby("home_team_code").first()[["match_date", "home_rating_att", "home_rating_def"]]
     first_unplayed_away = df_unplayed.groupby("away_team_code").first()[["match_date", "away_rating_att", "away_rating_def"]]
 
-    badge_codes = load_pl_badge_codes()
+    badge_codes = {**PL_BADGE_CODES, **load_pl_badge_codes(2)}
     teams = []
     for t_code in current_codes:
         uh = first_unplayed_home.loc[t_code] if t_code in first_unplayed_home.index else None
@@ -2272,12 +2272,34 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       const xTicks = niceDateTicks(minTs, maxTs, isMob);
 
-      // End labels sorted without overlap and clamped inside plot vertical range
+      // Map each visible date to its season so right-margin labels and tooltip filter strictly to the active season
+      const dateToSeason = {};
+      Object.values(seriesByTeam).forEach(pts => {
+        pts.forEach(p => { dateToSeason[p.d] = p.s; });
+      });
+      const isHovering = state.histHoverIdx != null && state.histHoverIdx < dates.length;
+      const activeIdx = isHovering ? state.histHoverIdx : (dates.length - 1);
+      const hoverDate = dates[activeIdx] || "";
+      const activeSeason = dateToSeason[hoverDate] || "";
+
+      const activeTeamEntries = [];
+      Object.entries(seriesByTeam).forEach(([code, pts]) => {
+        const seasonPts = activeSeason ? pts.filter(p => p.s === activeSeason) : pts;
+        if (!seasonPts.length) return;
+        const exact = seasonPts.findLast(p => p.d <= hoverDate) || seasonPts[0];
+        activeTeamEntries.push({
+          code,
+          val: exact[metricKey],
+          ptDate: exact.d,
+          ptTs: exact.ts,
+          y: yPos(exact[metricKey]),
+          color: teamColor(code),
+        });
+      });
+
+      // Right-margin labels: show only teams active at the inspected date/season (default = rightmost season)
       const labelGap = isMob ? 12.5 : 15;
-      const endLabels = Object.entries(seriesByTeam).map(([code, pts]) => {
-        const last = pts[pts.length - 1];
-        return { code, val: last[metricKey], y: yPos(last[metricKey]), color: teamColor(code) };
-      }).sort((a, b) => a.y - b.y);
+      const endLabels = activeTeamEntries.map(item => ({ ...item })).sort((a, b) => a.y - b.y);
       for (let i = 1; i < endLabels.length; i++) {
         if (endLabels[i].y - endLabels[i - 1].y < labelGap) endLabels[i].y = endLabels[i - 1].y + labelGap;
       }
@@ -2293,13 +2315,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         el.y = Math.max(minLabelY, Math.min(maxLabelY, el.y));
       }
 
-      const hoverIdx = state.histHoverIdx != null && state.histHoverIdx < dates.length ? state.histHoverIdx : dates.length - 1;
-      const hoverDate = dates[hoverIdx] || "";
-
-      const hoverRows = Object.entries(seriesByTeam).map(([code, pts]) => {
-        const exact = pts.findLast(p => p.d <= hoverDate) || pts[0];
-        return { code, val: exact[metricKey], color: teamColor(code) };
-      }).sort((a, b) => metricKey === "def" ? a.val - b.val : b.val - a.val);
+      const hoverRows = [...activeTeamEntries].sort((a, b) => metricKey === "def" ? a.val - b.val : b.val - a.val);
 
       // Density-adaptive subtle match markers
       const visTeamCount = Object.keys(seriesByTeam).length || 1;
@@ -2410,7 +2426,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   <line x1="${xPosTs(tk.ts).toFixed(1)}" y1="${PT}" x2="${xPosTs(tk.ts).toFixed(1)}" y2="${PT + ph}" stroke="currentColor" stroke-opacity="0.06"/>
                   <text x="${xPosTs(tk.ts).toFixed(1)}" y="${H - 5}" text-anchor="middle" fill="var(--muted)" font-size="${isMob ? 9.5 : 11.2}">${tk.label}</text>
                 `).join("")}
-                ${hoverDate ? `<line x1="${xPos(hoverDate).toFixed(1)}" y1="${PT}" x2="${xPos(hoverDate).toFixed(1)}" y2="${PT + ph}" stroke="var(--primary)" stroke-opacity="0.55" stroke-dasharray="3 3"/>` : ""}
+                ${isHovering && hoverDate ? `<line x1="${xPos(hoverDate).toFixed(1)}" y1="${PT}" x2="${xPos(hoverDate).toFixed(1)}" y2="${PT + ph}" stroke="var(--primary)" stroke-opacity="0.55" stroke-dasharray="3 3"/>` : ""}
                 <g clip-path="url(#hist-clip)">
                   ${Object.entries(drawSeriesByTeam).map(([code, pts]) => {
                     const col = teamColor(code);
@@ -2425,10 +2441,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                     )).join("");
                     return linesHtml + dotsHtml;
                   }).join("")}
+                  ${isHovering ? activeTeamEntries.map(el => `
+                    <circle cx="${xPosTs(el.ptTs).toFixed(1)}" cy="${yPos(el.val).toFixed(1)}" r="${isMob ? 3.8 : 4.4}" fill="${el.color}" stroke="var(--card)" stroke-width="1.5"/>
+                  `).join("") : ""}
                 </g>
                 <rect id="hist-brush" x="0" y="${PT}" width="0" height="${ph}" fill="rgba(2, 132, 199, 0.16)" stroke="var(--primary)" stroke-width="1" stroke-dasharray="3 2" style="display:none;pointer-events:none;"/>
                 ${endLabels.map(el => `
-                  <g>
+                  <g data-hlabel="${el.code}">
                     <circle cx="${W - PR + 7}" cy="${el.y.toFixed(1)}" r="3.6" fill="${el.color}"/>
                     <text x="${W - PR + 14}" y="${(el.y + 3.6).toFixed(1)}" fill="var(--text)" font-size="${isMob ? 9.8 : 11.5}" font-weight="800">${el.code}${isMob ? "" : ` <tspan fill="var(--muted)" font-weight="700">${el.val.toFixed(2)}</tspan>`}</text>
                   </g>
@@ -2436,7 +2455,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               </svg>
             </div>
             <div class="chart-tooltip">
-              <span style="color:var(--muted);font-weight:700;">Date: <b style="color:var(--text)">${hoverDate || "—"}</b></span>
+              <span style="color:var(--muted);font-weight:700;">Date: <b style="color:var(--text)">${hoverDate || "—"}</b>${activeSeason ? ` <span style="opacity:0.8">(${activeSeason})</span>` : ""}</span>
               ${hoverRows.map(r => `<span><span class="team-dot" style="background:${r.color};margin-right:3px;"></span><b>${r.code}</b> ${r.val.toFixed(2)}</span>`).join("")}
             </div>
           ` : `<div style="color:var(--muted);padding:16px 0;">Select at least one team and season above to view rating history.</div>`}
@@ -2961,7 +2980,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         }
         return;
       }
-      if (!svg || !meta || !meta.datesTs || meta.datesTs.length <= 1) return;
+      if (!svg || !meta || !meta.datesTs || meta.datesTs.length <= 1) {
+        if (!svg && state.histHoverIdx !== null) {
+          state.histHoverIdx = null;
+          render();
+        }
+        return;
+      }
       const rect = svg.getBoundingClientRect();
       const relX = (e.clientX - rect.left) / rect.width;
       const svgX = relX * meta.W;
@@ -2981,6 +3006,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     document.addEventListener("mouseleave", () => {
       const tip = document.getElementById("quad-tip");
       if (tip) tip.style.display = "none";
+      if (state.histHoverIdx !== null) {
+        state.histHoverIdx = null;
+        render();
+      }
     });
 
     let lastIsMob = window.innerWidth <= 640;
