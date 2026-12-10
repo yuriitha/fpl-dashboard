@@ -201,11 +201,20 @@ def build_bundle(df_all: pd.DataFrame, df_fix: pd.DataFrame, last_update_str: st
     df_pl["match_date"] = pd.to_datetime(df_pl["match_date"])
     seasons = sorted([s for s in df_pl["season"].dropna().unique() if str(s) != "2009/10"])
     current_season = seasons[-1] if seasons else None
+    prev_season = seasons[-2] if len(seasons) >= 2 else None
 
     curr_season_df = df_pl[df_pl["season"] == current_season] if current_season else df_pl
     current_codes = sorted(
         set(curr_season_df["home_team_code"].dropna()).union(set(curr_season_df["away_team_code"].dropna()))
     )
+    if prev_season:
+        prev_season_df = df_pl[df_pl["season"] == prev_season]
+        prev_season_codes = set(prev_season_df["home_team_code"].dropna().astype(str)).union(
+            set(prev_season_df["away_team_code"].dropna().astype(str))
+        )
+        promoted_codes = {str(c) for c in current_codes if str(c) not in prev_season_codes}
+    else:
+        promoted_codes = set()
 
     code_to_name = {}
     code_color_light = {}
@@ -293,24 +302,33 @@ def build_bundle(df_all: pd.DataFrame, df_fix: pd.DataFrame, last_update_str: st
         t["def_rank"] = def_order[t["code"]]
 
     # Build full historical post-match lookup per PL team for delta calculations (7d / 14d / 30d)
+    # Exclude pre-current-season matches for newly promoted teams so their early deltas stay empty.
     h_hist_all = df_played[df_played["home_team_code"].isin(current_codes)][
-        ["match_date", "home_team_code", "home_rating_att_post", "home_rating_def_post", "home_rating_att", "home_rating_def"]
+        ["match_date", "season", "home_team_code", "home_rating_att_post", "home_rating_def_post", "home_rating_att", "home_rating_def"]
     ].copy()
     h_hist_all["code"] = h_hist_all["home_team_code"].astype(str)
     h_hist_all["att"] = h_hist_all["home_rating_att_post"].fillna(h_hist_all["home_rating_att"])
     h_hist_all["def"] = h_hist_all["home_rating_def_post"].fillna(h_hist_all["home_rating_def"])
 
     a_hist_all = df_played[df_played["away_team_code"].isin(current_codes)][
-        ["match_date", "away_team_code", "away_rating_att_post", "away_rating_def_post", "away_rating_att", "away_rating_def"]
+        ["match_date", "season", "away_team_code", "away_rating_att_post", "away_rating_def_post", "away_rating_att", "away_rating_def"]
     ].copy()
     a_hist_all["code"] = a_hist_all["away_team_code"].astype(str)
     a_hist_all["att"] = a_hist_all["away_rating_att_post"].fillna(a_hist_all["away_rating_att"])
     a_hist_all["def"] = a_hist_all["away_rating_def_post"].fillna(a_hist_all["away_rating_def"])
 
     all_played_team_rows = pd.concat(
-        [h_hist_all[["match_date", "code", "att", "def"]], a_hist_all[["match_date", "code", "att", "def"]]],
+        [
+            h_hist_all[["match_date", "season", "code", "att", "def"]],
+            a_hist_all[["match_date", "season", "code", "att", "def"]],
+        ],
         ignore_index=True,
-    ).dropna(subset=["att", "def"]).sort_values("match_date")
+    ).dropna(subset=["att", "def"])
+    if promoted_codes and current_season is not None:
+        all_played_team_rows = all_played_team_rows[
+            (~all_played_team_rows["code"].isin(promoted_codes)) | (all_played_team_rows["season"] == current_season)
+        ]
+    all_played_team_rows = all_played_team_rows.sort_values("match_date")
 
     team_lookup = {}
     for code, grp in all_played_team_rows.groupby("code"):
@@ -414,7 +432,7 @@ def build_bundle(df_all: pd.DataFrame, df_fix: pd.DataFrame, last_update_str: st
     team_base_map = {t["code"]: t for t in teams}
 
     for gw in gw_list:
-        g_df = curr_rows_gw[curr_rows_gw["gw"] == gw].sort_values("match_date")
+        g_df = curr_rows_gw[curr_rows_gw["gw"] == gw].sort_values(["match_date", "home_team", "away_team"])
         gw_matches[str(gw)] = [format_match_row(r) for _, r in g_df.iterrows()]
         played_g = g_df.dropna(subset=["match_result"])
         unplayed_g = g_df[g_df["match_result"].isna()]
@@ -778,6 +796,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     background: rgba(2, 132, 199, 0.11);
   }
   .td-left { text-align: left !important; }
+  .td-right { text-align: right !important; }
   .r-val-wrap {
     display: inline-flex;
     align-items: baseline;
@@ -935,7 +954,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
   table.cal-tbl th {
     position: relative;
-    padding: 6px 4px;
+    padding: 5px 4px;
     font-size: 11.5px;
     font-weight: 700;
     color: var(--muted);
@@ -954,7 +973,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     background: var(--card);
     border-right: 1.5px solid var(--border);
     text-align: center;
-    padding: 5px 9px;
+    padding: 3.8px 9px;
     width: 168px;
     min-width: 158px;
     max-width: 176px;
@@ -963,14 +982,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
   table.cal-tbl th.sticky-col { background: var(--card-2); z-index: 3; text-align: center; }
   table.cal-tbl td {
-    padding: 5px 4px;
+    padding: 3.8px 4px;
     border-bottom: 1px solid var(--border);
     border-right: 1px solid var(--border);
     vertical-align: middle;
   }
   table.cal-tbl td.avg-cell { font-weight: 800; background: var(--card-2); min-width: 56px; }
-  .cal-val { font-weight: 800; font-size: 12px; line-height: 1.15; }
-  .cal-opp { font-size: 10px; opacity: 0.78; font-weight: 600; line-height: 1.15; }
+  .cal-val { font-weight: 800; font-size: 11.8px; line-height: 1.12; }
+  .cal-opp { font-size: 9.8px; opacity: 0.78; font-weight: 600; line-height: 1.1; }
   .cal-gw-top {
     display: inline-flex;
     align-items: center;
@@ -1104,30 +1123,123 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   .quad-layout {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(260px, 30%);
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 31%);
     gap: 12px;
-    align-items: start;
+    align-items: stretch;
+  }
+  .quad-stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px;
+  }
+  .quad-tip {
+    position: absolute;
+    z-index: 20;
+    display: none;
+    pointer-events: none;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 10px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+    min-width: 175px;
+    font-size: 11.5px;
+    color: var(--text);
+  }
+  .quad-tip-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 800;
+    font-size: 12.5px;
+    margin-bottom: 4px;
+  }
+  .quad-tip-grid {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2px 10px;
+    font-size: 11px;
   }
   .team-detail-card {
-    padding: 12px;
+    padding: 11px 12px;
     border-radius: 10px;
     background: var(--card-2);
     border: 1px solid var(--border);
     display: flex;
     flex-direction: column;
-    gap: 9px;
+    gap: 8px;
+    overflow: hidden;
   }
   .stat-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
   .stat-box {
     background: var(--card);
     border: 1px solid var(--border);
     border-radius: 8px;
-    padding: 6px 8px;
+    padding: 6px 6px;
     text-align: center;
   }
-  .stat-box .l { font-size: 10.5px; color: var(--muted); }
-  .stat-box .v { font-size: 14px; font-weight: 900; margin-top: 1px; }
-  .stat-box .r { font-size: 10.5px; color: var(--primary); font-weight: 700; }
+  .stat-box .l { font-size: 10.5px; color: var(--muted); font-weight: 600; }
+  .stat-box .v-row {
+    display: inline-flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 4px;
+    margin-top: 2px;
+  }
+  .stat-box .v { font-size: 14px; font-weight: 900; }
+  .stat-box .r { font-size: 10.5px; color: var(--primary); font-weight: 800; }
+  .q-fix-list {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    justify-content: flex-start;
+    overflow-y: auto;
+  }
+  .q-fix-item {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 11.5px;
+    cursor: pointer;
+    text-align: left;
+    transition: border-color 0.14s, background 0.14s;
+  }
+  .q-fix-item:hover {
+    border-color: var(--primary);
+    background: rgba(2, 132, 199, 0.06);
+  }
+  .q-fix-l { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+  .q-fix-gw {
+    font-size: 10px;
+    font-weight: 800;
+    color: var(--muted);
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    padding: 1px 5px;
+    border-radius: 5px;
+    flex-shrink: 0;
+  }
+  .q-fix-opp { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .q-fix-ha {
+    font-size: 9.5px;
+    font-weight: 800;
+    padding: 1px 4px;
+    border-radius: 4px;
+    flex-shrink: 0;
+  }
+  .q-fix-ha.h { color: var(--green); background: rgba(16, 185, 129, 0.14); }
+  .q-fix-ha.a { color: var(--amber); background: rgba(217, 119, 6, 0.14); }
+  .q-fix-r { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; font-size: 10.8px; }
+  .q-fix-r .hm-pill { min-width: 40px; padding: 2px 5px; font-size: 10.8px; text-align: center; }
 
   .desk-inline { display: inline; }
   .mob-inline { display: none; }
@@ -1336,11 +1448,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return state.isLight ? t.color_light : t.color_dark;
     }
 
-    function crestHTML(code, size = 18, marginRight = 6) {
+    function crestHTML(code, size = 18, marginRight = 6, marginLeft = 0) {
       const t = TEAM_MAP[code];
-      const dot = `<span class="team-dot" style="background:${teamColor(code)};margin-right:${marginRight}px;"></span>`;
+      const dot = `<span class="team-dot" style="background:${teamColor(code)};margin-right:${marginRight}px;margin-left:${marginLeft}px;"></span>`;
       if (!t || !t.logo) return dot;
-      return `<span class="crest-ico" style="width:${size}px;height:${size}px;margin-right:${marginRight}px;"><img class="crest-img" src="${t.logo}" alt="${code}" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-block';" /><span class="team-dot" style="display:none;background:${teamColor(code)};margin-right:0;"></span></span>`;
+      return `<span class="crest-ico" style="width:${size}px;height:${size}px;margin-right:${marginRight}px;margin-left:${marginLeft}px;"><img class="crest-img" src="${t.logo}" alt="${code}" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-block';" /><span class="team-dot" style="display:none;background:${teamColor(code)};margin-right:0;margin-left:0;"></span></span>`;
     }
 
     const MOB_NAME_MAP = {
@@ -1510,7 +1622,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           <div class="card panel">
             <div class="panel-head">
               <div class="panel-title">GW ${state.selectedGw} Matches</div>
-              <span class="pill">${activeMatches.length} fixtures · Model vs Odds xG</span>
             </div>
 
             ${activeMatches.length ? `
@@ -1519,9 +1630,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   <thead>
                     <tr>
                       <th>Date</th>
-                      <th>Home</th>
-                      <th>Away</th>
+                      <th class="td-right">Home</th>
                       <th>Score</th>
+                      <th class="td-left">Away</th>
                       <th>Model xG</th>
                       <th>Odds xG</th>
                       <th>Delta</th>
@@ -1534,9 +1645,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                       return `
                         <tr class="${isHl ? "hl-row" : ""}">
                           <td style="color:var(--muted);font-size:11.5px;">${m.date_str}</td>
-                          <td class="td-left">${crestHTML(m.home_code, 18, 6)}<b>${m.home}</b></td>
-                          <td class="td-left">${crestHTML(m.away_code, 18, 6)}<b>${m.away}</b></td>
-                          <td><b>${m.score || "—"}</b></td>
+                          <td class="td-right" style="padding-right:8px;">${crestHTML(m.home_code, 18, 6)}<b>${m.home}</b></td>
+                          <td style="min-width:46px;"><b>${m.score || "—"}</b></td>
+                          <td class="td-left" style="padding-left:8px;"><b>${m.away}</b>${crestHTML(m.away_code, 18, 0, 6)}</td>
                           <td>
                             <span class="match-pair">
                               <span class="hm-pill" style="background:${heatBg(m.home_xg, xgMin, xgMax)};">${m.home_xg.toFixed(2)}</span>
@@ -1935,16 +2046,48 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       `;
     }
 
+    function niceTicks(minV, maxV, maxCount = 5) {
+      const span = maxV - minV;
+      if (span <= 0) return [minV];
+      const candidates = [0.05, 0.1, 0.2, 0.25, 0.5, 1.0];
+      let step = 0.2;
+      for (const s of candidates) {
+        if (span / s <= maxCount + 1) { step = s; break; }
+      }
+      const lo = Math.ceil((minV + step * 0.18) / step) * step;
+      const hi = Math.floor((maxV - step * 0.18) / step) * step;
+      const ticks = [];
+      for (let v = lo; v <= hi + 1e-6; v += step) {
+        ticks.push(Number(v.toFixed(2)));
+      }
+      return ticks;
+    }
+
     function renderQuadrantTab() {
-      const W = 760, H = 420, PL = 52, PR = 28, PT = 24, PB = 42;
+      const isMob = window.innerWidth <= 640;
+      const vpH = (() => {
+        try { return (window.parent && window.parent.innerHeight) || window.innerHeight || 820; }
+        catch (_) { return window.innerHeight || 820; }
+      })();
+      const quadH = isMob
+        ? Math.max(320, Math.min(400, vpH - 170))
+        : Math.max(520, Math.min(760, vpH - 145));
+
+      const W = isMob ? 420 : 880;
+      const H = isMob ? 390 : 620;
+      const PL = isMob ? 44 : 54;
+      const PR = isMob ? 14 : 22;
+      const PT = isMob ? 18 : 22;
+      const PB = isMob ? 42 : 46;
       const pw = W - PL - PR, ph = H - PT - PB;
+
       const atts = TEAMS.map(t => t.att);
       const defs = TEAMS.map(t => t.def);
       const avgAtt = atts.reduce((a, b) => a + b, 0) / (atts.length || 1);
       const avgDef = defs.reduce((a, b) => a + b, 0) / (defs.length || 1);
 
-      const attMin = Math.min(...atts) - 0.12, attMax = Math.max(...atts) + 0.12;
-      const defMin = Math.min(...defs) - 0.10, defMax = Math.max(...defs) + 0.10;
+      const attMin = Math.min(...atts) - 0.16, attMax = Math.max(...atts) + 0.16;
+      const defMin = Math.min(...defs) - 0.14, defMax = Math.max(...defs) + 0.14;
 
       // X-axis inverted: smaller Defence Rating (stronger defence) goes to the RIGHT!
       const xPos = (defV) => PL + ((defMax - defV) / (defMax - defMin || 1)) * pw;
@@ -1953,49 +2096,103 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const avgX = xPos(avgDef);
       const avgY = yPos(avgAtt);
 
+      const xTicks = niceTicks(defMin, defMax, isMob ? 4 : 5);
+      const yTicks = niceTicks(attMin, attMax, isMob ? 4 : 5);
+
+      // Build club crest nodes with collision avoidance so crests never heavily overlap
+      const crestSize = isMob ? 22 : 27;
+      const minDist = isMob ? 23 : 29;
+      const pad = isMob ? 15 : 19;
+      const nodes = TEAMS.map(t => ({
+        t,
+        tx: xPos(t.def),
+        ty: yPos(t.att),
+        cx: xPos(t.def),
+        cy: yPos(t.att),
+      }));
+      for (let iter = 0; iter < 48; iter++) {
+        for (let i = 0; i < nodes.length; i++) {
+          for (let j = i + 1; j < nodes.length; j++) {
+            const dx = nodes[j].cx - nodes[i].cx;
+            const dy = nodes[j].cy - nodes[i].cy;
+            const d = Math.hypot(dx, dy) || 0.01;
+            if (d < minDist) {
+              const push = (minDist - d) * 0.45;
+              const ux = dx / d, uy = dy / d;
+              nodes[i].cx -= ux * push;
+              nodes[i].cy -= uy * push;
+              nodes[j].cx += ux * push;
+              nodes[j].cy += uy * push;
+            }
+          }
+        }
+        for (const n of nodes) {
+          n.cx += (n.tx - n.cx) * 0.08;
+          n.cy += (n.ty - n.cy) * 0.08;
+          n.cx = Math.max(PL + pad, Math.min(W - PR - pad, n.cx));
+          n.cy = Math.max(PT + pad, Math.min(PT + ph - pad, n.cy));
+        }
+      }
+
       const sel = TEAM_MAP[state.quadSelected] || TEAMS[0];
+      const fixLimit = isMob ? 8 : Math.max(6, Math.min(12, Math.floor((quadH - 165) / 40)));
       const nextFixes = [];
       if (sel) {
         const tf = CALENDAR.fixtures[sel.code] || {};
-        for (let gw = CALENDAR.active_gw || 1; gw <= (CALENDAR.max_gw || 38) && nextFixes.length < 4; gw++) {
-          (tf[String(gw)] || []).forEach(f => nextFixes.push({ gw, ...f }));
+        for (let gw = CALENDAR.active_gw || 1; gw <= (CALENDAR.max_gw || 38) && nextFixes.length < fixLimit; gw++) {
+          (tf[String(gw)] || []).forEach(f => {
+            if (nextFixes.length < fixLimit) nextFixes.push({ gw, ...f });
+          });
         }
       }
+
+      const mobFixCardStyle = isMob ? `min-height:${Math.max(360, vpH - 140)}px;` : `height:${quadH}px;`;
 
       return `
         <div class="card panel">
           <div class="panel-head">
             <div class="panel-title">League Chart — Attack vs Defence Quadrant</div>
-            <span class="pill">Top-Right = Elite · Click dot for details</span>
           </div>
           <div class="quad-layout">
-            <div class="svg-stage">
-              <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">
-                <!-- Elite quadrant highlight -->
+            <div class="svg-stage quad-stage" style="height:${quadH}px;">
+              <div id="quad-tip" class="quad-tip"></div>
+              <svg id="quad-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" style="width:100%;height:100%;display:block;">
                 <rect x="${avgX.toFixed(1)}" y="${PT}" width="${(W - PR - avgX).toFixed(1)}" height="${(avgY - PT).toFixed(1)}" fill="rgba(16, 185, 129, 0.08)" rx="6"/>
+
+                ${yTicks.map(v => `
+                  <line x1="${PL}" y1="${yPos(v).toFixed(1)}" x2="${W - PR}" y2="${yPos(v).toFixed(1)}" stroke="currentColor" stroke-opacity="0.07"/>
+                  <text x="${PL - 7}" y="${(yPos(v) + 3.5).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="${isMob ? 9.5 : 10.5}">${v.toFixed(1)}</text>
+                `).join("")}
+                ${xTicks.map(v => `
+                  <line x1="${xPos(v).toFixed(1)}" y1="${PT}" x2="${xPos(v).toFixed(1)}" y2="${PT + ph}" stroke="currentColor" stroke-opacity="0.07"/>
+                  <text x="${xPos(v).toFixed(1)}" y="${PT + ph + 15}" text-anchor="middle" fill="var(--muted)" font-size="${isMob ? 9.5 : 10.5}">${v.toFixed(1)}</text>
+                `).join("")}
+
                 <line x1="${avgX.toFixed(1)}" y1="${PT}" x2="${avgX.toFixed(1)}" y2="${PT + ph}" stroke="var(--muted)" stroke-opacity="0.45" stroke-dasharray="4 4"/>
                 <line x1="${PL}" y1="${avgY.toFixed(1)}" x2="${W - PR}" y2="${avgY.toFixed(1)}" stroke="var(--muted)" stroke-opacity="0.45" stroke-dasharray="4 4"/>
 
-                <!-- Axis border & quadrant labels -->
                 <rect x="${PL}" y="${PT}" width="${pw}" height="${ph}" fill="none" stroke="var(--border)" stroke-width="1"/>
-                <text x="${W - PR - 8}" y="${PT + 16}" text-anchor="end" fill="var(--green)" font-size="11" font-weight="800">ELITE (High Att · Strong Def)</text>
-                <text x="${PL + 8}" y="${PT + 16}" text-anchor="start" fill="var(--amber)" font-size="11" font-weight="700">OPEN (High Att · Leaky Def)</text>
-                <text x="${W - PR - 8}" y="${PT + ph - 8}" text-anchor="end" fill="var(--primary)" font-size="11" font-weight="700">SOLID (Low Att · Strong Def)</text>
-                <text x="${PL + 8}" y="${PT + ph - 8}" text-anchor="start" fill="var(--red)" font-size="11" font-weight="700">STRUGGLING</text>
+                <text x="${W - PR - 8}" y="${PT + 16}" text-anchor="end" fill="var(--green)" font-size="${isMob ? 10.5 : 12}" font-weight="800">Elite</text>
+                <text x="${PL + 8}" y="${PT + 16}" text-anchor="start" fill="var(--amber)" font-size="${isMob ? 10.5 : 12}" font-weight="800">Open</text>
+                <text x="${W - PR - 8}" y="${PT + ph - 8}" text-anchor="end" fill="var(--primary)" font-size="${isMob ? 10.5 : 12}" font-weight="800">Solid</text>
+                <text x="${PL + 8}" y="${PT + ph - 8}" text-anchor="start" fill="var(--red)" font-size="${isMob ? 10.5 : 12}" font-weight="800">Weak</text>
 
-                <!-- Axis titles -->
-                <text x="${PL + pw / 2}" y="${H - 10}" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-weight="700">Defence Rating (Lower / Stronger Defence →)</text>
-                <text x="16" y="${PT + ph / 2}" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-weight="700" transform="rotate(-90 16 ${PT + ph / 2})">Attack Rating (Higher / Stronger Attack →)</text>
+                <text x="${PL + pw / 2}" y="${H - 7}" text-anchor="middle" fill="var(--muted)" font-size="${isMob ? 10 : 11.5}" font-weight="700">Defence Rating (Lower / Stronger →)</text>
+                <text x="13" y="${PT + ph / 2}" text-anchor="middle" fill="var(--muted)" font-size="${isMob ? 10 : 11.5}" font-weight="700" transform="rotate(-90 13 ${PT + ph / 2})">Attack Rating (Higher / Stronger →)</text>
 
-                ${TEAMS.map(t => {
-                  const cx = xPos(t.def), cy = yPos(t.att);
+                ${nodes.map(({ t, tx, ty, cx, cy }) => {
                   const isSel = sel && t.code === sel.code;
                   const c = teamColor(t.code);
+                  const moved = Math.hypot(cx - tx, cy - ty) > 4;
+                  const half = crestSize / 2;
                   return `
                     <g data-qteam="${t.code}" style="cursor:pointer;">
-                      ${isSel ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="12" fill="none" stroke="var(--primary)" stroke-width="2.2"/>` : ""}
-                      <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${isSel ? 7.5 : 6}" fill="${c}" stroke="var(--card)" stroke-width="1.5"/>
-                      <text x="${(cx + 8).toFixed(1)}" y="${(cy + 3.5).toFixed(1)}" fill="var(--text)" font-size="${isSel ? 11.5 : 10.2}" font-weight="${isSel ? 900 : 700}">${t.code}</text>
+                      ${moved ? `<line x1="${tx.toFixed(1)}" y1="${ty.toFixed(1)}" x2="${cx.toFixed(1)}" y2="${cy.toFixed(1)}" stroke="var(--muted)" stroke-opacity="0.30" stroke-width="1"/><circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="2" fill="${c}" opacity="0.7"/>` : ""}
+                      ${isSel ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${half + 4}" fill="rgba(2, 132, 199, 0.14)" stroke="var(--primary)" stroke-width="2.2"/>` : ""}
+                      <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${half + 3}" fill="transparent"/>
+                      ${t.logo
+                        ? `<image href="${t.logo}" x="${(cx - half).toFixed(1)}" y="${(cy - half).toFixed(1)}" width="${crestSize}" height="${crestSize}" preserveAspectRatio="xMidYMid meet"/>`
+                        : `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${half - 2}" fill="${c}" stroke="var(--card)" stroke-width="1.5"/><text x="${cx.toFixed(1)}" y="${(cy + 3.5).toFixed(1)}" text-anchor="middle" fill="var(--text)" font-size="9.5" font-weight="800">${t.code}</text>`}
                     </g>
                   `;
                 }).join("")}
@@ -2003,7 +2200,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             </div>
 
             ${sel ? `
-              <div class="team-detail-card">
+              <div class="team-detail-card" style="${mobFixCardStyle}">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
                   <div style="font-size:16px;font-weight:900;">
                     ${crestHTML(sel.code, 22, 7)}${sel.name}
@@ -2011,17 +2208,31 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   <span class="pill" style="color:var(--primary);border-color:var(--primary);">#${sel.ovr_rank} Overall</span>
                 </div>
                 <div class="stat-3">
-                  <div class="stat-box"><div class="l">Attack</div><div class="v">${sel.att.toFixed(2)}</div><div class="r">#${sel.att_rank}</div></div>
-                  <div class="stat-box"><div class="l">Defence</div><div class="v">${sel.def.toFixed(2)}</div><div class="r">#${sel.def_rank}</div></div>
-                  <div class="stat-box"><div class="l">Overall</div><div class="v">${sel.overall >= 0 ? "+" : ""}${sel.overall.toFixed(2)}</div><div class="r">#${sel.ovr_rank}</div></div>
+                  <div class="stat-box"><div class="l">Attack</div><div class="v-row"><span class="v">${sel.att.toFixed(2)}</span><span class="r">#${sel.att_rank}</span></div></div>
+                  <div class="stat-box"><div class="l">Defence</div><div class="v-row"><span class="v">${sel.def.toFixed(2)}</span><span class="r">#${sel.def_rank}</span></div></div>
+                  <div class="stat-box"><div class="l">Overall</div><div class="v-row"><span class="v">${sel.overall >= 0 ? "+" : ""}${sel.overall.toFixed(2)}</span><span class="r">#${sel.ovr_rank}</span></div></div>
                 </div>
-                <div style="font-size:12px;font-weight:800;margin-top:2px;">Next Upcoming Fixtures</div>
-                ${nextFixes.length ? nextFixes.map(f => `
-                  <div style="display:flex;justify-content:space-between;align-items:center;padding:5px 8px;border-radius:7px;background:var(--card);border:1px solid var(--border);font-size:11.5px;">
-                    <span><b>GW${f.gw}</b> · ${f.home ? f.opp.toUpperCase() + " (H)" : f.opp.toLowerCase() + " (A)"}</span>
-                    <span>xG <b>${f.xg.toFixed(2)}</b> · CS <b>${f.cs.toFixed(1)}%</b></span>
-                  </div>
-                `).join("") : `<div style="color:var(--muted);font-size:12px;">No upcoming fixtures found.</div>`}
+                <div style="font-size:12px;font-weight:800;margin-top:2px;">Upcoming Fixtures</div>
+                <div class="q-fix-list">
+                  ${nextFixes.length ? nextFixes.map(f => {
+                    const oppObj = TEAM_MAP[f.opp];
+                    const oppLabel = isMob ? f.opp : (oppObj ? oppObj.name : f.opp);
+                    return `
+                      <button type="button" class="q-fix-item" data-qteam="${f.opp}" title="Inspect ${oppObj ? oppObj.name : f.opp}">
+                        <span class="q-fix-l">
+                          <span class="q-fix-gw">GW${f.gw}</span>
+                          ${crestHTML(f.opp, 16, 2)}
+                          <span class="q-fix-opp">${oppLabel}</span>
+                          <span class="q-fix-ha ${f.home ? "h" : "a"}">${f.home ? "H" : "A"}</span>
+                        </span>
+                        <span class="q-fix-r">
+                          <span class="hm-pill" style="background:${heatBg(f.xg, 0.7, 2.5)};">${f.xg.toFixed(2)}</span>
+                          <span class="hm-pill" style="background:${heatBg(f.cs, 10, 55)};">${f.cs.toFixed(1)}%</span>
+                        </span>
+                      </button>
+                    `;
+                  }).join("") : `<div style="color:var(--muted);font-size:12px;">No upcoming fixtures found.</div>`}
+                </div>
               </div>
             ` : ""}
           </div>
@@ -2154,6 +2365,34 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     });
 
     document.addEventListener("mousemove", (e) => {
+      const qNode = e.target.closest("#quad-svg [data-qteam]");
+      const tip = document.getElementById("quad-tip");
+      if (qNode && tip) {
+        const t = TEAM_MAP[qNode.dataset.qteam];
+        const stage = tip.parentElement;
+        if (t && stage) {
+          tip.innerHTML = `
+            <div class="quad-tip-head">${crestHTML(t.code, 18, 2)}<span>${t.name}</span></div>
+            <div class="quad-tip-grid">
+              <span style="color:var(--muted);">Attack</span><b>${t.att.toFixed(2)} <span style="color:var(--primary)">#${t.att_rank}</span></b>
+              <span style="color:var(--muted);">Defence</span><b>${t.def.toFixed(2)} <span style="color:var(--primary)">#${t.def_rank}</span></b>
+              <span style="color:var(--muted);">Overall</span><b>${t.overall >= 0 ? "+" : ""}${t.overall.toFixed(2)} <span style="color:var(--primary)">#${t.ovr_rank}</span></b>
+            </div>
+          `;
+          tip.style.display = "block";
+          const sr = stage.getBoundingClientRect();
+          let lx = e.clientX - sr.left + 14;
+          let ly = e.clientY - sr.top - 12;
+          if (lx + tip.offsetWidth + 8 > sr.width) lx = Math.max(8, e.clientX - sr.left - tip.offsetWidth - 14);
+          if (ly + tip.offsetHeight + 8 > sr.height) ly = Math.max(8, sr.height - tip.offsetHeight - 8);
+          if (ly < 8) ly = 8;
+          tip.style.left = `${lx}px`;
+          tip.style.top = `${ly}px`;
+        }
+      } else if (tip && !e.target.closest("#quad-svg [data-qteam]")) {
+        tip.style.display = "none";
+      }
+
       const svg = e.target.closest("#hist-svg");
       if (!svg) return;
       const n = Number(svg.dataset.n || 0);
@@ -2166,6 +2405,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         state.histHoverIdx = idx;
         render();
       }
+    });
+
+    document.addEventListener("mouseleave", () => {
+      const tip = document.getElementById("quad-tip");
+      if (tip) tip.style.display = "none";
     });
 
     let lastIsMob = window.innerWidth <= 640;
