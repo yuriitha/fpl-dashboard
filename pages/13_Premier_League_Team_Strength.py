@@ -1425,6 +1425,37 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     font-weight: 700;
     opacity: 0.85;
   }
+  .q-sec-title {
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1.25;
+    margin-top: 2px;
+    color: var(--text);
+  }
+  .q-fix-list .q-sec-title {
+    margin-top: 0;
+    padding: 3px 2px 1px;
+  }
+  .q-res-pill {
+    display: inline-block;
+    min-width: 34px;
+    text-align: center;
+    padding: 2px 6px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+  .q-res-pill.w { color: var(--green); background: rgba(16, 185, 129, 0.14); }
+  .q-res-pill.d { color: var(--amber); background: rgba(217, 119, 6, 0.14); }
+  .q-res-pill.l { color: var(--red); background: rgba(225, 29, 72, 0.13); }
+  .q-xg-mini {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
   .q-fix-r { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; font-size: 11px; }
   .q-fix-r .hm-pill { min-width: 44px; padding: 2px 6px; font-size: 11px; text-align: center; }
 
@@ -1496,6 +1527,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .q-fix-gw { padding: 1px 4.5px; }
     .q-fix-ha { font-size: 9.2px; padding: 1px 4px; }
     .q-fix-bgw { padding: 3px 6px; font-size: 10.5px; border-radius: 7px; }
+    .q-sec-title { font-size: 11px; margin-top: 0; }
+    .q-fix-list .q-sec-title { padding: 2px 2px 0; }
+    .q-res-pill { min-width: 28px; padding: 1px 4px; font-size: 10px; }
+    .q-xg-mini { font-size: 9.5px; }
     .q-fix-r .hm-pill { min-width: 38px; padding: 1.5px 5px; font-size: 10.5px; }
     .svg-stage.hist-stage { padding: 3px 2px; }
     .season-chips-bar { padding: 5px 6px; gap: 4px; }
@@ -2658,17 +2693,58 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
 
       const sel = qTeamMap[state.quadSelected] || qTeams[0];
-      const fixLimit = isMob ? 14 : Math.max(12, Math.min(18, Math.floor((quadH - 145) / 29)));
-      const nextFixes = [];
+      const selGw = Number(state.selectedGw || CALENDAR.active_gw || 1);
+      const totalSlots = isMob ? 14 : Math.max(12, Math.min(18, Math.floor((quadH - 145) / 29)));
+      const finishedFixes = [];
       if (sel) {
+        const gwsFromSel = (GW_LIST || []).filter(gw => Number(gw) >= selGw);
+        for (let i = 0; i < gwsFromSel.length && finishedFixes.length < totalSlots; i++) {
+          const gw = Number(gwsFromSel[i]);
+          const gwMatches = (GW_MATCHES && GW_MATCHES[String(gw)]) || [];
+          const teamPlayed = gwMatches.filter(m =>
+            m && m.score && (m.home_code === sel.code || m.away_code === sel.code)
+          );
+          teamPlayed.forEach(m => {
+            if (finishedFixes.length >= totalSlots) return;
+            const isHome = m.home_code === sel.code;
+            const parts = String(m.score).split(/[-–:]/).map(s => Number(s.trim()));
+            const hg = parts[0];
+            const ag = parts[1];
+            let resCls = "d";
+            if (!Number.isNaN(hg) && !Number.isNaN(ag)) {
+              const gf = isHome ? hg : ag;
+              const ga = isHome ? ag : hg;
+              resCls = gf > ga ? "w" : (gf < ga ? "l" : "d");
+            }
+            const myXg = isHome ? Number(m.home_xg) : Number(m.away_xg);
+            const oppXg = isHome ? Number(m.away_xg) : Number(m.home_xg);
+            const dt = (m.date_short || "").split(" · ")[0];
+            finishedFixes.push({
+              gw,
+              opp: isHome ? m.away_code : m.home_code,
+              home: isHome,
+              dt,
+              score: String(m.score).trim(),
+              resCls,
+              myXg: Number.isFinite(myXg) ? myXg.toFixed(1) : "—",
+              oppXg: Number.isFinite(oppXg) ? oppXg.toFixed(1) : "—",
+              dgw: teamPlayed.length > 1,
+            });
+          });
+        }
+      }
+      const upcomingLimit = finishedFixes.length ? Math.max(0, totalSlots - 1 - finishedFixes.length) : totalSlots;
+      const nextFixes = [];
+      if (sel && upcomingLimit > 0) {
         const tf = CALENDAR.fixtures[sel.code] || {};
-        for (let gw = CALENDAR.active_gw || 1; gw <= (CALENDAR.max_gw || 38) && nextFixes.length < fixLimit; gw++) {
+        const startUpcomingGw = Math.max(CALENDAR.active_gw || 1, selGw);
+        for (let gw = startUpcomingGw; gw <= (CALENDAR.max_gw || 38) && nextFixes.length < upcomingLimit; gw++) {
           const arr = tf[String(gw)] || [];
           if (!arr.length) {
             nextFixes.push({ gw, bgw: true });
           } else {
             arr.forEach(f => {
-              if (nextFixes.length < fixLimit) nextFixes.push({ gw, ...f, dgw: arr.length > 1 });
+              if (nextFixes.length < upcomingLimit) nextFixes.push({ gw, ...f, dgw: arr.length > 1 });
             });
           }
         }
@@ -2746,8 +2822,29 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   <div class="stat-box"><div class="l">Defence</div><div class="v-row"><span class="v">${sel.def.toFixed(2)}</span><span class="r">#${sel.def_rank}</span></div></div>
                   <div class="stat-box"><div class="l">Overall</div><div class="v-row"><span class="v">${sel.overall >= 0 ? "+" : ""}${sel.overall.toFixed(2)}</span><span class="r">#${sel.ovr_rank}</span></div></div>
                 </div>
-                <div style="font-size:12px;font-weight:800;margin-top:2px;">Upcoming Fixtures</div>
+                <div class="q-sec-title">${finishedFixes.length ? "Finished Matches" : "Upcoming Fixtures"}</div>
                 <div class="q-fix-list">
+                  ${finishedFixes.map(f => {
+                    const oppObj = TEAM_MAP[f.opp];
+                    const oppLabel = isMob ? f.opp : (oppObj ? oppObj.name : f.opp);
+                    return `
+                      <button type="button" class="q-fix-item" data-qteam="${f.opp}" title="Inspect ${oppObj ? oppObj.name : f.opp}">
+                        <span class="q-fix-l">
+                          <span class="q-fix-gw">GW${f.gw}</span>
+                          ${f.dgw ? '<span class="q-fix-dgw">DGW</span>' : ""}
+                          ${f.dt ? `<span class="q-fix-dt">${f.dt}</span>` : ""}
+                          ${crestHTML(f.opp, 16, 2)}
+                          <span class="q-fix-opp">${oppLabel}</span>
+                          <span class="q-fix-ha ${f.home ? "h" : "a"}">${f.home ? "H" : "A"}</span>
+                        </span>
+                        <span class="q-fix-r">
+                          <span class="q-xg-mini">${f.myXg}–${f.oppXg}</span>
+                          <span class="q-res-pill ${f.resCls}">${f.score}</span>
+                        </span>
+                      </button>
+                    `;
+                  }).join("")}
+                  ${finishedFixes.length && upcomingLimit > 0 ? `<div class="q-sec-title">Upcoming Fixtures</div>` : ""}
                   ${nextFixes.length ? nextFixes.map(f => {
                     if (f.bgw) {
                       return `
@@ -2778,7 +2875,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                         </span>
                       </button>
                     `;
-                  }).join("") : `<div style="color:var(--muted);font-size:12px;">No upcoming fixtures found.</div>`}
+                  }).join("") : (!finishedFixes.length ? `<div style="color:var(--muted);font-size:12px;">No upcoming fixtures found.</div>` : "")}
                 </div>
               </div>
             ` : ""}
