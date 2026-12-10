@@ -23,11 +23,17 @@ st.markdown("""
             display: none !important;
         }
         .block-container {
-            padding-top: 0.75rem !important;
-            padding-bottom: 0.5rem !important;
-            padding-left: 1rem !important;
-            padding-right: 1rem !important;
+            padding-top: 3.8rem !important;
+            padding-bottom: 1rem !important;
+            padding-left: 1.5rem !important;
+            padding-right: 1.5rem !important;
             max-width: 100% !important;
+        }
+        @media (max-width: 640px) {
+            .block-container {
+                padding-left: 0.35rem !important;
+                padding-right: 0.35rem !important;
+            }
         }
         iframe[title="st.iframe"] {
             width: 100% !important;
@@ -786,52 +792,82 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       histTeams: TEAMS.slice(0, 6).map(t => t.code),
       histHoverIdx: null,
       quadSelected: TEAMS[0]?.code || null,
+      themeSig: "",
     };
 
-    function parseRgbColor(str) {
-      if (!str) return null;
-      const m = String(str).match(/rgba?\((\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+    function parseRgba(str) {
+      const m = String(str || "").match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([0-9.]+))?\)/);
       if (!m) return null;
-      return [Number(m[1]), Number(m[2]), Number(m[3])];
+      const a = m[4] !== undefined ? Number(m[4]) : 1;
+      return [Number(m[1]), Number(m[2]), Number(m[3]), a];
+    }
+
+    function detectParentTheme() {
+      let bgRgb = null;
+      let textRgb = null;
+      let secRgb = null;
+      try {
+        const doc = window.parent.document;
+        const candidates = [
+          doc.querySelector('[data-testid="stApp"]'),
+          doc.body,
+          doc.querySelector('[data-testid="stHeader"]'),
+          doc.querySelector('[data-testid="stAppViewContainer"]')
+        ];
+        for (const el of candidates) {
+          if (!el) continue;
+          const cs = window.parent.getComputedStyle(el);
+          const parsed = parseRgba(cs.backgroundColor);
+          if (parsed && parsed[3] >= 0.1) {
+            bgRgb = parsed;
+            textRgb = parseRgba(cs.color);
+            break;
+          }
+        }
+        const sb = doc.querySelector('[data-testid="stSidebar"] > div') || doc.querySelector('[data-testid="stSidebar"]');
+        if (sb) {
+          const parsedSb = parseRgba(window.parent.getComputedStyle(sb).backgroundColor);
+          if (parsedSb && parsedSb[3] >= 0.1) secRgb = parsedSb;
+        }
+      } catch (_) {}
+
+      let isLight;
+      if (bgRgb) {
+        const lum = (0.299 * bgRgb[0] + 0.587 * bgRgb[1] + 0.114 * bgRgb[2]) / 255;
+        isLight = lum > 0.55;
+      } else {
+        isLight = !(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      }
+
+      const bgStr = bgRgb ? `rgb(${bgRgb[0]}, ${bgRgb[1]}, ${bgRgb[2]})` : (isLight ? "#ffffff" : "#0e1117");
+      const textStr = textRgb ? `rgb(${textRgb[0]}, ${textRgb[1]}, ${textRgb[2]})` : (isLight ? "#1e293b" : "#fafafa");
+      const secStr = secRgb ? `rgb(${secRgb[0]}, ${secRgb[1]}, ${secRgb[2]})` : (isLight ? "#f0f2f6" : "#262730");
+      return { isLight, bgStr, textStr, secStr, sig: `${isLight}|${bgStr}|${secStr}` };
     }
 
     function applyTheme(shouldRerender = true) {
-      let isLight = true;
-      try {
-        const pDoc = window.parent.document;
-        const stApp = pDoc.querySelector('[data-testid="stAppViewContainer"]') || pDoc.querySelector('[data-testid="stApp"]') || pDoc.body;
-        const bg = getComputedStyle(stApp).backgroundColor;
-        const rgb = parseRgbColor(bg);
-        if (rgb) {
-          const lum = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
-          isLight = lum > 0.5;
-        }
-      } catch (_) {
-        if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
-          isLight = false;
-        }
-      }
-      const changed = (state.isLight !== isLight);
-      state.isLight = isLight;
+      const info = detectParentTheme();
+      const changed = info.sig !== state.themeSig;
+      state.themeSig = info.sig;
+      state.isLight = info.isLight;
+
       const r = document.documentElement.style;
-      if (isLight) {
-        r.setProperty("--bg", "#ffffff");
+      r.setProperty("--bg", info.bgStr);
+      r.setProperty("--text", info.textStr);
+      r.setProperty("--card-2", info.secStr);
+
+      if (info.isLight) {
         r.setProperty("--card", "#ffffff");
-        r.setProperty("--card-2", "#f1f4f9");
-        r.setProperty("--border", "rgba(15, 23, 42, 0.13)");
-        r.setProperty("--text", "#1e293b");
-        r.setProperty("--muted", "#64748b");
+        r.setProperty("--border", "rgba(49, 51, 63, 0.16)");
+        r.setProperty("--muted", "#555867");
         r.setProperty("--primary", "#0284c7");
         r.setProperty("--primary-fg", "#ffffff");
         r.setProperty("--green", "#059669");
         r.setProperty("--amber", "#b45309");
         r.setProperty("--red", "#be123c");
       } else {
-        r.setProperty("--bg", "#0e1117");
         r.setProperty("--card", "#161b26");
-        r.setProperty("--card-2", "#1e2534");
-        r.setProperty("--border", "rgba(250, 250, 250, 0.14)");
-        r.setProperty("--text", "#f1f5f9");
+        r.setProperty("--border", "rgba(250, 250, 250, 0.16)");
         r.setProperty("--muted", "#94a3b8");
         r.setProperty("--primary", "#38bdf8");
         r.setProperty("--primary-fg", "#082f49");
@@ -1518,6 +1554,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const stApp = window.parent.document.querySelector('[data-testid="stApp"]');
       if (stApp) pObs.observe(stApp, { attributes: true, attributeFilter: ["class", "style"] });
     } catch (_) {}
+    if (window.matchMedia) {
+      try {
+        window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applyTheme(true));
+      } catch (_) {}
+    }
     setInterval(() => applyTheme(true), 1000);
 
     render();
