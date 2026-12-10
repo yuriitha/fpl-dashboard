@@ -807,27 +807,29 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       let textRgb = null;
       let secRgb = null;
       try {
-        const doc = window.parent.document;
-        const candidates = [
-          doc.querySelector('[data-testid="stApp"]'),
-          doc.body,
-          doc.querySelector('[data-testid="stHeader"]'),
-          doc.querySelector('[data-testid="stAppViewContainer"]')
-        ];
-        for (const el of candidates) {
-          if (!el) continue;
-          const cs = window.parent.getComputedStyle(el);
-          const parsed = parseRgba(cs.backgroundColor);
-          if (parsed && parsed[3] >= 0.1) {
-            bgRgb = parsed;
-            textRgb = parseRgba(cs.color);
-            break;
+        if (window.parent && window.parent !== window) {
+          const doc = window.parent.document;
+          const candidates = [
+            doc.querySelector('[data-testid="stApp"]'),
+            doc.body,
+            doc.querySelector('[data-testid="stHeader"]'),
+            doc.querySelector('[data-testid="stAppViewContainer"]')
+          ];
+          for (const el of candidates) {
+            if (!el) continue;
+            const cs = window.parent.getComputedStyle(el);
+            const parsed = parseRgba(cs.backgroundColor);
+            if (parsed && parsed[3] >= 0.1) {
+              bgRgb = parsed;
+              textRgb = parseRgba(cs.color);
+              break;
+            }
           }
-        }
-        const sb = doc.querySelector('[data-testid="stSidebar"] > div') || doc.querySelector('[data-testid="stSidebar"]');
-        if (sb) {
-          const parsedSb = parseRgba(window.parent.getComputedStyle(sb).backgroundColor);
-          if (parsedSb && parsedSb[3] >= 0.1) secRgb = parsedSb;
+          const sb = doc.querySelector('[data-testid="stSidebar"] > div') || doc.querySelector('[data-testid="stSidebar"]');
+          if (sb) {
+            const parsedSb = parseRgba(window.parent.getComputedStyle(sb).backgroundColor);
+            if (parsedSb && parsedSb[3] >= 0.1) secRgb = parsedSb;
+          }
         }
       } catch (_) {}
 
