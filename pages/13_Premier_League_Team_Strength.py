@@ -534,10 +534,13 @@ def build_bundle(df_all: pd.DataFrame, df_fix: pd.DataFrame, last_update_str: st
                 gw_key = str(int(r["event"]))
                 hc = str(r.get("team_h_short", "")).strip()
                 ac = str(r.get("team_a_short", "")).strip()
+                kd = r.get("kickoff_dt")
+                dt_str = f"{kd.day} {kd.strftime('%b')}" if pd.notna(kd) else ""
                 if hc in cal_map:
                     cal_map[hc].setdefault(gw_key, []).append({
                         "opp": ac,
                         "home": True,
+                        "dt": dt_str,
                         "xg": round(float(r["home_xg"]), 2),
                         "cs": round(float(r["home_cs"]), 1),
                         "xg_rel": round(float(r["home_xg_rel"]), 2) if has_rel and pd.notna(r["home_xg_rel"]) else 0.0,
@@ -549,6 +552,7 @@ def build_bundle(df_all: pd.DataFrame, df_fix: pd.DataFrame, last_update_str: st
                     cal_map[ac].setdefault(gw_key, []).append({
                         "opp": hc,
                         "home": False,
+                        "dt": dt_str,
                         "xg": round(float(r["away_xg"]), 2),
                         "cs": round(float(r["away_cs"]), 1),
                         "xg_rel": round(float(r["away_xg_rel"]), 2) if has_rel and pd.notna(r["away_xg_rel"]) else 0.0,
@@ -1193,7 +1197,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 3.5px;
+    gap: 2.5px;
     justify-content: flex-start;
     overflow-y: auto;
   }
@@ -1203,12 +1207,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     justify-content: space-between;
     align-items: center;
     gap: 6px;
-    padding: 4px 7px;
+    padding: 3px 6px;
     border-radius: 7px;
     background: var(--card);
     border: 1px solid var(--border);
     color: var(--text);
-    font-size: 11px;
+    font-size: 10.8px;
     cursor: pointer;
     text-align: left;
     transition: border-color 0.14s, background 0.14s;
@@ -1217,15 +1221,22 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     border-color: var(--primary);
     background: rgba(2, 132, 199, 0.06);
   }
-  .q-fix-l { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+  .q-fix-l { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
   .q-fix-gw {
-    font-size: 10px;
+    font-size: 9.8px;
     font-weight: 800;
     color: var(--muted);
     background: var(--card-2);
     border: 1px solid var(--border);
     padding: 1px 5px;
     border-radius: 5px;
+    flex-shrink: 0;
+  }
+  .q-fix-dt {
+    font-size: 9.8px;
+    font-weight: 600;
+    color: var(--muted);
+    white-space: nowrap;
     flex-shrink: 0;
   }
   .q-fix-opp { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -2079,8 +2090,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const H = isMob ? 376 : 620;
       const PL = isMob ? 26 : 54;
       const PR = isMob ? 6 : 22;
-      const PT = isMob ? 16 : 22;
-      const PB = isMob ? 26 : 46;
+      const PT = isMob ? 8 : 22;
+      const PB = isMob ? 18 : 46;
       const pw = W - PL - PR, ph = H - PT - PB;
 
       const atts = TEAMS.map(t => t.att);
@@ -2137,7 +2148,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
 
       const sel = TEAM_MAP[state.quadSelected] || TEAMS[0];
-      const fixLimit = isMob ? 12 : Math.max(10, Math.min(16, Math.floor((quadH - 150) / 33)));
+      const fixLimit = isMob ? 14 : Math.max(12, Math.min(18, Math.floor((quadH - 145) / 29)));
       const nextFixes = [];
       if (sel) {
         const tf = CALENDAR.fixtures[sel.code] || {};
@@ -2183,8 +2194,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 <text x="${PL + 8}" y="${PT + ph - 8}" text-anchor="start" fill="var(--red)" font-size="${isMob ? 10.5 : 12}" font-weight="800">Weak</text>
 
                 ${isMob
-                  ? `<text x="${PL}" y="${PT - 4}" text-anchor="start" fill="var(--muted)" font-size="9.5" font-weight="700">Attack →</text>
-                     <text x="${W - PR}" y="${H - 3}" text-anchor="end" fill="var(--muted)" font-size="9.5" font-weight="700">Defence →</text>`
+                  ? `<text x="${PL + 10}" y="${(PT + ph / 2).toFixed(1)}" text-anchor="middle" fill="var(--muted)" fill-opacity="0.85" font-size="9.5" font-weight="700" transform="rotate(-90 ${PL + 10} ${(PT + ph / 2).toFixed(1)})">Attack →</text>
+                     <text x="${(PL + pw / 2).toFixed(1)}" y="${PT + ph - 5}" text-anchor="middle" fill="var(--muted)" fill-opacity="0.85" font-size="9.5" font-weight="700">Defence →</text>`
                   : `<text x="${PL + pw / 2}" y="${H - 7}" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-weight="700">Defence Rating (Lower / Stronger →)</text>
                      <text x="13" y="${PT + ph / 2}" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-weight="700" transform="rotate(-90 13 ${PT + ph / 2})">Attack Rating (Higher / Stronger →)</text>`}
 
@@ -2229,6 +2240,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                       <button type="button" class="q-fix-item" data-qteam="${f.opp}" title="Inspect ${oppObj ? oppObj.name : f.opp}">
                         <span class="q-fix-l">
                           <span class="q-fix-gw">GW${f.gw}</span>
+                          ${f.dt ? `<span class="q-fix-dt">${f.dt}</span>` : ""}
                           ${crestHTML(f.opp, 16, 2)}
                           <span class="q-fix-opp">${oppLabel}</span>
                           <span class="q-fix-ha ${f.home ? "h" : "a"}">${f.home ? "H" : "A"}</span>
