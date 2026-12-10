@@ -1090,6 +1090,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     margin-top: 2px;
     white-space: nowrap;
   }
+  .cal-dgw { box-shadow: inset 0 0 0 1.5px var(--primary); }
+  .cal-bgw {
+    color: var(--muted);
+    font-weight: 700;
+    font-size: 10.5px;
+    background: repeating-linear-gradient(-45deg, transparent, transparent 4px, rgba(148, 163, 184, 0.09) 4px, rgba(148, 163, 184, 0.09) 8px);
+  }
   .cal-rel-hint {
     font-size: 11px;
     font-weight: 600;
@@ -1353,6 +1360,29 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
   .q-fix-ha.h { color: var(--green); background: rgba(16, 185, 129, 0.14); }
   .q-fix-ha.a { color: var(--amber); background: rgba(217, 119, 6, 0.14); }
+  .q-fix-dgw {
+    font-size: 9px;
+    font-weight: 800;
+    padding: 1px 4px;
+    border-radius: 4px;
+    color: var(--primary);
+    background: rgba(2, 132, 199, 0.14);
+    flex-shrink: 0;
+  }
+  .q-fix-bgw {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 5px 9px;
+    border-radius: 8px;
+    border: 1px dashed var(--border);
+    background: var(--card);
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 700;
+    opacity: 0.85;
+  }
   .q-fix-r { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; font-size: 11px; }
   .q-fix-r .hm-pill { min-width: 44px; padding: 2px 6px; font-size: 11px; text-align: center; }
 
@@ -1409,6 +1439,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     table.cal-tbl td.avg-cell { min-width: 38px; font-size: 9.8px; }
     .cal-val { font-size: 9.8px; line-height: 1.05; }
     .cal-opp { font-size: 8px; line-height: 1.02; }
+    .cal-dgw .cal-opp { font-size: 7.2px; line-height: 1.0; white-space: normal; }
+    .cal-bgw { font-size: 9px; }
     .cal-gw-top { gap: 2px; }
     .cal-gw-hide { display: none; }
     .seg button, select.sel { font-size: 11px; padding: 4px 7px; }
@@ -1421,6 +1453,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .q-fix-gw, .q-fix-dt { font-size: 9.8px; }
     .q-fix-gw { padding: 1px 4.5px; }
     .q-fix-ha { font-size: 9.2px; padding: 1px 4px; }
+    .q-fix-bgw { padding: 3px 6px; font-size: 10.5px; border-radius: 7px; }
     .q-fix-r .hm-pill { min-width: 38px; padding: 1.5px 5px; font-size: 10.5px; }
     .svg-stage.hist-stage { padding: 3px 2px; }
     .season-chips-bar { padding: 5px 6px; gap: 4px; }
@@ -1893,36 +1926,44 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const rows = TEAMS.map(t => {
         const tFix = CALENDAR.fixtures[t.code] || {};
         const cells = {};
+        let baseVal = isCs ? 25 : 1.4;
+        const firstNonEmpty = Object.values(tFix).find(arr => arr && arr.length > 0);
+        if (firstNonEmpty) {
+          const f0 = firstNonEmpty[0];
+          baseVal = isCs ? (f0.cs - f0.cs_rel) : (f0.xg - f0.xg_rel);
+        }
         let sum = 0;
         let logSum = 0;
         let cnt = 0;
         gws.forEach(gw => {
           const arr = tFix[String(gw)] || [];
           if (!arr.length) {
-            cells[gw] = { val: null, text: "BGW", opp: "" };
+            cells[gw] = { val: null, text: "BGW", opp: "", isBgw: true, isDgw: false };
+            if (isDelta) sum += -baseVal;
           } else {
+            const isDgw = arr.length > 1;
             let val = 0;
             if (isFdr) {
-              val = Math.exp(
-                arr.reduce((acc, f) => acc + Math.log(Math.max(0.05, isCs ? (f.cs_fdr ?? 1) : (f.xg_fdr ?? 1))), 0) / arr.length
-              );
+              val = arr.reduce((acc, f) => acc + (isCs ? (f.cs_fdr ?? 1) : (f.xg_fdr ?? 1)), 0);
             } else if (isDelta) {
-              val = arr.reduce((acc, f) => acc + (isCs ? f.cs_rel : f.xg_rel), 0) / arr.length;
+              const absSum = arr.reduce((acc, f) => acc + (isCs ? f.cs : f.xg), 0);
+              val = arr.length === 1 ? (isCs ? arr[0].cs_rel : arr[0].xg_rel) : (absSum - baseVal);
             } else if (isCs) {
-              const pFail = arr.reduce((acc, f) => acc * (1 - f.cs / 100), 1);
-              val = (1 - pFail) * 100;
+              val = arr.reduce((acc, f) => acc + f.cs, 0);
             } else {
               val = arr.reduce((acc, f) => acc + f.xg, 0);
             }
             const oppStr = arr.map(f => f.home ? f.opp.toUpperCase() : f.opp.toLowerCase()).join(", ");
             const text = isFdr ? val.toFixed(2) : (isDelta ? fmtCalDelta(val, isCs) : (isCs ? `${val.toFixed(1)}%` : val.toFixed(2)));
-            cells[gw] = { val, text, opp: oppStr };
+            cells[gw] = { val, text, opp: oppStr, isBgw: false, isDgw };
             sum += val;
             if (isFdr) logSum += Math.log(Math.max(0.05, val));
             cnt += 1;
           }
         });
-        const avg = isFdr ? (cnt ? Math.exp(logSum / cnt) : 1.0) : (cnt ? (sum / (isDelta ? cnt : gws.length)) : 0);
+        const avg = isFdr
+          ? (cnt ? (cnt / gws.length) * Math.exp(logSum / cnt) : 0)
+          : (sum / gws.length);
         return { code: t.code, name: t.name, cells, avg };
       });
 
@@ -2007,9 +2048,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   </td>
                   ${gws.map(gw => {
                     const c = r.cells[gw];
-                    if (c.val === null) return `<td style="color:var(--muted);">BGW</td>`;
+                    if (c.val === null) return `<td class="cal-bgw">BGW</td>`;
                     const bg = isFdr ? calFdrBg(c.val, fdrMaxLog) : (isDelta ? calDeltaBg(c.val, relMaxAbs) : heatBg(c.val, vMin, vMax));
-                    return `<td style="background:${bg};"><div class="cal-val">${c.text}</div><div class="cal-opp">${c.opp}</div></td>`;
+                    return `<td class="${c.isDgw ? "cal-dgw" : ""}" style="background:${bg};"><div class="cal-val">${c.text}</div><div class="cal-opp">${c.opp}</div></td>`;
                   }).join("")}
                   <td class="avg-cell" style="background:${isFdr ? calFdrBg(r.avg, avgFdrMaxLog) : (isDelta ? calDeltaBg(r.avg, avgRelMaxAbs) : heatBg(r.avg, avgMin, avgMax))};">
                     ${isFdr ? r.avg.toFixed(2) : (isDelta ? fmtCalDelta(r.avg, isCs) : (isCs ? r.avg.toFixed(1) + "%" : r.avg.toFixed(2)))}
@@ -2557,9 +2598,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       if (sel) {
         const tf = CALENDAR.fixtures[sel.code] || {};
         for (let gw = CALENDAR.active_gw || 1; gw <= (CALENDAR.max_gw || 38) && nextFixes.length < fixLimit; gw++) {
-          (tf[String(gw)] || []).forEach(f => {
-            if (nextFixes.length < fixLimit) nextFixes.push({ gw, ...f });
-          });
+          const arr = tf[String(gw)] || [];
+          if (!arr.length) {
+            nextFixes.push({ gw, bgw: true });
+          } else {
+            arr.forEach(f => {
+              if (nextFixes.length < fixLimit) nextFixes.push({ gw, ...f, dgw: arr.length > 1 });
+            });
+          }
         }
       }
 
@@ -2638,12 +2684,24 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 <div style="font-size:12px;font-weight:800;margin-top:2px;">Upcoming Fixtures</div>
                 <div class="q-fix-list">
                   ${nextFixes.length ? nextFixes.map(f => {
+                    if (f.bgw) {
+                      return `
+                        <div class="q-fix-bgw">
+                          <span class="q-fix-l">
+                            <span class="q-fix-gw">GW${f.gw}</span>
+                            <span>Blank Gameweek</span>
+                          </span>
+                          <span>BGW</span>
+                        </div>
+                      `;
+                    }
                     const oppObj = TEAM_MAP[f.opp];
                     const oppLabel = isMob ? f.opp : (oppObj ? oppObj.name : f.opp);
                     return `
                       <button type="button" class="q-fix-item" data-qteam="${f.opp}" title="Inspect ${oppObj ? oppObj.name : f.opp}">
                         <span class="q-fix-l">
                           <span class="q-fix-gw">GW${f.gw}</span>
+                          ${f.dgw ? '<span class="q-fix-dgw">DGW</span>' : ""}
                           ${f.dt ? `<span class="q-fix-dt">${f.dt}</span>` : ""}
                           ${crestHTML(f.opp, 16, 2)}
                           <span class="q-fix-opp">${oppLabel}</span>
