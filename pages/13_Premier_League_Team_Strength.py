@@ -247,37 +247,197 @@ def build_bundle(df_all: pd.DataFrame, df_fix: pd.DataFrame, last_update_str: st
         t["att_rank"] = att_order[t["code"]]
         t["def_rank"] = def_order[t["code"]]
 
-    # Current matches (upcoming + played in last 48h)
-    threshold = pd.Timestamp.now() - pd.Timedelta(hours=48)
-    df_fut = df_pl[df_pl["match_result"].isna() | (df_pl["match_date"] >= threshold)].sort_values("match_date").copy()
-    matches = []
-    if not df_fut.empty:
-        for _, r in df_fut.iterrows():
-            raw_res = r.get("match_result")
-            score = ""
-            if pd.notna(raw_res) and str(raw_res).strip() and str(raw_res).strip().lower() not in ("none", "nan"):
-                score = str(raw_res).strip().split()[0]
-            h_xg_odds = float(r["home_xg_odds"]) if pd.notna(r.get("home_xg_odds")) else 0.0
-            a_xg_odds = float(r["away_xg_odds"]) if pd.notna(r.get("away_xg_odds")) else 0.0
-            h_cs = float(r["home_cs_odds"]) if pd.notna(r.get("home_cs_odds")) else float(np.exp(-a_xg_odds) * 100.0)
-            a_cs = float(r["away_cs_odds"]) if pd.notna(r.get("away_cs_odds")) else float(np.exp(-h_xg_odds) * 100.0)
-            matches.append({
-                "date_str": r["match_date"].strftime("%d/%m/%Y %H:%M"),
-                "date_short": r["match_date"].strftime("%d.%m %H:%M"),
-                "home": str(r["home_team"]),
-                "away": str(r["away_team"]),
-                "home_code": str(r["home_team_code"]),
-                "away_code": str(r["away_team_code"]),
-                "score": score,
-                "home_xg": round(float(r["home_xg"]), 2),
-                "away_xg": round(float(r["away_xg"]), 2),
-                "home_xg_odds": round(h_xg_odds, 2),
-                "away_xg_odds": round(a_xg_odds, 2),
-                "home_delta": round(float(r.get("home_delta", 0.0)), 2),
-                "away_delta": round(float(r.get("away_delta", 0.0)), 2),
-                "home_cs": round(h_cs, 1),
-                "away_cs": round(a_cs, 1),
-            })
+    # Build full historical post-match lookup per PL team for delta calculations (7d / 14d / 30d)
+    h_hist_all = df_played[df_played["home_team_code"].isin(current_codes)][
+        ["match_date", "home_team_code", "home_rating_att_post", "home_rating_def_post", "home_rating_att", "home_rating_def"]
+    ].copy()
+    h_hist_all["code"] = h_hist_all["home_team_code"].astype(str)
+    h_hist_all["att"] = h_hist_all["home_rating_att_post"].fillna(h_hist_all["home_rating_att"])
+    h_hist_all["def"] = h_hist_all["home_rating_def_post"].fillna(h_hist_all["home_rating_def"])
+
+    a_hist_all = df_played[df_played["away_team_code"].isin(current_codes)][
+        ["match_date", "away_team_code", "away_rating_att_post", "away_rating_def_post", "away_rating_att", "away_rating_def"]
+    ].copy()
+    a_hist_all["code"] = a_hist_all["away_team_code"].astype(str)
+    a_hist_all["att"] = a_hist_all["away_rating_att_post"].fillna(a_hist_all["away_rating_att"])
+    a_hist_all["def"] = a_hist_all["away_rating_def_post"].fillna(a_hist_all["away_rating_def"])
+
+    all_played_team_rows = pd.concat(
+        [h_hist_all[["match_date", "code", "att", "def"]], a_hist_all[["match_date", "code", "att", "def"]]],
+        ignore_index=True,
+    ).dropna(subset=["att", "def"]).sort_values("match_date")
+
+    team_lookup = {}
+    for code, grp in all_played_team_rows.groupby("code"):
+        dates_arr = list(grp["match_date"])
+        atts_arr = [float(x) for x in grp["att"]]
+        defs_arr = [float(x) for x in grp["def"]]
+        team_lookup[str(code)] = (dates_arr, atts_arr, defs_arr)
+
+    def compute_window_deltas(code: str, att_f: float, def_f: float, as_of_dt: pd.Timestamp) -> dict:
+        out = {}
+        rec = team_lookup.get(str(code))
+        for days in (7, 14, 30):
+            key = f"d{days}"
+            if not rec or pd.isna(as_of_dt):
+                out[key] = None
+                continue
+            cutoff = as_of_dt - pd.Timedelta(days=days)
+            dates_arr, atts_arr, defs_arr = rec
+            idx = None
+            for i in range(len(dates_arr) - 1, -1, -1):
+                if dates_arr[i] <= cutoff:
+                    idx = i
+                    break
+            if idx is None:
+                out[key] = None
+            else:
+                p_att, p_def = atts_arr[idx], defs_arr[idx]
+                p_ovr = p_att - p_def
+                out[key] = {
+                    "att": round(att_f - p_att, 2),
+                    "def": round(def_f - p_def, 2),
+                    "ovr": round((att_f - def_f) - p_ovr, 2),
+                }
+        return out
+
+    def format_match_row(r) -> dict:
+        raw_res = r.get("match_result")
+        score = ""
+        if pd.notna(raw_res) and str(raw_res).strip() and str(raw_res).strip().lower() not in ("none", "nan"):
+            score = str(raw_res).strip().split()[0]
+        h_xg_odds = float(r["home_xg_odds"]) if pd.notna(r.get("home_xg_odds")) else 0.0
+        a_xg_odds = float(r["away_xg_odds"]) if pd.notna(r.get("away_xg_odds")) else 0.0
+        h_cs = float(r["home_cs_odds"]) if pd.notna(r.get("home_cs_odds")) else float(np.exp(-a_xg_odds) * 100.0)
+        a_cs = float(r["away_cs_odds"]) if pd.notna(r.get("away_cs_odds")) else float(np.exp(-h_xg_odds) * 100.0)
+        return {
+            "date_str": r["match_date"].strftime("%d/%m/%Y %H:%M"),
+            "date_short": r["match_date"].strftime("%d.%m %H:%M"),
+            "home": str(r["home_team"]),
+            "away": str(r["away_team"]),
+            "home_code": str(r["home_team_code"]),
+            "away_code": str(r["away_team_code"]),
+            "score": score,
+            "home_xg": round(float(r["home_xg"]), 2),
+            "away_xg": round(float(r["away_xg"]), 2),
+            "home_xg_odds": round(h_xg_odds, 2),
+            "away_xg_odds": round(a_xg_odds, 2),
+            "home_delta": round(float(r.get("home_delta", 0.0)), 2),
+            "away_delta": round(float(r.get("away_delta", 0.0)), 2),
+            "home_cs": round(h_cs, 1),
+            "away_cs": round(a_cs, 1),
+        }
+
+    latest_played_dt = df_played["match_date"].max() if not df_played.empty else pd.Timestamp.now()
+    for t in teams:
+        t.update(compute_window_deltas(t["code"], t["att"], t["def"], latest_played_dt))
+
+    # Map current season rows to Gameweek using df_fix
+    pair_to_gw = {}
+    if df_fix is not None and not df_fix.empty and "event" in df_fix.columns:
+        for _, fr in df_fix.iterrows():
+            if pd.notna(fr.get("event")) and pd.notna(fr.get("team_h_short")) and pd.notna(fr.get("team_a_short")):
+                pair_to_gw[(str(fr["team_h_short"]).strip(), str(fr["team_a_short"]).strip())] = int(fr["event"])
+
+    curr_rows = curr_season_df.copy().sort_values("match_date")
+    curr_rows["gw"] = [
+        pair_to_gw.get((str(h).strip(), str(a).strip()))
+        for h, a in zip(curr_rows["home_team_code"], curr_rows["away_team_code"])
+    ]
+    curr_rows_gw = curr_rows.dropna(subset=["gw"]).copy()
+    curr_rows_gw["gw"] = curr_rows_gw["gw"].astype(int)
+
+    # Stacked played matches in current season for per-GW rating snapshots
+    cs_played = curr_rows_gw.dropna(subset=["match_result"]).copy()
+    cs_h = cs_played[["gw", "match_date", "home_team_code", "home_rating_att_post", "home_rating_def_post", "home_rating_att", "home_rating_def"]].copy()
+    cs_h["code"] = cs_h["home_team_code"].astype(str)
+    cs_h["att"] = cs_h["home_rating_att_post"].fillna(cs_h["home_rating_att"])
+    cs_h["def"] = cs_h["home_rating_def_post"].fillna(cs_h["home_rating_def"])
+    cs_a = cs_played[["gw", "match_date", "away_team_code", "away_rating_att_post", "away_rating_def_post", "away_rating_att", "away_rating_def"]].copy()
+    cs_a["code"] = cs_a["away_team_code"].astype(str)
+    cs_a["att"] = cs_a["away_rating_att_post"].fillna(cs_a["away_rating_att"])
+    cs_a["def"] = cs_a["away_rating_def_post"].fillna(cs_a["away_rating_def"])
+    cs_team_played = pd.concat(
+        [cs_h[["gw", "match_date", "code", "att", "def"]], cs_a[["gw", "match_date", "code", "att", "def"]]],
+        ignore_index=True,
+    ).dropna(subset=["att", "def"]).sort_values(["gw", "match_date"])
+
+    gw_list = sorted(curr_rows_gw["gw"].unique().tolist())
+    gw_matches = {}
+    gw_ratings = {}
+    unplayed_gws = []
+    team_base_map = {t["code"]: t for t in teams}
+
+    for gw in gw_list:
+        g_df = curr_rows_gw[curr_rows_gw["gw"] == gw].sort_values("match_date")
+        gw_matches[str(gw)] = [format_match_row(r) for _, r in g_df.iterrows()]
+        played_g = g_df.dropna(subset=["match_result"])
+        unplayed_g = g_df[g_df["match_result"].isna()]
+        if not unplayed_g.empty:
+            unplayed_gws.append(int(gw))
+
+        if not played_g.empty:
+            as_of_dt = played_g["match_date"].max()
+            sub_p = cs_team_played[cs_team_played["gw"] <= gw].groupby("code").last()
+            snap_teams = []
+            for t_code in current_codes:
+                base_t = team_base_map.get(str(t_code))
+                if not base_t:
+                    continue
+                if str(t_code) in sub_p.index:
+                    row_p = sub_p.loc[str(t_code)]
+                    att_f, def_f = float(row_p["att"]), float(row_p["def"])
+                else:
+                    att_f, def_f = base_t["att"], base_t["def"]
+                entry = {
+                    "code": base_t["code"],
+                    "name": base_t["name"],
+                    "att": round(att_f, 3),
+                    "def": round(def_f, 3),
+                    "overall": round(att_f - def_f, 3),
+                }
+                entry.update(compute_window_deltas(base_t["code"], att_f, def_f, as_of_dt))
+                snap_teams.append(entry)
+
+            snap_teams.sort(key=lambda x: -x["overall"])
+            a_ord = {t["code"]: i + 1 for i, t in enumerate(sorted(snap_teams, key=lambda x: -x["att"]))}
+            d_ord = {t["code"]: i + 1 for i, t in enumerate(sorted(snap_teams, key=lambda x: x["def"]))}
+            for idx_r, t in enumerate(snap_teams, 1):
+                t["ovr_rank"] = idx_r
+                t["att_rank"] = a_ord[t["code"]]
+                t["def_rank"] = d_ord[t["code"]]
+
+            gw_ratings[str(gw)] = {
+                "as_of": as_of_dt.strftime("%d/%m/%Y"),
+                "played": int(len(played_g)),
+                "total": int(len(g_df)),
+                "teams": snap_teams,
+            }
+        else:
+            gw_ratings[str(gw)] = {
+                "as_of": latest_played_dt.strftime("%d/%m/%Y"),
+                "played": 0,
+                "total": int(len(g_df)),
+                "teams": [
+                    {
+                        "code": t["code"],
+                        "name": t["name"],
+                        "att": t["att"],
+                        "def": t["def"],
+                        "overall": t["overall"],
+                        "ovr_rank": t["ovr_rank"],
+                        "att_rank": t["att_rank"],
+                        "def_rank": t["def_rank"],
+                        "d7": t["d7"],
+                        "d14": t["d14"],
+                        "d30": t["d30"],
+                    }
+                    for t in teams
+                ],
+            }
+
+    default_gw = min(unplayed_gws) if unplayed_gws else (max(gw_list) if gw_list else 1)
+    matches = gw_matches.get(str(default_gw), [])
 
     # Calendar fixtures from fpl_fixtures_model
     calendar = {"active_gw": 1, "max_gw": 38, "fixtures": {}}
@@ -350,6 +510,10 @@ def build_bundle(df_all: pd.DataFrame, df_fix: pd.DataFrame, last_update_str: st
         "current_season": str(current_season or ""),
         "teams": teams,
         "matches": matches,
+        "gw_list": gw_list,
+        "default_gw": default_gw,
+        "gw_matches": gw_matches,
+        "gw_ratings": gw_ratings,
         "calendar": calendar,
         "history": history,
     }
@@ -511,17 +675,47 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     background: rgba(2, 132, 199, 0.11);
   }
   .td-left { text-align: left !important; }
-  .bar-track {
-    display: inline-block;
-    width: 44px;
-    height: 5px;
-    border-radius: 999px;
-    background: var(--card-2);
-    overflow: hidden;
-    vertical-align: middle;
-    margin-left: 5px;
+  .r-val-wrap {
+    display: inline-flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 5px;
   }
-  .bar-fill { display: block; height: 100%; border-radius: 999px; }
+  .r-delta {
+    font-size: 10.5px;
+    font-weight: 800;
+    padding: 0.5px 4px;
+    border-radius: 4px;
+  }
+  .r-delta.pos { color: var(--green); background: rgba(16, 185, 129, 0.14); }
+  .r-delta.neg { color: var(--red); background: rgba(225, 29, 72, 0.13); }
+  .r-delta.flat { color: var(--muted); background: rgba(100, 116, 139, 0.10); }
+  .gw-bar {
+    padding: 8px 12px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .gw-nav {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .gw-step {
+    border: 1px solid var(--border);
+    background: var(--card-2);
+    color: var(--text);
+    padding: 4px 9px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .gw-step:hover { border-color: var(--primary); }
+  .gw-step:disabled { opacity: 0.4; cursor: default; }
 
   .team-dot {
     display: inline-block;
@@ -743,7 +937,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .upd-meta { font-size: 10.8px; }
     .panel { padding: 9px 8px; }
     .panel-title { font-size: 14px; }
-    .bar-track { display: none; }
+    .r-val-wrap { flex-direction: column; align-items: center; gap: 1px; line-height: 1.1; }
+    .r-delta { font-size: 9.5px; padding: 0 3px; }
+    .gw-bar { padding: 7px 9px; margin-bottom: 8px; }
     table.data-tbl { font-size: 11px; }
     table.data-tbl th, table.data-tbl td { padding: 5px 3px; }
     .desk-matches-tbl { display: none; }
@@ -770,7 +966,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <script>
     const BUNDLE = __BUNDLE_JSON__;
     const TEAMS = BUNDLE.teams || [];
-    const MATCHES = BUNDLE.matches || [];
+    const GW_LIST = BUNDLE.gw_list || [1];
+    const DEFAULT_GW = BUNDLE.default_gw || GW_LIST[GW_LIST.length - 1] || 1;
+    const GW_MATCHES = BUNDLE.gw_matches || {};
+    const GW_RATINGS = BUNDLE.gw_ratings || {};
     const CALENDAR = BUNDLE.calendar || { active_gw: 1, max_gw: 38, fixtures: {} };
     const HISTORY = BUNDLE.history || {};
     const TEAM_MAP = Object.fromEntries(TEAMS.map(t => [t.code, t]));
@@ -778,6 +977,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     const state = {
       isLight: true,
       activeTab: "overview", // overview | calendar | history | quadrant
+      selectedGw: DEFAULT_GW,
+      deltaWindow: "7d", // 7d | 14d | 30d
       sortRatingCol: "overall",
       sortRatingAsc: false,
       hlTeam: null,
@@ -923,15 +1124,30 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return clamped >= 0 ? `rgba(16, 185, 129, ${a})` : `rgba(225, 29, 72, ${a})`;
     }
 
-    function renderOverviewTab() {
-      const attMin = Math.min(...TEAMS.map(t => t.att));
-      const attMax = Math.max(...TEAMS.map(t => t.att));
-      const defMin = Math.min(...TEAMS.map(t => t.def));
-      const defMax = Math.max(...TEAMS.map(t => t.def));
-      const ovrMin = Math.min(...TEAMS.map(t => t.overall));
-      const ovrMax = Math.max(...TEAMS.map(t => t.overall));
+    function formatRatingDelta(val, isDef = false) {
+      if (val == null || isNaN(val)) return `<span class="r-delta flat">—</span>`;
+      const absV = Math.abs(val);
+      if (absV < 0.005) return `<span class="r-delta flat">0.00</span>`;
+      const sign = val > 0 ? "+" : "";
+      const good = isDef ? (val < 0) : (val > 0);
+      return `<span class="r-delta ${good ? "pos" : "neg"}">${sign}${val.toFixed(2)}</span>`;
+    }
 
-      const sortedTeams = [...TEAMS].sort((a, b) => {
+    function renderOverviewTab() {
+      const gwKey = String(state.selectedGw);
+      const snap = GW_RATINGS[gwKey] || { as_of: BUNDLE.last_updated, played: 0, total: 0, teams: TEAMS };
+      const activeTeams = snap.teams || TEAMS;
+      const activeMatches = GW_MATCHES[gwKey] || [];
+      const dwKey = state.deltaWindow === "14d" ? "d14" : (state.deltaWindow === "30d" ? "d30" : "d7");
+
+      const attMin = Math.min(...activeTeams.map(t => t.att));
+      const attMax = Math.max(...activeTeams.map(t => t.att));
+      const defMin = Math.min(...activeTeams.map(t => t.def));
+      const defMax = Math.max(...activeTeams.map(t => t.def));
+      const ovrMin = Math.min(...activeTeams.map(t => t.overall));
+      const ovrMax = Math.max(...activeTeams.map(t => t.overall));
+
+      const sortedTeams = [...activeTeams].sort((a, b) => {
         const col = state.sortRatingCol;
         let cmp = 0;
         if (col === "name") cmp = a.name.localeCompare(b.name);
@@ -941,21 +1157,51 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       const arrow = (c) => state.sortRatingCol === c ? (state.sortRatingAsc ? " ▲" : " ▼") : "";
 
-      const allXgs = MATCHES.flatMap(m => [m.home_xg, m.away_xg, m.home_xg_odds, m.away_xg_odds]);
+      const allXgs = activeMatches.flatMap(m => [m.home_xg, m.away_xg, m.home_xg_odds, m.away_xg_odds]);
       const xgMin = allXgs.length ? Math.min(...allXgs) : 0.5;
       const xgMax = allXgs.length ? Math.max(...allXgs) : 3.0;
-      const allCs = MATCHES.flatMap(m => [m.home_cs, m.away_cs]);
+      const allCs = activeMatches.flatMap(m => [m.home_cs, m.away_cs]);
       const csMin = allCs.length ? Math.min(...allCs) : 5;
       const csMax = allCs.length ? Math.max(...allCs) : 60;
 
+      const gwIdx = GW_LIST.indexOf(Number(state.selectedGw));
+      const statusText = snap.played === 0
+        ? "Upcoming"
+        : (snap.played >= snap.total ? `Completed (${snap.played}/${snap.total})` : `In Progress (${snap.played}/${snap.total})`);
+
       return `
+        <div class="card gw-bar">
+          <div class="gw-nav">
+            <button type="button" class="gw-step" data-gwstep="-1" ${gwIdx <= 0 ? "disabled" : ""} title="Previous Gameweek">◀</button>
+            <select id="sel-tab1-gw" class="sel">
+              ${GW_LIST.map(g => {
+                const s = GW_RATINGS[String(g)];
+                const tag = g === DEFAULT_GW ? " (Current)" : (s && s.played > 0 ? " · Played" : "");
+                return `<option value="${g}" ${g === Number(state.selectedGw) ? "selected" : ""}>GW ${g}${tag}</option>`;
+              }).join("")}
+            </select>
+            <button type="button" class="gw-step" data-gwstep="1" ${gwIdx >= GW_LIST.length - 1 ? "disabled" : ""} title="Next Gameweek">▶</button>
+          </div>
+          <div class="ctrl-group">
+            <span class="pill">${statusText}</span>
+            <span class="pill">Snapshot: ${snap.as_of}</span>
+          </div>
+        </div>
+
         <div class="overview-grid">
           <div class="card panel">
             <div class="panel-head">
-              <div class="panel-title">Current Team Ratings</div>
-              ${state.hlTeam
-                ? `<button type="button" class="pill pill-btn" id="btn-clear-hl" style="color:var(--primary);border-color:var(--primary);">Filter: ${state.hlTeam} ✕</button>`
-                : `<span class="pill">Click team to highlight</span>`}
+              <div class="panel-title">Team Ratings</div>
+              <div class="ctrl-group">
+                <div class="seg" title="Delta vs prior rating">
+                  <button type="button" class="${state.deltaWindow === "7d" ? "active" : ""}" data-dw="7d">7d</button>
+                  <button type="button" class="${state.deltaWindow === "14d" ? "active" : ""}" data-dw="14d">14d</button>
+                  <button type="button" class="${state.deltaWindow === "30d" ? "active" : ""}" data-dw="30d">30d</button>
+                </div>
+                ${state.hlTeam
+                  ? `<button type="button" class="pill pill-btn" id="btn-clear-hl" style="color:var(--primary);border-color:var(--primary);">${state.hlTeam} ✕</button>`
+                  : ""}
+              </div>
             </div>
             <div class="table-wrap">
               <table class="data-tbl">
@@ -969,10 +1215,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   </tr>
                 </thead>
                 <tbody>
-                  ${sortedTeams.map((t, i) => {
-                    const attPct = attMax === attMin ? 50 : Math.round(((t.att - attMin) / (attMax - attMin)) * 100);
-                    const defPct = defMax === defMin ? 50 : Math.round(((defMax - t.def) / (defMax - defMin)) * 100);
+                  ${sortedTeams.map(t => {
                     const isHl = state.hlTeam === t.code;
+                    const dw = t[dwKey] || null;
                     return `
                       <tr class="${isHl ? "hl-row" : ""}" data-hl-team="${t.code}">
                         <td style="color:var(--muted);font-weight:700;">${t.ovr_rank}</td>
@@ -982,15 +1227,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                           <span class="mob-inline"><b>${t.code}</b></span>
                         </td>
                         <td style="background:${heatBg(t.att, attMin, attMax, false)};">
-                          <b>${t.att.toFixed(2)}</b>
-                          <span class="bar-track"><span class="bar-fill" style="width:${attPct}%;background:var(--primary);"></span></span>
+                          <span class="r-val-wrap"><b>${t.att.toFixed(2)}</b>${formatRatingDelta(dw ? dw.att : null, false)}</span>
                         </td>
                         <td style="background:${heatBg(t.def, defMin, defMax, true)};">
-                          <b>${t.def.toFixed(2)}</b>
-                          <span class="bar-track"><span class="bar-fill" style="width:${defPct}%;background:var(--green);"></span></span>
+                          <span class="r-val-wrap"><b>${t.def.toFixed(2)}</b>${formatRatingDelta(dw ? dw.def : null, true)}</span>
                         </td>
                         <td style="background:${heatBg(t.overall, ovrMin, ovrMax, false)};font-weight:800;">
-                          ${t.overall >= 0 ? "+" : ""}${t.overall.toFixed(2)}
+                          <span class="r-val-wrap"><b>${t.overall >= 0 ? "+" : ""}${t.overall.toFixed(2)}</b>${formatRatingDelta(dw ? dw.ovr : null, false)}</span>
                         </td>
                       </tr>
                     `;
@@ -1002,11 +1245,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
           <div class="card panel">
             <div class="panel-head">
-              <div class="panel-title">Current Matches</div>
-              <span class="pill">${MATCHES.length} fixtures · Model vs Odds xG</span>
+              <div class="panel-title">GW ${state.selectedGw} Matches</div>
+              <span class="pill">${activeMatches.length} fixtures · Model vs Odds xG</span>
             </div>
 
-            ${MATCHES.length ? `
+            ${activeMatches.length ? `
               <div class="table-wrap desk-matches-tbl">
                 <table class="data-tbl">
                   <thead>
@@ -1022,7 +1265,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                     </tr>
                   </thead>
                   <tbody>
-                    ${MATCHES.map(m => {
+                    ${activeMatches.map(m => {
                       const isHl = state.hlTeam && (m.home_code === state.hlTeam || m.away_code === state.hlTeam);
                       return `
                         <tr class="${isHl ? "hl-row" : ""}">
@@ -1066,7 +1309,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               </div>
 
               <div class="mob-matches">
-                ${MATCHES.map(m => {
+                ${activeMatches.map(m => {
                   const isHl = state.hlTeam && (m.home_code === state.hlTeam || m.away_code === state.hlTeam);
                   return `
                     <div class="mob-mc ${isHl ? "hl" : ""}">
@@ -1088,7 +1331,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   `;
                 }).join("")}
               </div>
-            ` : `<div style="color:var(--muted);padding:14px 0;">No upcoming fixtures available.</div>`}
+            ` : `<div style="color:var(--muted);padding:14px 0;">No fixtures available for GW ${state.selectedGw}.</div>`}
           </div>
         </div>
       `;
@@ -1474,6 +1717,17 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     document.addEventListener("click", (e) => {
+      const dwBtn = e.target.closest("[data-dw]");
+      if (dwBtn) { state.deltaWindow = dwBtn.dataset.dw; render(); return; }
+
+      const gwStep = e.target.closest("[data-gwstep]");
+      if (gwStep) {
+        const curIdx = GW_LIST.indexOf(Number(state.selectedGw));
+        const nxtIdx = Math.max(0, Math.min(GW_LIST.length - 1, curIdx + Number(gwStep.dataset.gwstep)));
+        state.selectedGw = GW_LIST[nxtIdx];
+        render(); return;
+      }
+
       const tabBtn = e.target.closest("[data-tab]");
       if (tabBtn) { state.activeTab = tabBtn.dataset.tab; render(); return; }
 
@@ -1526,7 +1780,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     });
 
     document.addEventListener("change", (e) => {
-      if (e.target.id === "sel-cal-gw") { state.calStartGw = Number(e.target.value); render(); }
+      if (e.target.id === "sel-tab1-gw") { state.selectedGw = Number(e.target.value); render(); }
+      else if (e.target.id === "sel-cal-gw") { state.calStartGw = Number(e.target.value); render(); }
       else if (e.target.id === "sel-cal-hor") { state.calHorizon = Number(e.target.value); render(); }
     });
 
