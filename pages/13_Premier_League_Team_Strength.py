@@ -1,421 +1,114 @@
-import streamlit as st
-import pandas as pd
-import numpy as np
-import plotly.graph_objects as go
 import json
-import matplotlib.pyplot as plt
-import matplotlib.colors as mcolors
-from datetime import datetime, timezone, timedelta
+import os
+from datetime import datetime, timezone
+
+import numpy as np
+import pandas as pd
+import requests
+import streamlit as st
+import streamlit.components.v1 as components
 
 st.set_page_config(
-    page_title="Team Strength",
+    page_title="Premier League Team Strength",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="expanded",
 )
 
 st.markdown("""
     <style>
-        html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"], [data-testid="stDataFrame"] {
+        html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
             overscroll-behavior: none !important;
         }
         [data-testid="stHeaderActionElements"], a.header-anchor {
             display: none !important;
         }
         .block-container {
-            padding-top: 1.5rem !important;
-            padding-bottom: 1rem !important;
+            padding-top: 0.75rem !important;
+            padding-bottom: 0.5rem !important;
+            padding-left: 1rem !important;
+            padding-right: 1rem !important;
             max-width: 100% !important;
         }
-        [data-testid="stTable"] th, [data-testid="stDataFrame"] th {
-            text-align: center !important;
-        }
-        [data-testid="stDataFrame"] td {
-            text-align: center !important;
-        }
-        [data-testid="stSidebar"] [data-testid="stVerticalBlock"] { gap: 0.5rem !important; }
-        [data-testid="stSidebar"] button {
-            width: 60px !important; min-width: 60px !important; max-width: 60px !important;
-            justify-content: center !important; padding: 0px !important;
-            font-size: 0.75rem !important; height: 26px !important;
-        }
-        [data-testid="stSidebar"] button[kind="primary"] { width: 100% !important; max-width: none !important; }
-        [data-testid="stSidebar"] [data-testid="stHorizontalBlock"] button {
-            width: 100% !important; max-width: none !important; min-width: 0px !important;
-            height: 18px !important; min-height: 18px !important; font-size: 0.6rem !important;
-            padding: 0px !important; line-height: 1 !important; border: none !important;
-        }
-        [data-testid="stSidebar"] [data-testid="stHorizontalBlock"] { gap: 0.1rem !important; }
-        
-        /* Real-time Theme-Reactive Fixture Projection Tables */
-        .proj-table-container {
-            overflow-x: auto;
-            width: 100%;
-            border: 1px solid rgba(128, 128, 128, 0.2);
-            border-radius: 8px;
-            margin-bottom: 1.4rem;
-            background: var(--secondary-background-color, transparent);
-        }
-        .proj-table {
-            width: 100%;
-            border-collapse: separate;
-            border-spacing: 0;
-            font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
-            font-size: 0.78rem;
-            text-align: center;
-            color: var(--text-color, inherit);
-        }
-        .proj-table thead tr {
-            background: var(--background-color, transparent);
-            border-bottom: 2px solid rgba(128, 128, 128, 0.25);
-        }
-        .proj-table th {
-            padding: 5px 2px;
-            font-weight: 600;
-            min-width: 50px;
-            background: var(--background-color, inherit);
-            color: var(--text-color, inherit);
-            border-right: 1px solid rgba(128, 128, 128, 0.2);
-            border-bottom: 2px solid rgba(128, 128, 128, 0.25);
-            font-size: 0.76rem;
-        }
-        .proj-table th.team-th {
-            padding: 5px 8px;
-            font-weight: 600;
-            font-size: 0.88rem;
-            text-align: center;
-            width: 200px;
-            min-width: 200px;
-            max-width: 200px;
-            position: sticky;
-            left: 0;
-            z-index: 2;
-            background: var(--background-color, inherit);
-        }
-        .proj-table th.avg-th {
-            padding: 5px 4px;
-            font-weight: 600;
-            width: 98px;
-            min-width: 98px;
-            max-width: 98px;
-            font-size: 0.88rem;
-            text-align: center;
-        }
-        .proj-table tbody tr {
-            background: var(--secondary-background-color, transparent);
-            border-bottom: 1px solid rgba(128, 128, 128, 0.15);
-        }
-        .proj-table tbody tr:nth-child(even) {
-            background: var(--background-color, transparent);
-        }
-        .proj-table td {
-            padding: 3px 2px;
-            min-width: 50px;
-            border-right: 1px solid rgba(128, 128, 128, 0.15);
-            border-bottom: 1px solid rgba(128, 128, 128, 0.15);
-            color: var(--text-color, inherit);
-        }
-        .proj-table td.team-td {
-            padding: 4px 8px;
-            font-weight: 550;
-            font-size: 0.97rem;
-            text-align: center;
-            width: 200px;
-            min-width: 200px;
-            max-width: 200px;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            position: sticky;
-            left: 0;
-            z-index: 1;
-            background: var(--secondary-background-color, inherit);
-            line-height: 1.2;
-        }
-        .proj-table tbody tr:nth-child(even) td.team-td {
-            background: var(--background-color, inherit);
-        }
-        .proj-table td.avg-td {
-            padding: 4px 4px;
-            font-weight: 600;
-            font-size: 0.97rem;
-            text-align: center;
-            width: 98px;
-            min-width: 98px;
-            max-width: 98px;
-            background: var(--secondary-background-color, inherit);
-            line-height: 1.15;
-        }
-        .proj-table tbody tr:nth-child(even) td.avg-td {
-            background: var(--background-color, inherit);
-        }
-        .proj-table .cell-val {
-            font-weight: 600;
-            font-size: 0.80rem;
-            line-height: 1.1;
-            color: var(--text-color, inherit);
-        }
-        .proj-table .cell-opp {
-            font-size: 0.63rem;
-            opacity: 0.72;
-            margin-top: 1.5px;
-            line-height: 1.05;
-            color: var(--text-color, inherit);
-        }
-        
-        .proj-table th.gw-th {
-            position: relative;
-            padding: 4px 2px !important;
-            user-select: none;
-        }
-        .proj-table .gw-th-content {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            position: relative;
-            gap: 2px;
-        }
-        .proj-table .gw-title {
-            font-weight: 600;
-        }
-        .proj-table .gw-remove-btn {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            width: 13px;
-            height: 13px;
-            border-radius: 50%;
-            border: none;
-            background: transparent;
-            color: var(--text-color, inherit);
-            opacity: 0;
-            cursor: pointer;
-            font-size: 13px;
-            font-weight: bold;
-            line-height: 1;
-            padding: 0;
-            margin: 0;
-            transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease, transform 0.15s ease;
-        }
-        .proj-table th.gw-th:hover .gw-remove-btn {
-            opacity: 0.55;
-        }
-        .proj-table .gw-remove-btn:hover {
-            opacity: 1 !important;
-            background: rgba(255, 77, 79, 0.25) !important;
-            color: #ff4d4f !important;
-            transform: scale(1.2);
-        }
-        
-        /* Refresh reset button styling */
-        div[data-testid="column"]:has(div[data-testid="stButton"]) {
-            display: flex !important;
-            flex-direction: column !important;
-            justify-content: flex-end !important;
-            min-width: 0 !important;
-        }
-        div[data-testid="column"]:has(div[data-testid="stButton"]) > div[data-testid="stVerticalBlock"] {
-            display: flex !important;
-            flex-direction: column !important;
-            justify-content: flex-end !important;
-            height: 100% !important;
-            gap: 0px !important;
-        }
-        div[data-testid="column"]:has(div[data-testid="stButton"]) div[data-testid="stButton"] {
-            margin-top: auto !important;
-            margin-bottom: 0px !important;
-            padding-bottom: 0px !important;
+        iframe[title="st.iframe"] {
             width: 100% !important;
-        }
-        div[data-testid="column"]:has(div[data-testid="stButton"]) button {
-            height: 38px !important;
-            min-height: 38px !important;
-            max-height: 38px !important;
-            padding: 0px !important;
-            margin: 0px !important;
-            width: 100% !important;
-            display: flex !important;
-            align-items: center !important;
-            justify-content: center !important;
-            border-radius: 6px !important;
-            border: 1px solid rgba(128, 128, 128, 0.25) !important;
+            border: none !important;
             background: transparent !important;
-            transition: all 0.2s ease !important;
-            box-sizing: border-box !important;
-            overflow: hidden !important;
-        }
-        div[data-testid="column"]:has(div[data-testid="stButton"]) button * {
-            font-size: 1.60rem !important;
-            line-height: 1 !important;
-            margin: 0 !important;
-            padding: 0 !important;
-            display: flex !important;
-            align-items: center !important;
-            justify-content: center !important;
-            width: 100% !important;
-            height: 100% !important;
-            transform: scale(1.22);
-            transition: transform 0.25s ease !important;
-        }
-        div[data-testid="column"]:has(div[data-testid="stButton"]) button:hover {
-            border-color: rgba(0, 180, 255, 0.7) !important;
-            background: rgba(0, 180, 255, 0.08) !important;
-        }
-        div[data-testid="column"]:has(div[data-testid="stButton"]) button:hover * {
-            transform: scale(1.35) rotate(90deg);
         }
     </style>
 """, unsafe_allow_html=True)
 
-import requests
+API_BASE = "http://198.244.151.163:8000"
+LEAGUE_NAME = "Premier League"
+DIV_KEY = "England__Premier League__1"
 
-def apply_team_code_and_color_fallbacks(df):
-    import os
+
+def apply_team_code_and_color_fallbacks(df: pd.DataFrame) -> pd.DataFrame:
     team_dict = {}
-    base_dir = os.path.dirname(os.path.abspath(__file__)) if '__file__' in globals() else os.getcwd()
+    base_dir = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
     for p in [
-        os.path.join(base_dir, '..', 'team_colors.csv'),
-        os.path.join(base_dir, 'team_colors.csv'),
-        os.path.join(base_dir, '..', '..', 'streamlit', 'team_colors.csv'),
-        os.path.join(base_dir, '..', '..', 'Team Strength Model', 'team_colors.csv'),
+        os.path.join(base_dir, "..", "team_colors.csv"),
+        os.path.join(base_dir, "team_colors.csv"),
+        os.path.join(base_dir, "..", "..", "streamlit", "team_colors.csv"),
+        os.path.join(base_dir, "..", "..", "Team Strength Model", "team_colors.csv"),
     ]:
         if os.path.exists(p):
             try:
                 df_c = pd.read_csv(p)
                 for _, r in df_c.iterrows():
-                    t_name = str(r['team_name']).strip()
+                    t_name = str(r["team_name"]).strip()
                     team_dict[t_name] = {
-                        'abbr': str(r.get('abbr', t_name[:3])).strip().upper(),
-                        'color_light': str(r.get('color_light', r.get('color', '#888888'))).strip(),
-                        'color_dark': str(r.get('color_dark', r.get('color', '#888888'))).strip()
+                        "abbr": str(r.get("abbr", t_name[:3])).strip().upper(),
+                        "color_light": str(r.get("color_light", r.get("color", "#64748b"))).strip(),
+                        "color_dark": str(r.get("color_dark", r.get("color", "#94a3b8"))).strip(),
                     }
                 if team_dict:
                     break
             except Exception:
                 pass
 
-    code_map = {t: info['abbr'] for t, info in team_dict.items()} if team_dict else {}
-    light_map = {t: info.get('color_light', '#888888') for t, info in team_dict.items()} if team_dict else {}
-    dark_map = {t: info.get('color_dark', '#888888') for t, info in team_dict.items()} if team_dict else {}
+    code_map = {t: info["abbr"] for t, info in team_dict.items()} if team_dict else {}
+    light_map = {t: info["color_light"] for t, info in team_dict.items()} if team_dict else {}
+    dark_map = {t: info["color_dark"] for t, info in team_dict.items()} if team_dict else {}
 
-    h_code_new = df['home_team'].map(code_map)
-    a_code_new = df['away_team'].map(code_map)
+    h_code_new = df["home_team"].map(code_map)
+    a_code_new = df["away_team"].map(code_map)
 
-    if 'home_team_code' not in df.columns:
-        df['home_team_code'] = h_code_new.fillna(df['home_team'].str[:3].str.upper())
+    if "home_team_code" not in df.columns:
+        df["home_team_code"] = h_code_new.fillna(df["home_team"].str[:3].str.upper())
     else:
-        df['home_team_code'] = df['home_team_code'].fillna('').replace('', pd.NA).combine_first(h_code_new).fillna(df['home_team'].str[:3].str.upper())
+        df["home_team_code"] = (
+            df["home_team_code"].fillna("").replace("", pd.NA).combine_first(h_code_new).fillna(df["home_team"].str[:3].str.upper())
+        )
 
-    if 'away_team_code' not in df.columns:
-        df['away_team_code'] = a_code_new.fillna(df['away_team'].str[:3].str.upper())
+    if "away_team_code" not in df.columns:
+        df["away_team_code"] = a_code_new.fillna(df["away_team"].str[:3].str.upper())
     else:
-        df['away_team_code'] = df['away_team_code'].fillna('').replace('', pd.NA).combine_first(a_code_new).fillna(df['away_team'].str[:3].str.upper())
+        df["away_team_code"] = (
+            df["away_team_code"].fillna("").replace("", pd.NA).combine_first(a_code_new).fillna(df["away_team"].str[:3].str.upper())
+        )
 
-    h_light = df['home_team'].map(light_map)
-    h_dark = df['home_team'].map(dark_map)
-    a_light = df['away_team'].map(light_map)
-    a_dark = df['away_team'].map(dark_map)
-
-    if 'home_color_light' not in df.columns:
-        df['home_color_light'] = h_light.fillna('#888888')
-    else:
-        df['home_color_light'] = df['home_color_light'].replace('#CCCCCC', pd.NA).combine_first(h_light).fillna('#888888')
-
-    if 'home_color_dark' not in df.columns:
-        df['home_color_dark'] = h_dark.fillna('#888888')
-    else:
-        df['home_color_dark'] = df['home_color_dark'].replace('#CCCCCC', pd.NA).combine_first(h_dark).fillna('#888888')
-
-    if 'away_color_light' not in df.columns:
-        df['away_color_light'] = a_light.fillna('#888888')
-    else:
-        df['away_color_light'] = df['away_color_light'].replace('#CCCCCC', pd.NA).combine_first(a_light).fillna('#888888')
-
-    if 'away_color_dark' not in df.columns:
-        df['away_color_dark'] = a_dark.fillna('#888888')
-    else:
-        df['away_color_dark'] = df['away_color_dark'].replace('#CCCCCC', pd.NA).combine_first(a_dark).fillna('#888888')
-
-    return df
-
-
-def apply_team_code_and_color_fallbacks(df):
-    import os
-    team_dict = {}
-    base_dir = os.path.dirname(os.path.abspath(__file__)) if '__file__' in globals() else os.getcwd()
-    for p in [
-        os.path.join(base_dir, '..', 'team_colors.csv'),
-        os.path.join(base_dir, 'team_colors.csv'),
-        os.path.join(base_dir, '..', '..', 'streamlit', 'team_colors.csv'),
-        os.path.join(base_dir, '..', '..', 'Team Strength Model', 'team_colors.csv'),
+    for col, fallback_map, src_col in [
+        ("home_color_light", light_map, "home_team"),
+        ("home_color_dark", dark_map, "home_team"),
+        ("away_color_light", light_map, "away_team"),
+        ("away_color_dark", dark_map, "away_team"),
     ]:
-        if os.path.exists(p):
-            try:
-                df_c = pd.read_csv(p)
-                for _, r in df_c.iterrows():
-                    t_name = str(r['team_name']).strip()
-                    team_dict[t_name] = {
-                        'abbr': str(r.get('abbr', t_name[:3])).strip().upper(),
-                        'color_light': str(r.get('color_light', r.get('color', '#888888'))).strip(),
-                        'color_dark': str(r.get('color_dark', r.get('color', '#888888'))).strip()
-                    }
-                if team_dict:
-                    break
-            except Exception:
-                pass
-
-    code_map = {t: info['abbr'] for t, info in team_dict.items()} if team_dict else {}
-    light_map = {t: info.get('color_light', '#888888') for t, info in team_dict.items()} if team_dict else {}
-    dark_map = {t: info.get('color_dark', '#888888') for t, info in team_dict.items()} if team_dict else {}
-
-    h_code_new = df['home_team'].map(code_map)
-    a_code_new = df['away_team'].map(code_map)
-
-    if 'home_team_code' not in df.columns:
-        df['home_team_code'] = h_code_new.fillna(df['home_team'].str[:3].str.upper())
-    else:
-        df['home_team_code'] = df['home_team_code'].fillna('').replace('', pd.NA).combine_first(h_code_new).fillna(df['home_team'].str[:3].str.upper())
-
-    if 'away_team_code' not in df.columns:
-        df['away_team_code'] = a_code_new.fillna(df['away_team'].str[:3].str.upper())
-    else:
-        df['away_team_code'] = df['away_team_code'].fillna('').replace('', pd.NA).combine_first(a_code_new).fillna(df['away_team'].str[:3].str.upper())
-
-    h_light = df['home_team'].map(light_map)
-    h_dark = df['home_team'].map(dark_map)
-    a_light = df['away_team'].map(light_map)
-    a_dark = df['away_team'].map(dark_map)
-
-    if 'home_color_light' not in df.columns:
-        df['home_color_light'] = h_light.fillna('#888888')
-    else:
-        df['home_color_light'] = df['home_color_light'].replace('#CCCCCC', pd.NA).combine_first(h_light).fillna('#888888')
-
-    if 'home_color_dark' not in df.columns:
-        df['home_color_dark'] = h_dark.fillna('#888888')
-    else:
-        df['home_color_dark'] = df['home_color_dark'].replace('#CCCCCC', pd.NA).combine_first(h_dark).fillna('#888888')
-
-    if 'away_color_light' not in df.columns:
-        df['away_color_light'] = a_light.fillna('#888888')
-    else:
-        df['away_color_light'] = df['away_color_light'].replace('#CCCCCC', pd.NA).combine_first(a_light).fillna('#888888')
-
-    if 'away_color_dark' not in df.columns:
-        df['away_color_dark'] = a_dark.fillna('#888888')
-    else:
-        df['away_color_dark'] = df['away_color_dark'].replace('#CCCCCC', pd.NA).combine_first(a_dark).fillna('#888888')
+        mapped = df[src_col].map(fallback_map)
+        if col not in df.columns:
+            df[col] = mapped.fillna("#64748b" if "light" in col else "#94a3b8")
+        else:
+            df[col] = df[col].replace("#CCCCCC", pd.NA).combine_first(mapped).fillna("#64748b" if "light" in col else "#94a3b8")
 
     return df
 
 
 @st.cache_data(ttl=300)
 def load_data():
-    url = "http://198.244.151.163:8000/team_strength_model"
     try:
-        df = pd.read_parquet(url)
+        df = pd.read_parquet(f"{API_BASE}/team_strength_model")
     except Exception:
-        import os
-        local_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "..", "streamlit", "team_strength_model_v2.parquet")
+        base_dir = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
+        local_path = os.path.join(base_dir, "..", "..", "streamlit", "team_strength_model_v2.parquet")
         if os.path.exists(local_path):
             df = pd.read_parquet(local_path)
         else:
@@ -425,1501 +118,1413 @@ def load_data():
 
     last_update_str = ""
     try:
-        meta_url = "http://198.244.151.163:8000/team_strength_metadata"
-        meta_resp = requests.get(meta_url, timeout=3)
+        meta_resp = requests.get(f"{API_BASE}/team_strength_metadata", timeout=3)
         if meta_resp.status_code == 200:
             meta_json = meta_resp.json()
-            
-            divisions = meta_json.get("divisions", {})
-            div_data = divisions.get("England__Premier League__1", {})
+            div_data = meta_json.get("divisions", {}).get(DIV_KEY, {})
             dt_raw = div_data.get("last_scraped") or meta_json.get("last_scraped_at") or meta_json.get("last_processed_date")
-            
             if dt_raw:
-                dt_obj = pd.to_datetime(dt_raw)
-                last_update_str = dt_obj.strftime("%d/%m/%Y %H:%M")
+                last_update_str = pd.to_datetime(dt_raw).strftime("%d/%m/%Y %H:%M")
     except Exception:
         pass
 
-    if not last_update_str and 'match_date' in df.columns:
-        played = df[(df['league'] == "Premier League")].dropna(subset=['match_result'])
+    if not last_update_str and "match_date" in df.columns:
+        played = df[df["league"] == LEAGUE_NAME].dropna(subset=["match_result"])
         if not played.empty:
-            last_update_str = pd.to_datetime(played['match_date'].max()).strftime("%d/%m/%Y %H:%M")
+            last_update_str = pd.to_datetime(played["match_date"].max()).strftime("%d/%m/%Y %H:%M")
 
-    return df, last_update_str
+    return df, last_update_str or "Recent"
+
 
 @st.cache_data(ttl=300)
 def load_fixtures_model():
-    url = "http://198.244.151.163:8000/fpl_fixtures_model"
     try:
-        df_fix = pd.read_parquet(url)
-        return df_fix
+        return pd.read_parquet(f"{API_BASE}/fpl_fixtures_model")
     except Exception:
-        import os
-        local_path = os.path.join(os.path.dirname(__file__), "..", "..", "streamlit", "fpl_fixtures_model.parquet")
+        base_dir = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
+        local_path = os.path.join(base_dir, "..", "..", "streamlit", "fpl_fixtures_model.parquet")
         if os.path.exists(local_path):
             return pd.read_parquet(local_path)
         return pd.DataFrame()
 
-try:
-    df, last_update_str = load_data()
-except Exception as e:
-    st.error(f"Помилка завантаження: {e}")
-    st.stop()
 
+def build_bundle(df_all: pd.DataFrame, df_fix: pd.DataFrame, last_update_str: str) -> dict:
+    df_pl = df_all[df_all["league"] == LEAGUE_NAME].copy()
+    df_pl["match_date"] = pd.to_datetime(df_pl["match_date"])
+    seasons = sorted([s for s in df_pl["season"].dropna().unique() if str(s) != "2009/10"])
+    current_season = seasons[-1] if seasons else None
 
-def get_active_theme():
-    try:
-        if hasattr(st, 'context') and hasattr(st.context, 'theme'):
-            t_obj = st.context.theme
-            if isinstance(t_obj, dict):
-                t_type = t_obj.get('type') or t_obj.get('base')
-                if t_type:
-                    return str(t_type).lower()
-            elif hasattr(t_obj, 'type') and t_obj.type:
-                return str(t_obj.type).lower()
-            elif hasattr(t_obj, 'base') and t_obj.base:
-                return str(t_obj.base).lower()
-    except Exception:
-        pass
+    curr_season_df = df_pl[df_pl["season"] == current_season] if current_season else df_pl
+    current_codes = sorted(
+        set(curr_season_df["home_team_code"].dropna()).union(set(curr_season_df["away_team_code"].dropna()))
+    )
 
-    try:
-        base_opt = st.get_option('theme.base')
-        if base_opt:
-            return str(base_opt).lower()
-    except Exception:
-        pass
+    code_to_name = {}
+    code_color_light = {}
+    code_color_dark = {}
+    for _, r in curr_season_df.iterrows():
+        hc, ac = r.get("home_team_code"), r.get("away_team_code")
+        if pd.notna(hc):
+            code_to_name[str(hc)] = str(r.get("home_team", hc))
+            if pd.notna(r.get("home_color_light")):
+                code_color_light[str(hc)] = str(r["home_color_light"])
+            if pd.notna(r.get("home_color_dark")):
+                code_color_dark[str(hc)] = str(r["home_color_dark"])
+        if pd.notna(ac):
+            code_to_name[str(ac)] = str(r.get("away_team", ac))
+            if pd.notna(r.get("away_color_light")):
+                code_color_light[str(ac)] = str(r["away_color_light"])
+            if pd.notna(r.get("away_color_dark")):
+                code_color_dark[str(ac)] = str(r["away_color_dark"])
 
-    return 'dark'
+    df_played = df_pl.dropna(subset=["match_result"]).sort_values("match_date")
+    df_unplayed = df_pl[df_pl["match_result"].isna()].sort_values("match_date")
 
+    latest_home = df_played.groupby("home_team_code").last()[
+        ["match_date", "home_rating_att_post", "home_rating_def_post", "home_rating_att", "home_rating_def"]
+    ]
+    latest_away = df_played.groupby("away_team_code").last()[
+        ["match_date", "away_rating_att_post", "away_rating_def_post", "away_rating_att", "away_rating_def"]
+    ]
+    first_unplayed_home = df_unplayed.groupby("home_team_code").first()[["match_date", "home_rating_att", "home_rating_def"]]
+    first_unplayed_away = df_unplayed.groupby("away_team_code").first()[["match_date", "away_rating_att", "away_rating_def"]]
 
-team_colors_light = {}
-team_colors_dark = {}
-
-has_light_dark = 'home_color_light' in df.columns and 'home_color_dark' in df.columns
-
-if has_light_dark:
-    for _, row in df[['home_team', 'home_color_light', 'home_color_dark']].dropna(subset=['home_team']).drop_duplicates(subset=['home_team']).iterrows():
-        t = row['home_team']
-        if pd.notna(row['home_color_light']) and t not in team_colors_light:
-            team_colors_light[t] = row['home_color_light']
-        if pd.notna(row['home_color_dark']) and t not in team_colors_dark:
-            team_colors_dark[t] = row['home_color_dark']
-
-    for _, row in df[['away_team', 'away_color_light', 'away_color_dark']].dropna(subset=['away_team']).drop_duplicates(subset=['away_team']).iterrows():
-        t = row['away_team']
-        if pd.notna(row['away_color_light']) and t not in team_colors_light:
-            team_colors_light[t] = row['away_color_light']
-        if pd.notna(row['away_color_dark']) and t not in team_colors_dark:
-            team_colors_dark[t] = row['away_color_dark']
-else:
-    h_col = 'home_color' if 'home_color' in df.columns else None
-    a_col = 'away_color' if 'away_color' in df.columns else None
-    if h_col:
-        for _, row in df[['home_team', h_col]].dropna().drop_duplicates().iterrows():
-            team_colors_light[row['home_team']] = row[h_col]
-            team_colors_dark[row['home_team']] = row[h_col]
-    if a_col:
-        for _, row in df[['away_team', a_col]].dropna().drop_duplicates().iterrows():
-            if row['away_team'] not in team_colors_light: team_colors_light[row['away_team']] = row[a_col]
-            if row['away_team'] not in team_colors_dark: team_colors_dark[row['away_team']] = row[a_col]
-
-is_light = (get_active_theme() == 'light')
-team_colors = team_colors_light if is_light else team_colors_dark
-team_code_to_name = {}
-
-
-pl_teams_all = df[df['league'] == 'Premier League']
-for _, row in pl_teams_all[['home_team_code', 'home_team']].dropna().drop_duplicates().iterrows():
-    team_code_to_name[row['home_team_code']] = row['home_team']
-for _, row in pl_teams_all[['away_team_code', 'away_team']].dropna().drop_duplicates().iterrows():
-    team_code_to_name[row['away_team_code']] = row['away_team']
-
-
-for _, row in df[['home_team_code', 'home_team']].dropna().drop_duplicates().iterrows():
-    if row['home_team_code'] not in team_code_to_name: team_code_to_name[row['home_team_code']] = row['home_team']
-for _, row in df[['away_team_code', 'away_team']].dropna().drop_duplicates().iterrows():
-    if row['away_team_code'] not in team_code_to_name: team_code_to_name[row['away_team_code']] = row['away_team']
-
-all_seasons = sorted([s for s in df['season'].dropna().unique() if s != "2009/10"])
-
-
-if st.sidebar.button("Reset All Filters", width="stretch", type="primary"):
-    keys_to_delete = [k for k in st.session_state.keys() if k.startswith('ts_')]
-    for key in keys_to_delete:
-        del st.session_state[key]
-    st.rerun()
-
-
-season_range = st.sidebar.select_slider(
-    "Seasons",
-    options=all_seasons,
-    value=(all_seasons[-2], all_seasons[-1]) if len(all_seasons) >= 2 else (all_seasons[-1], all_seasons[-1]),
-    key="ts_pl_seasons"
-)
-
-s_start, s_end = season_range
-pl_df = df[(df['league'] == 'Premier League') & (df['season'] >= s_start) & (df['season'] <= s_end)]
-all_teams = sorted([t for t in set(pl_df['home_team_code'].dropna()).union(set(pl_df['away_team_code'].dropna())) if t and str(t).strip()])
-
-
-if 'ts_pl_pills_teams' not in st.session_state or st.session_state.get('ts_pl_prev_all_teams') != all_teams:
-    st.session_state.ts_pl_pills_teams = all_teams
-    st.session_state.ts_pl_prev_all_teams = all_teams
-
-search_name = st.sidebar.text_input("Search Team", placeholder="Enter team name...", key="ts_pl_search_name")
-
-
-def filter_header(label, options, key_prefix):
-    cols = st.sidebar.columns([1.4, 0.8, 0.8])
-    cols[0].markdown(f"<p style='font-size:0.875rem;margin-bottom:0'>{label}</p>", unsafe_allow_html=True)
-    if cols[1].button("All", key=f"btn_all_{key_prefix}", width="stretch"):
-        st.session_state[f"ts_{key_prefix}"] = options
-        st.rerun()
-    if cols[2].button("None", key=f"btn_none_{key_prefix}", width="stretch"):
-        st.session_state[f"ts_{key_prefix}"] = []
-        st.rerun()
-
-filter_header("Teams", all_teams, "pl_pills_teams")
-selected_teams = st.sidebar.pills(
-    "Teams", options=all_teams, key="ts_pl_pills_teams",
-    selection_mode="multi", label_visibility="collapsed"
-)
-
-
-final_teams = selected_teams if selected_teams else []
-if search_name:
-    final_teams = [t for t in final_teams if search_name.lower() in t.lower() or search_name.lower() in team_code_to_name.get(t, "").lower()]
-
-
-inactive_teams = [t for t in all_teams if t not in final_teams]
-js = f"""
-<script>
-(function() {{
-    var inactiveList = {json.dumps(inactive_teams)};
-    function forceLayout() {{
-        try {{
-            var doc = window.parent.document;
-            var sidebar = doc.querySelector('[data-testid="stSidebar"]');
-            if (!sidebar) return;
-            var btns = sidebar.querySelectorAll('button');
-            btns.forEach(function(b) {{
-                var txt = b.innerText.trim();
-                if (!txt || txt === "Reset All Filters" || txt === "All" || txt === "None") return;
-                var expectedOpacity = inactiveList.includes(txt) ? '0.3' : '';
-                if (b.style.opacity !== expectedOpacity) {{
-                    b.style.opacity = expectedOpacity;
-                }}
-            }} );
-        }}  catch(e) {{ }}
-    }}
-    setInterval(forceLayout, 300);
-}} )();
-</script>
-"""
-st.html(js, unsafe_allow_javascript=True)
-
-def soft_gradient(s, cmap_name='Blues', alpha=0.5, fixed_min=None, fixed_max=None, transparent_at='min', power=0.7):
-    if s.empty:
-        return ['' for _ in s]
-    s_min = fixed_min if fixed_min is not None else s.min()
-    s_max = fixed_max if fixed_max is not None else s.max()
-    if pd.isna(s_min) or pd.isna(s_max) or s_min == s_max:
-        return ['' for _ in s]
-
-    if isinstance(cmap_name, str):
-        cmap = plt.get_cmap(cmap_name)
-    else:
-        cmap = cmap_name
-
-    norm = mcolors.Normalize(vmin=s_min, vmax=s_max)
-
-    styles = []
-    for val in s:
-        if pd.isna(val):
-            styles.append('')
-        else:
-            clamped = max(min(val, s_max), s_min)
-            norm_val = norm(clamped)
-            r, g, b, _ = cmap(norm_val)
-
-            if transparent_at == 'min':
-                intensity = norm_val
-            elif transparent_at == 'max':
-                intensity = 1.0 - norm_val
-            elif transparent_at == 'mid':
-                intensity = abs(norm_val - 0.5) * 2
-            else:
-                intensity = 1.0
-
-
-            dynamic_alpha = intensity * alpha
-            styles.append(f'background-color: rgba({int(r*255)}, {int(g*255)}, {int(b*255)}, {dynamic_alpha:.3f})')
-    return styles
-
-
-def soft_honey_blue_gradient(s, min_alpha=0.04, max_alpha=0.60, reverse=False):
-    if s.empty or s.nunique() <= 1:
-        return ['' for _ in s]
-
-    ranks = s.rank(ascending=not reverse, method='min')
-    r_min, r_max = ranks.min(), ranks.max()
-    if r_min == r_max:
-        return ['' for _ in s]
-
-    norm_ranks = (ranks - r_min) / (r_max - r_min)
-
-    styles = []
-    for norm_val in norm_ranks:
-        if pd.isna(norm_val):
-            styles.append('')
-        else:
-            if norm_val >= 0.5:
-                t = (norm_val - 0.5) * 2.0
-                # Blue (#00B4FF -> rgb(0, 180, 255))
-                r = int(245 + t * (0   - 245))
-                g = int(245 + t * (180 - 245))
-                b = int(245 + t * (255 - 245))
-                alpha = min_alpha + t * (max_alpha - min_alpha)
-            else:
-                t = (0.5 - norm_val) * 2.0
-                # Honey Orange (#F58C19 -> rgb(245, 140, 25))
-                r = int(245 + t * (245 - 245))
-                g = int(245 + t * (140 - 245))
-                b = int(245 + t * (25  - 245))
-                alpha = min_alpha + t * (max_alpha - min_alpha)
-            styles.append(f'background-color: rgba({r}, {g}, {b}, {alpha:.2f})')
-    return styles
-
-light_blues = mcolors.LinearSegmentedColormap.from_list("LightBlues", ["#ffffff", "#00B4FF"])
-honey_blue = mcolors.LinearSegmentedColormap.from_list("HoneyBlue", ["#F58C19", "#ffffff", "#00B4FF"])
-
-
-col1, col2 = st.columns([0.30, 0.70])
-
-
-with col1:
-    st.subheader("Current Team Ratings", anchor=False)
-
-    current_season = all_seasons[-1]
-    curr_season_df = df[(df['league'] == 'Premier League') & (df['season'] == current_season)]
-    current_season_teams = sorted(list(set(curr_season_df['home_team_code'].dropna()).union(set(curr_season_df['away_team_code'].dropna()))))
-
-    df_played = df[(df['league'] == 'Premier League')].dropna(subset=['match_result'])
-    latest_home = df_played.sort_values('match_date').groupby('home_team_code').last()[['match_date', 'home_rating_att_post', 'home_rating_def_post', 'home_rating_att', 'home_rating_def']]
-    latest_away = df_played.sort_values('match_date').groupby('away_team_code').last()[['match_date', 'away_rating_att_post', 'away_rating_def_post', 'away_rating_att', 'away_rating_def']]
-
-    df_unplayed = df[(df['league'] == 'Premier League') & (df['match_result'].isna())]
-    first_unplayed_home = df_unplayed.sort_values('match_date').groupby('home_team_code').first()[['match_date', 'home_rating_att', 'home_rating_def']]
-    first_unplayed_away = df_unplayed.sort_values('match_date').groupby('away_team_code').first()[['match_date', 'away_rating_att', 'away_rating_def']]
-
-    current_ratings = []
-    for t_code in current_season_teams:
-
+    teams = []
+    for t_code in current_codes:
         uh = first_unplayed_home.loc[t_code] if t_code in first_unplayed_home.index else None
         ua = first_unplayed_away.loc[t_code] if t_code in first_unplayed_away.index else None
-
-        att, def_rating = None, None
-
-
+        att, def_r = None, None
         if uh is not None and ua is not None:
-            if uh['match_date'] < ua['match_date']:
-                att, def_rating = uh['home_rating_att'], uh['home_rating_def']
+            if uh["match_date"] < ua["match_date"]:
+                att, def_r = uh["home_rating_att"], uh["home_rating_def"]
             else:
-                att, def_rating = ua['away_rating_att'], ua['away_rating_def']
+                att, def_r = ua["away_rating_att"], ua["away_rating_def"]
         elif uh is not None:
-            att, def_rating = uh['home_rating_att'], uh['home_rating_def']
+            att, def_r = uh["home_rating_att"], uh["home_rating_def"]
         elif ua is not None:
-            att, def_rating = ua['away_rating_att'], ua['away_rating_def']
+            att, def_r = ua["away_rating_att"], ua["away_rating_def"]
 
-
-        if pd.isna(att) or pd.isna(def_rating):
-            h = latest_home.loc[t_code] if t_code in latest_home.index else None
-            a = latest_away.loc[t_code] if t_code in latest_away.index else None
-
-            if h is not None and a is not None:
-                if h['match_date'] > a['match_date']:
-                    att = h['home_rating_att_post'] if pd.notna(h['home_rating_att_post']) else h['home_rating_att']
-                    def_rating = h['home_rating_def_post'] if pd.notna(h['home_rating_def_post']) else h['home_rating_def']
+        if pd.isna(att) or pd.isna(def_r):
+            lh = latest_home.loc[t_code] if t_code in latest_home.index else None
+            la = latest_away.loc[t_code] if t_code in latest_away.index else None
+            if lh is not None and la is not None:
+                if lh["match_date"] > la["match_date"]:
+                    att = lh["home_rating_att_post"] if pd.notna(lh["home_rating_att_post"]) else lh["home_rating_att"]
+                    def_r = lh["home_rating_def_post"] if pd.notna(lh["home_rating_def_post"]) else lh["home_rating_def"]
                 else:
-                    att = a['away_rating_att_post'] if pd.notna(a['away_rating_att_post']) else a['away_rating_att']
-                    def_rating = a['away_rating_def_post'] if pd.notna(a['away_rating_def_post']) else a['away_rating_def']
-            elif h is not None:
-                att = h['home_rating_att_post'] if pd.notna(h['home_rating_att_post']) else h['home_rating_att']
-                def_rating = h['home_rating_def_post'] if pd.notna(h['home_rating_def_post']) else h['home_rating_def']
-            elif a is not None:
-                att = a['away_rating_att_post'] if pd.notna(a['away_rating_att_post']) else a['away_rating_att']
-                def_rating = a['away_rating_def_post'] if pd.notna(a['away_rating_def_post']) else a['away_rating_def']
+                    att = la["away_rating_att_post"] if pd.notna(la["away_rating_att_post"]) else la["away_rating_att"]
+                    def_r = la["away_rating_def_post"] if pd.notna(la["away_rating_def_post"]) else la["away_rating_def"]
+            elif lh is not None:
+                att = lh["home_rating_att_post"] if pd.notna(lh["home_rating_att_post"]) else lh["home_rating_att"]
+                def_r = lh["home_rating_def_post"] if pd.notna(lh["home_rating_def_post"]) else lh["home_rating_def"]
+            elif la is not None:
+                att = la["away_rating_att_post"] if pd.notna(la["away_rating_att_post"]) else la["away_rating_att"]
+                def_r = la["away_rating_def_post"] if pd.notna(la["away_rating_def_post"]) else la["away_rating_def"]
 
-        if pd.notna(att) and pd.notna(def_rating):
-            current_ratings.append({
-                'Team': team_code_to_name.get(t_code, t_code),
-                'Attack Rating': att,
-                'Defence Rating': def_rating,
-                'Overall Rating': att - def_rating
+        if pd.notna(att) and pd.notna(def_r):
+            att_f, def_f = float(att), float(def_r)
+            teams.append({
+                "code": str(t_code),
+                "name": code_to_name.get(str(t_code), str(t_code)),
+                "att": round(att_f, 3),
+                "def": round(def_f, 3),
+                "overall": round(att_f - def_f, 3),
+                "color_light": code_color_light.get(str(t_code), "#2563eb"),
+                "color_dark": code_color_dark.get(str(t_code), "#38bdf8"),
             })
 
-    if current_ratings:
-        df_ratings = pd.DataFrame(current_ratings).sort_values('Overall Rating', ascending=False).reset_index(drop=True)
-        df_ratings.index = df_ratings.index + 1
-        df_ratings.reset_index(inplace=True)
-        df_ratings.rename(columns={'index': 'Pos', 'Attack Rating': 'Attack', 'Defence Rating': 'Defence', 'Overall Rating': 'Overall'}, inplace=True)
+    teams.sort(key=lambda x: -x["overall"])
+    att_order = {t["code"]: i + 1 for i, t in enumerate(sorted(teams, key=lambda x: -x["att"]))}
+    def_order = {t["code"]: i + 1 for i, t in enumerate(sorted(teams, key=lambda x: x["def"]))}
+    for idx, t in enumerate(teams, 1):
+        t["ovr_rank"] = idx
+        t["att_rank"] = att_order[t["code"]]
+        t["def_rank"] = def_order[t["code"]]
 
-        df_ratings_styled = df_ratings.style\
-            .apply(soft_honey_blue_gradient, subset=['Attack'])\
-            .apply(soft_honey_blue_gradient, reverse=True, subset=['Defence'])\
-            .apply(soft_honey_blue_gradient, subset=['Overall'])\
-            .format(precision=2)
-
-        # Smart widths for df_ratings
-        ratings_cols = ['Pos', 'Team', 'Attack', 'Defence', 'Overall']
-        base_widths_ratings = {}
-        for c in ratings_cols:
-            if not df_ratings.empty and c in df_ratings.columns:
-                val_series = df_ratings[c].dropna().astype(str)
-                max_val_len = int(val_series.str.len().max()) if not val_series.empty else 1
-            else:
-                max_val_len = 1
-            max_len = max(max_val_len, len(c))
-            bw = max_len * 7.5
-            if c == 'Team':
-                bw = min(bw, 140)
-            elif c == 'Pos':
-                bw = min(bw, 30)
-            else:
-                bw = min(bw, 55)
-            base_widths_ratings[c] = max(bw, 25)
-
-        inv_w_r = {c: 1.0 / (w ** 0.5) for c, w in base_widths_ratings.items()}
-        sum_inv_w_r = sum(inv_w_r.values())
-        BUDGET_RATINGS = 80
-
-        column_config_ratings = {}
-        for c in ratings_cols:
-            bw = base_widths_ratings[c]
-            bonus = (inv_w_r[c] / sum_inv_w_r) * BUDGET_RATINGS
-            calc_w = int(round(bw + bonus))
-            if c == 'Pos':
-                column_config_ratings[c] = st.column_config.NumberColumn("Pos", width=max(calc_w, 35))
-            elif c == 'Team':
-                column_config_ratings[c] = st.column_config.TextColumn("Team", width=max(calc_w, 110))
-            elif c == 'Attack':
-                column_config_ratings[c] = st.column_config.NumberColumn("Attack", format="%.2f", width=max(calc_w, 60))
-            elif c == 'Defence':
-                column_config_ratings[c] = st.column_config.NumberColumn("Defence", format="%.2f", width=max(calc_w, 60))
-            elif c == 'Overall':
-                column_config_ratings[c] = st.column_config.NumberColumn("Overall", format="%.2f", width=max(calc_w, 60))
-
-        st.dataframe(
-            df_ratings_styled,
-            hide_index=True,
-            width="stretch",
-            height=738,
-            column_config=column_config_ratings
-        )
-    else:
-        st.info("No teams selected.")
-
-
-with col2:
-    head_col1, head_col2 = st.columns([0.5, 0.5])
-    with head_col1:
-        st.subheader("Current Matches", anchor=False)
-    with head_col2:
-        if last_update_str:
-            st.markdown(f"<p style='text-align: right; font-size: 0.8rem; color: #888888; margin-top: 0.6rem; margin-bottom: 0;'>Data updated: <b>{last_update_str}</b></p>", unsafe_allow_html=True)
+    # Current matches (upcoming + played in last 48h)
     threshold = pd.Timestamp.now() - pd.Timedelta(hours=48)
-    df_future = df[
-        (df['league'] == 'Premier League') & 
-        (df['match_result'].isna() | (df['match_date'] >= threshold))
-    ].copy()
-    if not df_future.empty:
-        df_future['score'] = df_future['match_result'].apply(
-            lambda x: str(x).strip().split()[0] if pd.notna(x) and str(x).strip() and str(x).strip().lower() not in ('none', 'nan') else " "
-        )
-        if 'home_cs_odds' not in df_future.columns or df_future['home_cs_odds'].isna().all():
-            df_future['home_cs_odds'] = np.exp(-df_future['away_xg_odds']) * 100
-        else:
-            df_future['home_cs_odds'] = df_future['home_cs_odds'].fillna(np.exp(-df_future['away_xg_odds']) * 100)
-
-        if 'away_cs_odds' not in df_future.columns or df_future['away_cs_odds'].isna().all():
-            df_future['away_cs_odds'] = np.exp(-df_future['home_xg_odds']) * 100
-        else:
-            df_future['away_cs_odds'] = df_future['away_cs_odds'].fillna(np.exp(-df_future['home_xg_odds']) * 100)
-
-        cols = ['match_date', 'home_team', 'away_team', 'score', 'home_xg', 'away_xg', 'home_xg_odds', 'away_xg_odds', 'home_delta', 'away_delta', 'home_cs_odds', 'away_cs_odds']
-        df_future = df_future[cols].sort_values('match_date')
-
-        xg_cols = ['home_xg', 'away_xg', 'home_xg_odds', 'away_xg_odds']
-        xg_min = df_future[xg_cols].min().min()
-        xg_max = df_future[xg_cols].max().max()
-
-        cs_cols = ['home_cs_odds', 'away_cs_odds']
-        cs_min = df_future[cs_cols].min().min()
-        cs_max = df_future[cs_cols].max().max()
-
-        df_future_styled = df_future.style\
-            .apply(soft_gradient, cmap_name=light_blues, alpha=0.75, fixed_min=xg_min, fixed_max=xg_max, transparent_at='min', power=0.6, subset=xg_cols)\
-            .apply(soft_gradient, cmap_name=honey_blue, alpha=0.75, fixed_min=-0.45, fixed_max=0.45, transparent_at='mid', power=0.6, subset=['home_delta', 'away_delta'])\
-            .apply(soft_gradient, cmap_name=light_blues, alpha=0.75, fixed_min=cs_min, fixed_max=cs_max, transparent_at='min', power=0.6, subset=cs_cols)\
-            .format(precision=2)\
-            .format(precision=1, subset=cs_cols)
-
-        # Smart widths for df_future
-        base_widths_matches = {}
-        team_max_len = max(
-            int(df_future['home_team'].dropna().astype(str).str.len().max()) if not df_future.empty else 1,
-            int(df_future['away_team'].dropna().astype(str).str.len().max()) if not df_future.empty else 1,
-            len('Home'), len('Away')
-        )
-        team_bw = max(min(team_max_len * 7.5, 130), 85)
-
-        for c in cols:
-            if c in ('home_team', 'away_team'):
-                base_widths_matches[c] = team_bw
-            elif c == 'match_date':
-                base_widths_matches[c] = 105
-            elif c == 'score':
-                base_widths_matches[c] = 45
-            elif 'delta' in c:
-                base_widths_matches[c] = 48
-            elif 'cs' in c:
-                base_widths_matches[c] = 48
-            else:
-                base_widths_matches[c] = 52
-
-        inv_w_m = {c: 1.0 / (w ** 0.5) for c, w in base_widths_matches.items()}
-        sum_inv_w_m = sum(inv_w_m.values())
-        BUDGET_MATCHES = 160
-
-        widths_matches = {}
-        for c in cols:
-            bw = base_widths_matches[c]
-            bonus = (inv_w_m[c] / sum_inv_w_m) * BUDGET_MATCHES
-            calc_w = int(round(bw + bonus))
-            if c in ('home_team', 'away_team'):
-                calc_w = max(calc_w, 90)
-            elif c == 'match_date':
-                calc_w = max(calc_w, 110)
-            elif c == 'score':
-                calc_w = max(calc_w, 50)
-            else:
-                calc_w = max(calc_w, 55)
-            widths_matches[c] = calc_w
-
-        # Ensure Home and Away have identical widths
-        equal_team_w = max(widths_matches['home_team'], widths_matches['away_team'])
-        widths_matches['home_team'] = equal_team_w
-        widths_matches['away_team'] = equal_team_w
-
-        column_config_matches = {
-            'match_date':   st.column_config.DatetimeColumn("Date", format="DD/MM/YYYY HH:mm", width=widths_matches['match_date']),
-            'home_team':    st.column_config.TextColumn("Home", width=widths_matches['home_team']),
-            'away_team':    st.column_config.TextColumn("Away", width=widths_matches['away_team']),
-            'score':        st.column_config.TextColumn("Score", width=widths_matches['score']),
-            'home_xg':      st.column_config.NumberColumn("Model xG (H)", format="%.2f", width=widths_matches['home_xg']),
-            'away_xg':      st.column_config.NumberColumn("Model xG (A)", format="%.2f", width=widths_matches['away_xg']),
-            'home_xg_odds': st.column_config.NumberColumn("Odds xG (H)", format="%.2f", width=widths_matches['home_xg_odds']),
-            'away_xg_odds': st.column_config.NumberColumn("Odds xG (A)", format="%.2f", width=widths_matches['away_xg_odds']),
-            'home_delta':   st.column_config.NumberColumn("Delta (H)", format="%.2f", width=widths_matches['home_delta']),
-            'away_delta':   st.column_config.NumberColumn("Delta (A)", format="%.2f", width=widths_matches['away_delta']),
-            'home_cs_odds': st.column_config.NumberColumn("CS (H)", format="%.1f", width=widths_matches['home_cs_odds']),
-            'away_cs_odds': st.column_config.NumberColumn("CS (A)", format="%.1f", width=widths_matches['away_cs_odds']),
-        }
-
-        st.dataframe(
-            df_future_styled,
-            hide_index=True,
-            width="stretch",
-            height=len(df_future) * 35 + 40,
-            column_config=column_config_matches
-        )
-    else:
-        st.info("No current matches found.")
-
-
-def build_projection_table_html(df_model, metric_type='xg', view_mode='Absolute', gws=range(1, 13), selected_teams=None, code_to_name=None):
-    # Mapping between short code and model name
-    short_to_model = {}
-    model_to_short = {}
-    for _, r in df_model[['team_h_short', 'team_h_model']].drop_duplicates().iterrows():
-        short_to_model[r['team_h_short']] = r['team_h_model']
-        model_to_short[r['team_h_model']] = r['team_h_short']
-    for _, r in df_model[['team_a_short', 'team_a_model']].drop_duplicates().iterrows():
-        short_to_model[r['team_a_short']] = r['team_a_model']
-        model_to_short[r['team_a_model']] = r['team_a_short']
-
-    all_teams_model = sorted(list(set(df_model['team_h_model'].dropna()).union(set(df_model['team_a_model'].dropna()))))
-    
-    if code_to_name is None and 'team_code_to_name' in globals():
-        code_to_name = team_code_to_name
-    elif code_to_name is None:
-        code_to_name = {}
-
-    if selected_teams:
-        sel_lookup = set(
-            [str(s).strip().lower() for s in selected_teams] + 
-            [str(code_to_name.get(s, s)).strip().lower() for s in selected_teams]
-        )
-        teams_to_show = []
-        for t in all_teams_model:
-            t_str = str(t).strip()
-            t_low = t_str.lower()
-            t_short = model_to_short.get(t, '')
-            t_short_low = str(t_short).strip().lower()
-            
-            if t_low in sel_lookup or (t_short_low and t_short_low in sel_lookup):
-                teams_to_show.append(t)
-            elif any(t_low == s or t_low in s or s in t_low for s in sel_lookup if len(s) > 3):
-                teams_to_show.append(t)
-        if not teams_to_show:
-            teams_to_show = all_teams_model
-    else:
-        teams_to_show = all_teams_model
-
-    rows = []
-    all_vals = []
-    is_rel = (view_mode == 'Relative')
-
-    for t_model in teams_to_show:
-        t_short = model_to_short.get(t_model, t_model)
-        row = {'Team': t_model, 'TeamShort': t_short, 'cells': {}}
-        vals_list = []
-        for gw in gws:
-            matches = df_model[(df_model['event'] == gw) & ((df_model['team_h_model'] == t_model) | (df_model['team_a_model'] == t_model))]
-            if matches.empty:
-                row['cells'][gw] = {'val': None, 'val_str': '', 'opp_str': ''}
-            else:
-                m_vals = []
-                opps = []
-                for _, m in matches.iterrows():
-                    if m['team_h_model'] == t_model:
-                        if is_rel:
-                            v = m['home_xg_rel'] if (metric_type == 'xg' and 'home_xg_rel' in m) else (m['home_cs_rel'] if 'home_cs_rel' in m else 1.0)
-                        else:
-                            v = m['home_xg'] if metric_type == 'xg' else m['home_cs']
-                        opp = f"{m['team_a_short']} (H)"
-                    else:
-                        if is_rel:
-                            v = m['away_xg_rel'] if (metric_type == 'xg' and 'away_xg_rel' in m) else (m['away_cs_rel'] if 'away_cs_rel' in m else 1.0)
-                        else:
-                            v = m['away_xg'] if metric_type == 'xg' else m['away_cs']
-                        opp = f"{m['team_h_short']} (A)"
-                    m_vals.append(v)
-                    opps.append(opp)
-                
-                if metric_type == 'xg':
-                    tot_val = sum(m_vals)
-                    val_str = f"{tot_val:.2f}"
-                else:
-                    if is_rel:
-                        tot_val = m_vals[0] if len(m_vals) == 1 else (np.prod(m_vals))
-                        val_str = f"{tot_val:.2f}"
-                    else:
-                        tot_val = m_vals[0] if len(m_vals) == 1 else (np.prod([x/100 for x in m_vals])*100)
-                        val_str = f"{tot_val:.1f}%"
-                
-                opp_str = ", ".join(opps)
-                
-                vals_list.append(tot_val)
-                all_vals.append(tot_val)
-                row['cells'][gw] = {'val': tot_val, 'val_str': val_str, 'opp_str': opp_str}
-        
-        if is_rel:
-            decay_weights = np.array([0.95 ** i for i in range(len(vals_list))])
-            sum_weights = float(np.sum(decay_weights)) if len(vals_list) > 0 else 1.0
-            avg_val = float(np.sum(np.array(vals_list) * decay_weights) / sum_weights) if len(vals_list) > 0 else 1.0
-            avg_str = f"{avg_val:.2f}"
-        else:
-            avg_val = float(np.mean(vals_list)) if vals_list else 0.0
-            avg_str = f"{avg_val:.2f}" if metric_type == 'xg' else f"{avg_val:.1f}%"
-            
-        row['avg_val'] = avg_val
-        row['avg_str'] = avg_str
-        rows.append(row)
-
-    rows = sorted(rows, key=lambda x: x['avg_val'], reverse=True)
-
-    # Unified global table scaling across all cells in the entire table
-    valid_vals = np.array([v for v in all_vals if v is not None])
-    if len(valid_vals) > 0 and np.max(valid_vals) > np.min(valid_vals):
-        p5 = float(np.percentile(valid_vals, 5))
-        p95 = float(np.percentile(valid_vals, 95))
-        median_val = 1.00 if is_rel else float(np.median(valid_vals))
-    else:
-        if is_rel:
-            p5, p95, median_val = (0.6, 1.5, 1.00)
-        else:
-            p5, p95, median_val = (0.8, 2.2, 1.4) if metric_type == 'xg' else (10.0, 40.0, 25.0)
-
-    def get_color(val):
-        if val is None or pd.isna(val):
-            return "transparent"
-        if val >= median_val:
-            denom = (p95 - median_val) if p95 > median_val else 1.0
-            t = min(1.0, max(0.0, (val - median_val) / denom))
-            alpha = 0.08 + (t ** 0.85) * 0.62
-            return f"rgba(0, 180, 255, {alpha:.2f})"
-        else:
-            denom = (median_val - p5) if median_val > p5 else 1.0
-            t = min(1.0, max(0.0, (median_val - val) / denom))
-            alpha = 0.08 + (t ** 0.85) * 0.56
-            return f"rgba(245, 140, 25, {alpha:.2f})"
-
-    avg_header = "W.Avg" if is_rel else "Avg"
-
-    html = [
-        '<div class="proj-table-container">',
-        f'<table class="proj-table" data-metric-type="{metric_type}" data-view-mode="{view_mode}" style="table-layout: fixed; width: 100%;">',
-        '<colgroup>',
-        '<col style="width: 200px;">',
-    ]
-    for gw in gws:
-        html.append(f'<col data-gw="{gw}">')
-    html.append('<col style="width: 98px;">')
-    html.append('</colgroup>')
-    html.append('<thead><tr>')
-    html.append('<th class="team-th">Team</th>')
-    for gw in gws:
-        html.append(
-            f'<th class="gw-th" data-gw="{gw}">'
-            f'<div class="gw-th-content">'
-            f'<span class="gw-title">GW {gw}</span>'
-            f'<button type="button" class="gw-remove-btn" data-gw="{gw}" onclick="(window.__removeGwColumn || (window.parent && window.parent.__removeGwColumn)) && (window.__removeGwColumn || window.parent.__removeGwColumn)(\'{gw}\')" title="Hide GW {gw}">&times;</button>'
-            f'</div>'
-            f'</th>'
-        )
-    html.append(f'<th class="avg-th">{avg_header}</th>')
-    html.append('</tr></thead><tbody>')
-
-    for r in rows:
-        avg_val_formatted = f"{r['avg_val']:.4f}"
-        html.append(f'<tr data-team="{r["Team"]}" data-avg-val="{avg_val_formatted}">')
-        html.append(f'<td class="team-td">{r["Team"]}</td>')
-        
-        for gw in gws:
-            cell = r['cells'][gw]
-            cell_bg = get_color(cell['val'])
-            val_attr = f"{cell['val']:.4f}" if cell['val'] is not None else ""
-            html.append(f'<td data-gw="{gw}" data-val="{val_attr}" style="background-color: {cell_bg};">')
-            html.append(f'<div class="cell-val">{cell["val_str"]}</div>')
-            html.append(f'<div class="cell-opp">{cell["opp_str"]}</div>')
-            html.append('</td>')
-            
-        html.append(f'<td class="avg-td">{r["avg_str"]}</td>')
-        html.append('</tr>')
-
-    html.append('</tbody></table></div>')
-    return "\n".join(html)
-
-
-def get_current_active_gw(df_fix):
-    """
-    Dynamically determines the current active/upcoming Gameweek based on unplayed matches.
-    Returns the earliest gameweek that has at least one unplayed match.
-    """
-    try:
-        if df_fix is None or df_fix.empty or 'event' not in df_fix.columns:
-            return 1
-        events = df_fix['event'].dropna().astype(int)
-        if not events.empty:
-            return int(events.min())
-        return 1
-    except Exception:
-        return 1
-
-
-# ========================== FIXTURES PROJECTIONS (xG & CLEAN SHEETS) ==========================
-try:
-    df_fixtures = load_fixtures_model()
-    if not df_fixtures.empty and "kickoff_time" in df_fixtures.columns:
-        now_utc = datetime.now(timezone.utc)
-        df_fixtures["kickoff_dt"] = pd.to_datetime(df_fixtures["kickoff_time"], errors="coerce", utc=True, format="mixed")
-        df_fixtures["kickoff_dt"] = df_fixtures["kickoff_dt"].apply(lambda x: x.tz_localize("UTC") if (pd.notnull(x) and x.tzinfo is None) else x)
-        df_fixtures = df_fixtures[df_fixtures["kickoff_dt"] > now_utc].copy()
-except Exception:
-    df_fixtures = pd.DataFrame()
-
-if not df_fixtures.empty:
-    st.markdown("<hr style='margin: 1.8rem 0 1.2rem 0; opacity: 0.2;'>", unsafe_allow_html=True)
-    
-    st.markdown("""
-        <style>
-        /* Compact selectboxes in header */
-        [data-testid="column"]:has(div[data-testid="stSelectbox"]) {
-            min-width: 0 !important;
-        }
-        [data-testid="column"] [data-testid="stSelectbox"] {
-            min-width: 0 !important;
-        }
-        [data-testid="column"] [data-baseweb="select"] {
-            min-width: 0 !important;
-            height: 38px !important;
-        }
-        [data-testid="column"] [data-baseweb="select"] > div {
-            padding-left: 6px !important;
-            padding-right: 2px !important;
-            font-size: 0.81rem !important;
-        }
-        [data-testid="column"] label p {
-            font-size: 0.75rem !important;
-            white-space: nowrap !important;
-            margin-bottom: 2px !important;
-            line-height: 1.2 !important;
-        }
-        
-        /* Refresh reset button styling & pixel-perfect alignment */
-        [data-testid="column"]:has(div[data-testid="stButton"]) {
-            min-width: 0 !important;
-        }
-        [data-testid="column"]:has(div[data-testid="stButton"]) div[data-testid="stButton"] {
-            margin-top: 27px !important;
-            margin-bottom: 0px !important;
-            padding: 0px !important;
-            width: 100% !important;
-        }
-        [data-testid="column"]:has(div[data-testid="stButton"]) button {
-            height: 38px !important;
-            min-height: 38px !important;
-            max-height: 38px !important;
-            padding: 0px !important;
-            margin: 0px !important;
-            width: 100% !important;
-            display: flex !important;
-            align-items: center !important;
-            justify-content: center !important;
-            border-radius: 6px !important;
-            border: none !important;
-            border-color: transparent !important;
-            background: transparent !important;
-            box-shadow: none !important;
-            outline: none !important;
-            box-sizing: border-box !important;
-            overflow: hidden !important;
-        }
-        [data-testid="column"]:has(div[data-testid="stButton"]) button p,
-        [data-testid="column"]:has(div[data-testid="stButton"]) button span,
-        [data-testid="column"]:has(div[data-testid="stButton"]) button div {
-            font-size: 1.85rem !important;
-            line-height: 1 !important;
-            margin: 0 !important;
-            padding: 0 !important;
-            display: flex !important;
-            align-items: center !important;
-            justify-content: center !important;
-            width: 100% !important;
-            height: 100% !important;
-            transform: scale(1.28);
-        }
-        [data-testid="column"]:has(div[data-testid="stButton"]) button:hover {
-            border-color: transparent !important;
-            border: none !important;
-            background: transparent !important;
-            box-shadow: none !important;
-        }
-        [data-testid="column"]:has(div[data-testid="stButton"]) button:hover p {
-            transform: scale(1.36) rotate(90deg);
-            transition: transform 0.25s ease !important;
-        }
-
-        /* Expected Goals header title perfectly matching selectbox baseline */
-        .xg-header-container {
-            display: flex !important;
-            flex-direction: column !important;
-            justify-content: flex-start !important;
-            margin: 0px !important;
-            padding: 0px !important;
-        }
-        .xg-header-spacer {
-            font-size: 0.75rem !important;
-            line-height: 1.2 !important;
-            margin-bottom: 2px !important;
-            visibility: hidden !important;
-            user-select: none !important;
-            pointer-events: none !important;
-            height: 24px !important;
-        }
-        .xg-header-text {
-            font-size: 1.75rem !important;
-            font-weight: 600 !important;
-            line-height: 1.15 !important;
-            height: 38px !important;
-            display: flex !important;
-            align-items: flex-end !important;
-            padding-bottom: 2px !important;
-            color: var(--text-color, inherit) !important;
-            letter-spacing: -0.01em !important;
-            margin: 0px !important;
-        }
-
-        .proj-table-container {
-            margin-top: 8px !important;
-        }
-        </style>
-    """, unsafe_allow_html=True)
-
-    hdr_c1, hdr_c2, hdr_c3, hdr_c4, hdr_c5 = st.columns([0.69, 0.095, 0.065, 0.11, 0.04], gap="small")
-    with hdr_c1:
-        st.markdown(
-            '<div class="xg-header-container">'
-            '<div class="xg-header-spacer">&nbsp;</div>'
-            '<div class="xg-header-text">Expected Goals</div>'
-            '</div>',
-            unsafe_allow_html=True
-        )
-    with hdr_c2:
-        view_mode = st.selectbox(
-            "Table View",
-            options=["Absolute", "Relative"],
-            index=0,
-            key="ts_view_mode_select"
-        )
-    with hdr_c3:
-        gw_count_options = list(range(3, 17))
-        default_count_idx = gw_count_options.index(12) if 12 in gw_count_options else len(gw_count_options) - 1
-        num_gws = st.selectbox(
-            "GWs To Show",
-            options=gw_count_options,
-            index=default_count_idx,
-            key="ts_gw_count_select"
-        )
-    with hdr_c4:
-        active_start_gw = get_current_active_gw(df_fixtures)
-        max_start = 38 - num_gws + 1
-        default_gw_idx = max(0, min(active_start_gw - 1, max_start - 1))
-        gw_opts = [f"GW {i}-{i + num_gws - 1}" for i in range(1, max_start + 1)]
-        
-        selected_gw_str = st.selectbox(
-            "GW Range",
-            options=gw_opts,
-            index=default_gw_idx,
-            key=f"ts_gw_range_select_{num_gws}_{active_start_gw}"
-        )
-    with hdr_c5:
-        if st.button("🔄", help="Reset all removed Gameweeks", key="ts_reset_gw_btn"):
-            st.rerun()
-        
-    start_gw = int(selected_gw_str.split()[1].split('-')[0])
-    end_gw = start_gw + num_gws - 1
-    gws_window = list(range(start_gw, end_gw + 1))
-    
-    html_xg = build_projection_table_html(df_fixtures, metric_type='xg', view_mode=view_mode, gws=gws_window, selected_teams=final_teams)
-    st.markdown(html_xg, unsafe_allow_html=True)
-    
-    st.subheader("Clean Sheets %" if view_mode == 'Absolute' else "Clean Sheets (Relative)", anchor=False)
-    html_cs = build_projection_table_html(df_fixtures, metric_type='cs', view_mode=view_mode, gws=gws_window, selected_teams=final_teams)
-    st.markdown(html_cs, unsafe_allow_html=True)
-
-    js_proj_tables = """
-    <script>
-    (function() {
-        try {
-            var pWin = window.parent || window;
-            var pDoc = pWin.document || document;
-
-            pWin.__removeGwColumn = function(gw) {
-                try {
-                    var tables = pDoc.querySelectorAll('.proj-table');
-                    tables.forEach(function(table) {
-                        var cols = table.querySelectorAll('colgroup col[data-gw="' + gw + '"]');
-                        cols.forEach(function(c) { c.style.display = 'none'; });
-                        
-                        var ths = table.querySelectorAll('thead th[data-gw="' + gw + '"]');
-                        ths.forEach(function(th) { th.style.display = 'none'; });
-                        
-                        var tds = table.querySelectorAll('tbody td[data-gw="' + gw + '"]');
-                        tds.forEach(function(td) { td.style.display = 'none'; });
-                        
-                        if (pWin.__recalculateTable) {
-                            pWin.__recalculateTable(table);
-                        }
-                    });
-                } catch(err) {
-                    console.error("Error removing GW column:", err);
-                }
-            };
-
-            pWin.__resetAllGwColumns = function() {
-                try {
-                    var tables = pDoc.querySelectorAll('.proj-table');
-                    tables.forEach(function(table) {
-                        var cols = table.querySelectorAll('colgroup col[data-gw]');
-                        cols.forEach(function(c) { c.style.display = ''; });
-                        
-                        var ths = table.querySelectorAll('thead th[data-gw]');
-                        ths.forEach(function(th) { th.style.display = ''; });
-                        
-                        var tds = table.querySelectorAll('tbody td[data-gw]');
-                        tds.forEach(function(td) { td.style.display = ''; });
-                        
-                        if (pWin.__recalculateTable) {
-                            pWin.__recalculateTable(table);
-                        }
-                    });
-                } catch(err) {
-                    console.error("Error resetting GW columns:", err);
-                }
-            };
-
-            pWin.__recalculateTable = function(table) {
-                var isRel = (table.getAttribute('data-view-mode') === 'Relative');
-                var isXg = (table.getAttribute('data-metric-type') === 'xg');
-                var tbody = table.querySelector('tbody');
-                if (!tbody) return;
-                var rows = Array.from(tbody.querySelectorAll('tr'));
-                
-                var ths = Array.from(table.querySelectorAll('thead th.gw-th'));
-                var visibleGws = ths.filter(function(th) {
-                    return th.style.display !== 'none';
-                }).map(function(th) {
-                    return th.getAttribute('data-gw');
-                });
-                
-                rows.forEach(function(row) {
-                    var vals = [];
-                    visibleGws.forEach(function(gw) {
-                        var td = row.querySelector('td[data-gw="' + gw + '"]');
-                        if (td) {
-                            var valAttr = td.getAttribute('data-val');
-                            if (valAttr !== null && valAttr !== '' && valAttr !== 'null') {
-                                var num = parseFloat(valAttr);
-                                if (!isNaN(num)) {
-                                    vals.push(num);
-                                }
-                            }
-                        }
-                    });
-                    
-                    var avgVal = 0.0;
-                    var avgStr = '—';
-                    
-                    if (vals.length > 0) {
-                        if (isRel) {
-                            var sumWeighted = 0.0;
-                            var sumWeights = 0.0;
-                            for (var i = 0; i < vals.length; i++) {
-                                var w = Math.pow(0.95, i);
-                                sumWeighted += vals[i] * w;
-                                sumWeights += w;
-                            }
-                            avgVal = sumWeights > 0 ? (sumWeighted / sumWeights) : 1.0;
-                            avgStr = avgVal.toFixed(2);
-                        } else {
-                            var sum = 0.0;
-                            for (var i = 0; i < vals.length; i++) {
-                                sum += vals[i];
-                            }
-                            avgVal = sum / vals.length;
-                            if (isXg) {
-                                avgStr = avgVal.toFixed(2);
-                            } else {
-                                avgStr = avgVal.toFixed(1) + '%';
-                            }
-                        }
-                    }
-                    
-                    row.setAttribute('data-avg-val', avgVal.toFixed(4));
-                    var avgTd = row.querySelector('.avg-td');
-                    if (avgTd) {
-                        avgTd.textContent = avgStr;
-                    }
-                });
-                
-                rows.sort(function(a, b) {
-                    var vA = parseFloat(a.getAttribute('data-avg-val')) || 0;
-                    var vB = parseFloat(b.getAttribute('data-avg-val')) || 0;
-                    return vB - vA;
-                });
-                
-                rows.forEach(function(r) {
-                    tbody.appendChild(r);
-                });
-            };
-
-            if (!pDoc.__gwTableListenerAttached) {
-                pDoc.__gwTableListenerAttached = true;
-                pDoc.addEventListener('click', function(e) {
-                    var removeBtn = e.target.closest('.gw-remove-btn');
-                    if (removeBtn) {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        var gw = removeBtn.getAttribute('data-gw') || (removeBtn.closest('th') && removeBtn.closest('th').getAttribute('data-gw'));
-                        if (gw && pWin.__removeGwColumn) {
-                            pWin.__removeGwColumn(gw);
-                        }
-                        return;
-                    }
-
-                    var resetBtn = e.target.closest('button[key="ts_reset_gw_btn"]') || e.target.closest('button');
-                    if (resetBtn && ((resetBtn.innerText && resetBtn.innerText.includes('🔄')) || resetBtn.getAttribute('key') === 'ts_reset_gw_btn')) {
-                        if (pWin.__resetAllGwColumns) {
-                            pWin.__resetAllGwColumns();
-                        }
-                    }
-                }, true);
-            }
-        } catch(e) {
-            console.error("Error setting up GW table listeners:", e);
-        }
-    })();
-    </script>
-    """
-    st.html(js_proj_tables, unsafe_allow_javascript=True)
-
-
-st.subheader("Historical Ratings", anchor=False)
-
-
-hist_home = df_played[['match_date', 'season', 'league', 'home_team', 'home_team_code', 'home_rating_att_post', 'home_rating_def_post']].rename(
-    columns={'match_date':'date', 'season':'season', 'league':'league', 'home_team':'team_name', 'home_team_code':'team_code', 'home_rating_att_post':'att', 'home_rating_def_post':'def'}
-)
-hist_away = df_played[['match_date', 'season', 'league', 'away_team', 'away_team_code', 'away_rating_att_post', 'away_rating_def_post']].rename(
-    columns={'match_date':'date', 'season':'season', 'league':'league', 'away_team':'team_name', 'away_team_code':'team_code', 'away_rating_att_post':'att', 'away_rating_def_post':'def'}
-)
-
-df_hist = pd.concat([hist_home, hist_away]).sort_values('date')
-df_hist = df_hist[df_hist['season'] != "2009/10"]
-df_hist = df_hist[df_hist['league'] == 'Premier League']
-
-if season_range:
-    s_start, s_end = season_range
-    df_hist = df_hist[(df_hist['season'] >= s_start) & (df_hist['season'] <= s_end)]
-
-if final_teams:
-    df_hist = df_hist[df_hist['team_code'].isin(final_teams)]
-
-if not df_hist.empty:
-    df_hist['total'] = df_hist['att'] - df_hist['def']
-
-
-    selected_seasons = sorted(df_hist['season'].unique())
-    season_offsets = {}
-    curr_offset = 0
-    season_boundaries = []
-    season_start_boundaries = []
-    tick_vals = []
-    tick_text = []
-
-    for s in selected_seasons:
-        s_df = df_hist[df_hist['season'] == s]
-        max_m = s_df.groupby('team_name').size().max() if not s_df.empty else 38
-        start_x = curr_offset + 0.5
-        end_x = curr_offset + max_m + 0.5
-        mid_x = (start_x + end_x) / 2
-
-        season_start_boundaries.append(start_x)
-        season_boundaries.append(end_x)
-        tick_vals.append(mid_x)
-        tick_text.append(s)
-
-        season_offsets[s] = (curr_offset, max_m)
-        curr_offset += max_m
-
-    df_hist = df_hist.sort_values('date').copy()
-    df_hist['match_in_season'] = df_hist.groupby(['team_name', 'season'])['date'].rank(method='first').astype(int)
-    df_hist['offset'] = df_hist['season'].map(lambda s: season_offsets[s][0] if s in season_offsets else 0)
-    df_hist['x_pos'] = df_hist['offset'] + df_hist['match_in_season']
-
-    def create_chart(df, y_col, title):
-        fig = go.Figure()
-        all_annotations = []
-
-
-        is_defense = (title in ["Defence Rating", "Defense Rating"])
-        latest_ratings = {}
-        for t in df['team_name'].unique():
-            tdf_t = df[df['team_name'] == t].dropna(subset=[y_col]).sort_values('x_pos')
-            if not tdf_t.empty:
-                latest_ratings[t] = tdf_t[y_col].iloc[-1]
-            else:
-                latest_ratings[t] = 999 if is_defense else -999
-
-        sorted_teams = sorted(df['team_name'].unique(), key=lambda t: latest_ratings.get(t, 999 if is_defense else -999), reverse=not is_defense)
-        is_light = (get_active_theme() == 'light')
-        active_team_colors = team_colors_light if is_light else team_colors_dark
-
-        for t_name in sorted_teams:
-            tdf = df[df['team_name'] == t_name].sort_values('x_pos').copy()
-            tdf_clean = tdf.dropna(subset=[y_col])
-
-            if tdf_clean.empty:
-                continue
-
-
-            team_seasons = sorted(tdf['season'].dropna().unique())
-            endpoints_list = []
-            for s in team_seasons:
-                if s not in selected_seasons:
-                    continue
-                s_idx = selected_seasons.index(s)
-                is_last_selected_season = (s_idx == len(selected_seasons) - 1)
-                next_selected_season = selected_seasons[s_idx + 1] if not is_last_selected_season else None
-
-                if is_last_selected_season or (next_selected_season not in team_seasons):
-                    s_clean = tdf_clean[tdf_clean['season'] == s]
-                    if not s_clean.empty:
-                        endpoints_list.append(s_clean.iloc[-1])
-
-            endpoints = pd.DataFrame(endpoints_list) if endpoints_list else pd.DataFrame()
-
-            season_changed = (tdf['season'] != tdf['season'].shift(1)) & tdf['season'].shift(1).notna()
-            gap_occurred = (tdf['x_pos'].diff() > 1.5)
-            break_lines = season_changed | gap_occurred
-
-            if break_lines.any():
-                insertions = []
-                for idx, row in tdf[break_lines].iterrows():
-                    nan_row = row.copy()
-                    nan_row[y_col] = np.nan
-                    nan_row['x_pos'] = row['x_pos'] - 0.5
-                    insertions.append(nan_row)
-                if insertions:
-                    tdf = pd.concat([tdf, pd.DataFrame(insertions)]).sort_values('x_pos')
-
-            color = active_team_colors.get(t_name, '#888888')
-            t_code = tdf['team_code'].dropna().iloc[0] if not tdf['team_code'].dropna().empty else t_name
-
-            date_str = tdf['date'].dt.strftime('%d/%m/%Y').fillna('')
-            season_str = tdf['season'].fillna('')
-            gw_str = "GW " + tdf['match_in_season'].astype(int).astype(str)
-            customdata = np.column_stack((date_str, season_str, gw_str))
-
-            fig.add_trace(go.Scatter(
-                x=tdf['x_pos'], y=tdf[y_col],
-                mode='lines',
-                name=t_code,
-                line=dict(color=color, width=2),
-                customdata=customdata,
-                hovertemplate=f"<b>{t_code}</b> (%{{customdata[0]}})<br>Rating: %{{y:.3f}} <extra>%{{customdata[2]}}</extra>",
-                showlegend=False
-            ))
-
-            for _, ep in endpoints.iterrows():
-                if pd.notna(ep[y_col]):
-                    all_annotations.append({
-                        'x': ep['x_pos'],
-                        'y': ep[y_col],
-                        'text': t_code,
-                        'color': color
+    df_fut = df_pl[df_pl["match_result"].isna() | (df_pl["match_date"] >= threshold)].sort_values("match_date").copy()
+    matches = []
+    if not df_fut.empty:
+        for _, r in df_fut.iterrows():
+            raw_res = r.get("match_result")
+            score = ""
+            if pd.notna(raw_res) and str(raw_res).strip() and str(raw_res).strip().lower() not in ("none", "nan"):
+                score = str(raw_res).strip().split()[0]
+            h_xg_odds = float(r["home_xg_odds"]) if pd.notna(r.get("home_xg_odds")) else 0.0
+            a_xg_odds = float(r["away_xg_odds"]) if pd.notna(r.get("away_xg_odds")) else 0.0
+            h_cs = float(r["home_cs_odds"]) if pd.notna(r.get("home_cs_odds")) else float(np.exp(-a_xg_odds) * 100.0)
+            a_cs = float(r["away_cs_odds"]) if pd.notna(r.get("away_cs_odds")) else float(np.exp(-h_xg_odds) * 100.0)
+            matches.append({
+                "date_str": r["match_date"].strftime("%d/%m/%Y %H:%M"),
+                "date_short": r["match_date"].strftime("%d.%m %H:%M"),
+                "home": str(r["home_team"]),
+                "away": str(r["away_team"]),
+                "home_code": str(r["home_team_code"]),
+                "away_code": str(r["away_team_code"]),
+                "score": score,
+                "home_xg": round(float(r["home_xg"]), 2),
+                "away_xg": round(float(r["away_xg"]), 2),
+                "home_xg_odds": round(h_xg_odds, 2),
+                "away_xg_odds": round(a_xg_odds, 2),
+                "home_delta": round(float(r.get("home_delta", 0.0)), 2),
+                "away_delta": round(float(r.get("away_delta", 0.0)), 2),
+                "home_cs": round(h_cs, 1),
+                "away_cs": round(a_cs, 1),
+            })
+
+    # Calendar fixtures from fpl_fixtures_model
+    calendar = {"active_gw": 1, "max_gw": 38, "fixtures": {}}
+    if df_fix is not None and not df_fix.empty:
+        fix = df_fix.copy()
+        if "kickoff_time" in fix.columns:
+            now_utc = datetime.now(timezone.utc)
+            fix["kickoff_dt"] = pd.to_datetime(fix["kickoff_time"], errors="coerce", utc=True, format="mixed")
+            fix = fix[fix["kickoff_dt"] > now_utc].copy()
+        if not fix.empty and "event" in fix.columns:
+            fix["event"] = pd.to_numeric(fix["event"], errors="coerce")
+            fix = fix.dropna(subset=["event"]).copy()
+            fix["event"] = fix["event"].astype(int)
+            calendar["active_gw"] = int(fix["event"].min())
+            calendar["max_gw"] = int(fix["event"].max())
+            cal_map = {t["code"]: {} for t in teams}
+            has_rel = all(c in fix.columns for c in ("home_xg_rel", "away_xg_rel", "home_cs_rel", "away_cs_rel"))
+            for _, r in fix.iterrows():
+                gw_key = str(int(r["event"]))
+                hc = str(r.get("team_h_short", "")).strip()
+                ac = str(r.get("team_a_short", "")).strip()
+                if hc in cal_map:
+                    cal_map[hc].setdefault(gw_key, []).append({
+                        "opp": ac,
+                        "home": True,
+                        "xg": round(float(r["home_xg"]), 2),
+                        "cs": round(float(r["home_cs"]), 1),
+                        "xg_rel": round(float(r["home_xg_rel"]), 2) if has_rel and pd.notna(r["home_xg_rel"]) else round(float(r["home_xg"]), 2),
+                        "cs_rel": round(float(r["home_cs_rel"]), 2) if has_rel and pd.notna(r["home_cs_rel"]) else round(float(r["home_cs"]), 1),
                     })
+                if ac in cal_map:
+                    cal_map[ac].setdefault(gw_key, []).append({
+                        "opp": hc,
+                        "home": False,
+                        "xg": round(float(r["away_xg"]), 2),
+                        "cs": round(float(r["away_cs"]), 1),
+                        "xg_rel": round(float(r["away_xg_rel"]), 2) if has_rel and pd.notna(r["away_xg_rel"]) else round(float(r["away_xg"]), 2),
+                        "cs_rel": round(float(r["away_cs_rel"]), 2) if has_rel and pd.notna(r["away_cs_rel"]) else round(float(r["away_cs"]), 1),
+                    })
+            calendar["fixtures"] = cal_map
+
+    # Historical ratings for the 20 current PL teams across seasons
+    hist_home = df_played[df_played["home_team_code"].isin(current_codes)][
+        ["match_date", "season", "home_team_code", "home_rating_att_post", "home_rating_def_post"]
+    ].rename(columns={"match_date": "date", "home_team_code": "code", "home_rating_att_post": "att", "home_rating_def_post": "def"})
+    hist_away = df_played[df_played["away_team_code"].isin(current_codes)][
+        ["match_date", "season", "away_team_code", "away_rating_att_post", "away_rating_def_post"]
+    ].rename(columns={"match_date": "date", "away_team_code": "code", "away_rating_att_post": "att", "away_rating_def_post": "def"})
+    df_hist = pd.concat([hist_home, hist_away], ignore_index=True).dropna(subset=["att", "def"])
+    df_hist = df_hist[df_hist["season"].astype(str) != "2009/10"].sort_values("date")
+    df_hist["ovr"] = df_hist["att"] - df_hist["def"]
+    df_hist["d_str"] = df_hist["date"].dt.strftime("%Y-%m-%d")
+
+    history = {}
+    for code, grp in df_hist.groupby("code"):
+        grp_u = grp.drop_duplicates(subset=["d_str"], keep="last").tail(220)
+        history[str(code)] = [
+            {
+                "d": str(r["d_str"]),
+                "s": str(r["season"]),
+                "att": round(float(r["att"]), 3),
+                "def": round(float(r["def"]), 3),
+                "ovr": round(float(r["ovr"]), 3),
+            }
+            for _, r in grp_u.iterrows()
+        ]
+
+    return {
+        "last_updated": last_update_str,
+        "current_season": str(current_season or ""),
+        "teams": teams,
+        "matches": matches,
+        "calendar": calendar,
+        "history": history,
+    }
 
 
-        if all_annotations:
-            ann_df = pd.DataFrame(all_annotations)
-            y_min = df[y_col].min()
-            y_max = df[y_col].max()
-            y_span = (y_max - y_min) if (pd.notna(y_max) and pd.notna(y_min) and y_max > y_min) else 1.0
+try:
+    df_raw, last_update_str = load_data()
+    df_fixtures = load_fixtures_model()
+    bundle = build_bundle(df_raw, df_fixtures, last_update_str)
+except Exception as e:
+    st.error(f"Failed to load data: {e}")
+    st.stop()
 
+bundle_json = json.dumps(bundle, ensure_ascii=False).replace("</", "<\\/")
 
-            min_gap = max(0.015, y_span * 0.020)
-            max_shift = min_gap * 2.5
-            is_reversed = (title in ["Defence Rating", "Defense Rating"])
+HTML_TEMPLATE = r"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<style>
+  :root {
+    --bg: #ffffff;
+    --card: #ffffff;
+    --card-2: #f1f4f9;
+    --border: rgba(15, 23, 42, 0.13);
+    --text: #1e293b;
+    --muted: #64748b;
+    --primary: #0284c7;
+    --primary-fg: #ffffff;
+    --green: #059669;
+    --amber: #b45309;
+    --red: #be123c;
+    --shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 13px;
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+  }
+  .shell {
+    width: 100%;
+    max-width: 1560px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 4px 2px 14px 2px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+  }
+  .nav-bar {
+    padding: 8px 12px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .tabs-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .tab-btn {
+    border: 1px solid var(--border);
+    background: var(--card-2);
+    color: var(--muted);
+    padding: 7px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+  }
+  .tab-btn:hover { color: var(--text); border-color: var(--primary); }
+  .tab-btn.active {
+    background: var(--primary);
+    color: var(--primary-fg);
+    border-color: var(--primary);
+  }
+  .upd-meta {
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .upd-meta b { color: var(--text); }
 
-            for x_val, group in ann_df.groupby('x'):
-                if len(group) == 1:
-                    r = group.iloc[0]
-                    fig.add_annotation(
-                        x=r['x'], y=r['y'], text=r['text'],
-                        showarrow=False,
-                        font=dict(color=r['color'], size=11, family="Arial, sans-serif"),
-                        xanchor='left', xshift=5
-                    )
-                else:
-                    if is_reversed:
-                        y_sorted = group.sort_values('y', ascending=True)
-                    else:
-                        y_sorted = group.sort_values('y', ascending=False)
+  /* Tab 1: Team Strength & Matches */
+  .overview-grid {
+    display: grid;
+    grid-template-columns: minmax(340px, 37%) minmax(0, 1fr);
+    gap: 12px;
+    align-items: start;
+  }
+  .panel { padding: 12px 14px; }
+  .panel-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .panel-title { font-size: 15px; font-weight: 800; }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .pill-btn { cursor: pointer; }
+  .pill-btn:hover { border-color: var(--primary); color: var(--text); }
 
-                    y_vals = y_sorted['y'].values.copy()
+  .table-wrap { width: 100%; overflow-x: auto; }
+  table.data-tbl {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+    text-align: center;
+  }
+  table.data-tbl th {
+    padding: 7px 6px;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--muted);
+    border-bottom: 1.5px solid var(--border);
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+  }
+  table.data-tbl th:hover { color: var(--text); }
+  table.data-tbl td {
+    padding: 6.5px 6px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+  table.data-tbl tbody tr { transition: background 0.12s ease; cursor: pointer; }
+  table.data-tbl tbody tr:hover td { background: var(--card-2); }
+  table.data-tbl tbody tr.hl-row td {
+    background: rgba(2, 132, 199, 0.11);
+  }
+  .td-left { text-align: left !important; }
+  .bar-track {
+    display: inline-block;
+    width: 44px;
+    height: 5px;
+    border-radius: 999px;
+    background: var(--card-2);
+    overflow: hidden;
+    vertical-align: middle;
+    margin-left: 5px;
+  }
+  .bar-fill { display: block; height: 100%; border-radius: 999px; }
 
-                    if is_reversed:
-                        for i in range(1, len(y_vals)):
-                            if y_vals[i] - y_vals[i-1] < min_gap:
-                                y_vals[i] = y_vals[i-1] + min_gap
-                    else:
-                        for i in range(1, len(y_vals)):
-                            if y_vals[i-1] - y_vals[i] < min_gap:
-                                y_vals[i] = y_vals[i-1] - min_gap
+  .team-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    margin-right: 6px;
+    vertical-align: middle;
+  }
+  .hm-pill {
+    display: inline-block;
+    padding: 2px 6px;
+    border-radius: 6px;
+    font-weight: 700;
+    min-width: 44px;
+  }
+  .match-pair { display: inline-flex; align-items: center; gap: 4px; }
+  .pair-sep { color: var(--muted); font-weight: 400; }
 
-                    shift_center = y_vals.mean() - y_sorted['y'].values.mean()
-                    y_vals -= shift_center
+  /* Mobile match cards (hidden on desktop) */
+  .mob-matches { display: none; flex-direction: column; gap: 7px; }
+  .mob-mc {
+    padding: 9px 10px;
+    border-radius: 10px;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .mob-mc.hl { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+  .mob-mc-top { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--muted); }
+  .mob-mc-mid { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 800; gap: 6px; }
+  .mob-mc-bot { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 11px; color: var(--muted); }
 
+  /* Tab 2: Calendar */
+  .ctrl-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .ctrl-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .seg {
+    display: inline-flex;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 2px;
+    gap: 2px;
+  }
+  .seg button {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    padding: 4px 9px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .seg button.active { background: var(--primary); color: var(--primary-fg); }
+  select.sel {
+    background: var(--card-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 5px 8px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
 
-                    shifts = y_vals - y_sorted['y'].values
-                    shifts_clamped = np.clip(shifts, -max_shift, max_shift)
-                    final_y = y_sorted['y'].values + shifts_clamped
+  .cal-scroll {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  table.cal-tbl {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 12px;
+    text-align: center;
+  }
+  table.cal-tbl th {
+    padding: 7px 4px;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--muted);
+    background: var(--card-2);
+    border-bottom: 1.5px solid var(--border);
+    border-right: 1px solid var(--border);
+    cursor: pointer;
+    user-select: none;
+    min-width: 56px;
+  }
+  table.cal-tbl th.sticky-col,
+  table.cal-tbl td.sticky-col {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background: var(--card);
+    border-right: 1.5px solid var(--border);
+    text-align: left;
+    padding: 6px 10px;
+    min-width: 148px;
+    max-width: 168px;
+    font-weight: 700;
+  }
+  table.cal-tbl th.sticky-col { background: var(--card-2); z-index: 3; text-align: center; }
+  table.cal-tbl td {
+    padding: 5px 4px;
+    border-bottom: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+    vertical-align: middle;
+  }
+  table.cal-tbl td.avg-cell { font-weight: 800; background: var(--card-2); min-width: 58px; }
+  .cal-val { font-weight: 800; font-size: 12px; line-height: 1.15; }
+  .cal-opp { font-size: 10px; opacity: 0.78; font-weight: 600; line-height: 1.15; }
+  .cal-split { margin-top: 12px; }
 
-                    for idx, (_, r) in enumerate(y_sorted.iterrows()):
-                        adj_y = final_y[idx]
-                        fig.add_annotation(
-                            x=r['x'], y=adj_y, text=r['text'],
-                            showarrow=False,
-                            font=dict(color=r['color'], size=11, family="Arial, sans-serif"),
-                            xanchor='left', xshift=5
-                        )
+  /* Tab 3 & 4: Charts */
+  .chips-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-bottom: 10px;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 8px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 700;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    cursor: pointer;
+    user-select: none;
+  }
+  .chip.on {
+    color: var(--text);
+    background: var(--card);
+    border-color: var(--primary);
+    box-shadow: inset 0 0 0 1px var(--primary);
+  }
+  .svg-stage {
+    position: relative;
+    width: 100%;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--card-2);
+    padding: 8px;
+    overflow: hidden;
+  }
+  .chart-tooltip {
+    margin-top: 8px;
+    padding: 8px 10px;
+    border-radius: 9px;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    align-items: center;
+  }
 
+  .quad-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 30%);
+    gap: 12px;
+    align-items: start;
+  }
+  .team-detail-card {
+    padding: 12px;
+    border-radius: 10px;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .stat-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .stat-box {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 8px;
+    text-align: center;
+  }
+  .stat-box .l { font-size: 10.5px; color: var(--muted); }
+  .stat-box .v { font-size: 14px; font-weight: 900; margin-top: 1px; }
+  .stat-box .r { font-size: 10.5px; color: var(--primary); font-weight: 700; }
 
-        for sb in season_start_boundaries:
-            fig.add_vline(x=sb, line_dash="dash", line_color="rgba(150, 150, 150, 0.5)", line_width=1)
-        if season_boundaries:
-            fig.add_vline(x=season_boundaries[-1], line_dash="dash", line_color="rgba(150, 150, 150, 0.5)", line_width=1)
+  .desk-inline { display: inline; }
+  .mob-inline { display: none; }
 
-        yaxis_config = dict(title="Rating", nticks=20)
-        if title in ["Defence Rating", "Defense Rating"]:
-            yaxis_config['autorange'] = "reversed"
+  .overview-grid > *, .quad-layout > * { min-width: 0; }
+  @media (max-width: 980px) {
+    .overview-grid { grid-template-columns: 1fr; }
+    .quad-layout { grid-template-columns: 1fr; }
+  }
 
-        fig.update_layout(
-            title=title,
-            xaxis=dict(
-                tickmode='array',
-                tickvals=tick_vals,
-                ticktext=tick_text,
-                title="",
-                showgrid=False
-            ),
-            yaxis=yaxis_config,
-            height=800,
-            hovermode="x unified",
-            margin=dict(l=20, r=80, t=40, b=20),
-            showlegend=False
-        )
-        return fig
+  @media (max-width: 640px) {
+    .desk-inline { display: none !important; }
+    .mob-inline { display: inline !important; }
+    .pill { white-space: normal; }
+    .shell { gap: 8px; padding: 2px 0 10px 0; }
+    .nav-bar { padding: 7px 8px; gap: 6px; }
+    .tabs-wrap { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+    .tab-btn { padding: 6px 6px; font-size: 11.2px; text-align: center; }
+    .upd-meta { font-size: 10.8px; }
+    .panel { padding: 9px 8px; }
+    .panel-title { font-size: 14px; }
+    .bar-track { display: none; }
+    table.data-tbl { font-size: 11px; }
+    table.data-tbl th, table.data-tbl td { padding: 5px 3px; }
+    .desk-matches-tbl { display: none; }
+    .mob-matches { display: flex; }
 
-    st.plotly_chart(create_chart(df_hist, 'total', "Overall Rating (Attack - Defence)"), width="stretch")
-    st.plotly_chart(create_chart(df_hist, 'att', "Attack Rating"), width="stretch")
-    st.plotly_chart(create_chart(df_hist, 'def', "Defence Rating"), width="stretch")
+    table.cal-tbl th, table.cal-tbl td { min-width: 46px; padding: 4px 2px; font-size: 10.5px; }
+    table.cal-tbl th.sticky-col, table.cal-tbl td.sticky-col {
+      min-width: 46px;
+      max-width: 48px;
+      padding: 4px 4px;
+      text-align: center;
+      font-size: 11px;
+    }
+    .cal-val { font-size: 11px; }
+    .cal-opp { font-size: 9px; }
+    .seg button, select.sel { font-size: 11px; padding: 4px 7px; }
+    .chip { font-size: 10.5px; padding: 3px 6px; }
+  }
+</style>
+</head>
+<body>
+  <div id="app" class="shell"></div>
 
-    light_map = {code: team_colors_light.get(name, team_colors_dark.get(name, '#888888')) for code, name in team_code_to_name.items()}
-    dark_map = {code: team_colors_dark.get(name, team_colors_light.get(name, '#888888')) for code, name in team_code_to_name.items()}
-    for name, color in team_colors_light.items(): light_map[name] = color
-    for name, color in team_colors_dark.items(): dark_map[name] = color
-    light_map_json = json.dumps(light_map)
-    dark_map_json = json.dumps(dark_map)
+  <script>
+    const BUNDLE = __BUNDLE_JSON__;
+    const TEAMS = BUNDLE.teams || [];
+    const MATCHES = BUNDLE.matches || [];
+    const CALENDAR = BUNDLE.calendar || { active_gw: 1, max_gw: 38, fixtures: {} };
+    const HISTORY = BUNDLE.history || {};
+    const TEAM_MAP = Object.fromEntries(TEAMS.map(t => [t.code, t]));
 
-    js_hover_sorter = f"""
-    <script>
-    (function() {{
-        var teamColorsLight = {light_map_json};
-        var teamColorsDark = {dark_map_json};
+    const state = {
+      isLight: true,
+      activeTab: "overview", // overview | calendar | history | quadrant
+      sortRatingCol: "overall",
+      sortRatingAsc: false,
+      hlTeam: null,
+      calMetric: "xg", // xg | cs | both
+      calMode: "abs",  // abs | rel
+      calStartGw: CALENDAR.active_gw || 1,
+      calHorizon: 5,
+      calSortKey: "avg", // avg | gw:<n> | team
+      calSortAsc: false,
+      histMetric: "ovr", // ovr | att | def
+      histRange: "season", // season | 12m | all
+      histTeams: TEAMS.slice(0, 6).map(t => t.code),
+      histHoverIdx: null,
+      quadSelected: TEAMS[0]?.code || null,
+    };
 
-        function getDetectedTheme() {{
-            try {{
-                var doc = window.parent.document;
-                var app = doc.querySelector('.stApp') || doc.body;
-                if (!app) return 'dark';
+    function parseRgbColor(str) {
+      if (!str) return null;
+      const m = String(str).match(/rgba?\((\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+      if (!m) return null;
+      return [Number(m[1]), Number(m[2]), Number(m[3])];
+    }
 
-                var bg = window.getComputedStyle(app).backgroundColor;
-                if (bg) {{
-                    var m = bg.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)/);
-                    if (m) {{
-                        var r = parseInt(m[1], 10);
-                        var g = parseInt(m[2], 10);
-                        var b = parseInt(m[3], 10);
-                        var lum = 0.299 * r + 0.587 * g + 0.114 * b;
-                        return lum > 140 ? 'light' : 'dark';
-                    }}
-                }}
-            }} catch(e) {{}}
-            return 'dark';
-        }}
+    function applyTheme(shouldRerender = true) {
+      let isLight = true;
+      try {
+        const pDoc = window.parent.document;
+        const stApp = pDoc.querySelector('[data-testid="stAppViewContainer"]') || pDoc.querySelector('[data-testid="stApp"]') || pDoc.body;
+        const bg = getComputedStyle(stApp).backgroundColor;
+        const rgb = parseRgbColor(bg);
+        if (rgb) {
+          const lum = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
+          isLight = lum > 0.5;
+        }
+      } catch (_) {
+        if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+          isLight = false;
+        }
+      }
+      const changed = (state.isLight !== isLight);
+      state.isLight = isLight;
+      const r = document.documentElement.style;
+      if (isLight) {
+        r.setProperty("--bg", "#ffffff");
+        r.setProperty("--card", "#ffffff");
+        r.setProperty("--card-2", "#f1f4f9");
+        r.setProperty("--border", "rgba(15, 23, 42, 0.13)");
+        r.setProperty("--text", "#1e293b");
+        r.setProperty("--muted", "#64748b");
+        r.setProperty("--primary", "#0284c7");
+        r.setProperty("--primary-fg", "#ffffff");
+        r.setProperty("--green", "#059669");
+        r.setProperty("--amber", "#b45309");
+        r.setProperty("--red", "#be123c");
+      } else {
+        r.setProperty("--bg", "#0e1117");
+        r.setProperty("--card", "#161b26");
+        r.setProperty("--card-2", "#1e2534");
+        r.setProperty("--border", "rgba(250, 250, 250, 0.14)");
+        r.setProperty("--text", "#f1f5f9");
+        r.setProperty("--muted", "#94a3b8");
+        r.setProperty("--primary", "#38bdf8");
+        r.setProperty("--primary-fg", "#082f49");
+        r.setProperty("--green", "#10b981");
+        r.setProperty("--amber", "#fbbf24");
+        r.setProperty("--red", "#fb7185");
+      }
+      if (shouldRerender && changed) render();
+    }
 
-        function updateChartColors() {{
-            try {{
-                var doc = window.parent.document;
-                var currentTheme = getDetectedTheme();
-                var colorsMap = (currentTheme === 'light') ? teamColorsLight : teamColorsDark;
+    function updateFrameHeight() {
+      const app = document.getElementById("app");
+      if (!app) return;
+      const h = Math.ceil(app.scrollHeight) + 14;
+      try {
+        if (window.frameElement) window.frameElement.style.height = h + "px";
+      } catch (_) {}
+      try {
+        window.parent.postMessage({ isStreamlitMessage: true, type: "streamlit:setFrameHeight", height: h }, "*");
+      } catch (_) {}
+    }
 
-                var chartContainers = doc.querySelectorAll('.js-plotly-plot');
-                chartContainers.forEach(function(plotEl) {{
-                    if (!plotEl.data || !plotEl.layout) return;
+    function teamColor(code) {
+      const t = TEAM_MAP[code];
+      if (!t) return state.isLight ? "#2563eb" : "#38bdf8";
+      return state.isLight ? t.color_light : t.color_dark;
+    }
 
-                    var plotlyGlobal = window.parent.Plotly || window.Plotly;
-                    var needsTraceUpdate = false;
-                    var newColors = [];
+    // Smooth blue-amber diverging / intensity backgrounds
+    function heatBg(val, minV, maxV, reverse = false) {
+      if (maxV === minV || val == null || isNaN(val)) return "transparent";
+      let t = (val - minV) / (maxV - minV);
+      t = Math.max(0, Math.min(1, t));
+      if (reverse) t = 1 - t;
+      // 0 -> soft warm coral/amber, 0.5 -> subtle neutral, 1 -> rich sky/emerald
+      if (t >= 0.5) {
+        const k = (t - 0.5) * 2;
+        const a = (0.04 + k * (state.isLight ? 0.34 : 0.38)).toFixed(3);
+        return `rgba(2, 132, 199, ${a})`;
+      } else {
+        const k = (0.5 - t) * 2;
+        const a = (0.04 + k * (state.isLight ? 0.26 : 0.30)).toFixed(3);
+        return `rgba(217, 119, 6, ${a})`;
+      }
+    }
 
-                    plotEl.data.forEach(function(trace) {{
-                        var c = colorsMap[trace.name] || (trace.line ? trace.line.color : '#888888');
-                        newColors.push(c);
-                        if (trace.line && trace.line.color !== c) {{
-                            trace.line.color = c;
-                            needsTraceUpdate = true;
-                        }}
-                    }});
+    function deltaBg(val) {
+      const clamped = Math.max(-0.45, Math.min(0.45, val));
+      const k = Math.abs(clamped) / 0.45;
+      const a = (k * (state.isLight ? 0.30 : 0.34)).toFixed(3);
+      return clamped >= 0 ? `rgba(16, 185, 129, ${a})` : `rgba(225, 29, 72, ${a})`;
+    }
 
-                    var needsAnnUpdate = false;
-                    if (plotEl.layout.annotations) {{
-                        plotEl.layout.annotations.forEach(function(ann) {{
-                            var annCode = ann.text;
-                            if (colorsMap[annCode]) {{
-                                var targetCol = colorsMap[annCode];
-                                if (!ann.font || ann.font.color !== targetCol) {{
-                                    ann.font = Object.assign({{}}, ann.font || {{}}, {{ color: targetCol }});
-                                    needsAnnUpdate = true;
-                                }}
-                            }}
-                        }});
-                    }}
+    function renderOverviewTab() {
+      const attMin = Math.min(...TEAMS.map(t => t.att));
+      const attMax = Math.max(...TEAMS.map(t => t.att));
+      const defMin = Math.min(...TEAMS.map(t => t.def));
+      const defMax = Math.max(...TEAMS.map(t => t.def));
+      const ovrMin = Math.min(...TEAMS.map(t => t.overall));
+      const ovrMax = Math.max(...TEAMS.map(t => t.overall));
 
-                    if ((needsTraceUpdate || needsAnnUpdate) && plotlyGlobal) {{
-                        try {{
-                            plotlyGlobal.react(plotEl, plotEl.data, plotEl.layout);
-                        }} catch(err) {{
-                            try {{
-                                if (needsTraceUpdate) plotlyGlobal.restyle(plotEl, {{ 'line.color': newColors }});
-                                if (needsAnnUpdate) plotlyGlobal.relayout(plotEl, {{ annotations: plotEl.layout.annotations }});
-                            }} catch(err2) {{}}
-                        }}
-                    }}
-                }});
-            }} catch(e) {{}}
-        }}
+      const sortedTeams = [...TEAMS].sort((a, b) => {
+        const col = state.sortRatingCol;
+        let cmp = 0;
+        if (col === "name") cmp = a.name.localeCompare(b.name);
+        else cmp = (a[col] || 0) - (b[col] || 0);
+        return state.sortRatingAsc ? cmp : -cmp;
+      });
 
-        function sortHoverBoxes() {{
-            try {{
-                var doc = window.parent.document;
-                var hoverlayers = doc.querySelectorAll('.hoverlayer');
-                hoverlayers.forEach(function(hoverlayer) {{
-                    var groups = hoverlayer.querySelector('.groups');
-                    if (!groups) return;
-                    var traces = Array.from(groups.querySelectorAll('g.traces'));
+      const arrow = (c) => state.sortRatingCol === c ? (state.sortRatingAsc ? " ▲" : " ▼") : "";
 
-                    var chartContainer = hoverlayer.closest('.js-plotly-plot');
-                    var isDefense = false;
-                    if (chartContainer) {{
-                        var tEl = chartContainer.querySelector('.gtitle');
-                        if (tEl && (tEl.textContent.includes('Defence Rating') || tEl.textContent.includes('Defense Rating'))) {{
-                            isDefense = true;
-                        }}
-                    }}
+      const allXgs = MATCHES.flatMap(m => [m.home_xg, m.away_xg, m.home_xg_odds, m.away_xg_odds]);
+      const xgMin = allXgs.length ? Math.min(...allXgs) : 0.5;
+      const xgMax = allXgs.length ? Math.max(...allXgs) : 3.0;
+      const allCs = MATCHES.flatMap(m => [m.home_cs, m.away_cs]);
+      const csMin = allCs.length ? Math.min(...allCs) : 5;
+      const csMax = allCs.length ? Math.max(...allCs) : 60;
 
-                    var activeItems = [];
-                    var activeYs = [];
+      return `
+        <div class="overview-grid">
+          <div class="card panel">
+            <div class="panel-head">
+              <div class="panel-title">Current Team Ratings</div>
+              ${state.hlTeam
+                ? `<button type="button" class="pill pill-btn" id="btn-clear-hl" style="color:var(--primary);border-color:var(--primary);">Filter: ${state.hlTeam} ✕</button>`
+                : `<span class="pill">Click team to highlight</span>`}
+            </div>
+            <div class="table-wrap">
+              <table class="data-tbl">
+                <thead>
+                  <tr>
+                    <th data-rsort="overall">#</th>
+                    <th class="td-left" data-rsort="name">Team${arrow("name")}</th>
+                    <th data-rsort="att">Attack${arrow("att")}</th>
+                    <th data-rsort="def">Defence${arrow("def")}</th>
+                    <th data-rsort="overall">Overall${arrow("overall")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${sortedTeams.map((t, i) => {
+                    const attPct = attMax === attMin ? 50 : Math.round(((t.att - attMin) / (attMax - attMin)) * 100);
+                    const defPct = defMax === defMin ? 50 : Math.round(((defMax - t.def) / (defMax - defMin)) * 100);
+                    const isHl = state.hlTeam === t.code;
+                    return `
+                      <tr class="${isHl ? "hl-row" : ""}" data-hl-team="${t.code}">
+                        <td style="color:var(--muted);font-weight:700;">${t.ovr_rank}</td>
+                        <td class="td-left">
+                          <span class="team-dot" style="background:${teamColor(t.code)};"></span>
+                          <span class="desk-inline"><b>${t.name}</b></span>
+                          <span class="mob-inline"><b>${t.code}</b></span>
+                        </td>
+                        <td style="background:${heatBg(t.att, attMin, attMax, false)};">
+                          <b>${t.att.toFixed(2)}</b>
+                          <span class="bar-track"><span class="bar-fill" style="width:${attPct}%;background:var(--primary);"></span></span>
+                        </td>
+                        <td style="background:${heatBg(t.def, defMin, defMax, true)};">
+                          <b>${t.def.toFixed(2)}</b>
+                          <span class="bar-track"><span class="bar-fill" style="width:${defPct}%;background:var(--green);"></span></span>
+                        </td>
+                        <td style="background:${heatBg(t.overall, ovrMin, ovrMax, false)};font-weight:800;">
+                          ${t.overall >= 0 ? "+" : ""}${t.overall.toFixed(2)}
+                        </td>
+                      </tr>
+                    `;
+                  }).join("")}
+                </tbody>
+              </table>
+            </div>
+          </div>
 
-                    traces.forEach(function(t) {{
-                        var txt = t.innerText || t.textContent || '';
-                        var mGw = txt.match(/GW\\s*\\d+/);
-                        var mVal = txt.match(/Rating:\\s*([0-9.-]+)/);
-                        var tr = t.getAttribute('transform') || '';
-                        var mY = tr.match(/translate\\(([^,]+),\\s*([0-9.-]+)\\)/);
+          <div class="card panel">
+            <div class="panel-head">
+              <div class="panel-title">Current Matches</div>
+              <span class="pill">${MATCHES.length} fixtures · Model vs Odds xG</span>
+            </div>
 
-                        if (mVal && mY) {{
-                            var yVal = parseFloat(mY[2]);
-                            var rVal = parseFloat(mVal[1]);
-                            if (yVal > 0 && !isNaN(rVal)) {{
-                                var gwStr = mGw ? mGw[0] : '';
-                                activeItems.push({{ node: t, val: rVal, xVal: mY[1], yVal: yVal, gwStr: gwStr }});
-                            }}
-                        }}
-                    }});
+            ${MATCHES.length ? `
+              <div class="table-wrap desk-matches-tbl">
+                <table class="data-tbl">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Home</th>
+                      <th>Away</th>
+                      <th>Score</th>
+                      <th>Model xG</th>
+                      <th>Odds xG</th>
+                      <th>Delta</th>
+                      <th>CS %</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${MATCHES.map(m => {
+                      const isHl = state.hlTeam && (m.home_code === state.hlTeam || m.away_code === state.hlTeam);
+                      return `
+                        <tr class="${isHl ? "hl-row" : ""}">
+                          <td style="color:var(--muted);font-size:11.5px;">${m.date_str}</td>
+                          <td class="td-left"><span class="team-dot" style="background:${teamColor(m.home_code)};"></span><b>${m.home}</b></td>
+                          <td class="td-left"><span class="team-dot" style="background:${teamColor(m.away_code)};"></span><b>${m.away}</b></td>
+                          <td><b>${m.score || "—"}</b></td>
+                          <td>
+                            <span class="match-pair">
+                              <span class="hm-pill" style="background:${heatBg(m.home_xg, xgMin, xgMax)};">${m.home_xg.toFixed(2)}</span>
+                              <span class="pair-sep">–</span>
+                              <span class="hm-pill" style="background:${heatBg(m.away_xg, xgMin, xgMax)};">${m.away_xg.toFixed(2)}</span>
+                            </span>
+                          </td>
+                          <td>
+                            <span class="match-pair">
+                              <span class="hm-pill" style="background:${heatBg(m.home_xg_odds, xgMin, xgMax)};">${m.home_xg_odds.toFixed(2)}</span>
+                              <span class="pair-sep">–</span>
+                              <span class="hm-pill" style="background:${heatBg(m.away_xg_odds, xgMin, xgMax)};">${m.away_xg_odds.toFixed(2)}</span>
+                            </span>
+                          </td>
+                          <td>
+                            <span class="match-pair">
+                              <span class="hm-pill" style="background:${deltaBg(m.home_delta)};">${m.home_delta >= 0 ? "+" : ""}${m.home_delta.toFixed(2)}</span>
+                              <span class="pair-sep">/</span>
+                              <span class="hm-pill" style="background:${deltaBg(m.away_delta)};">${m.away_delta >= 0 ? "+" : ""}${m.away_delta.toFixed(2)}</span>
+                            </span>
+                          </td>
+                          <td>
+                            <span class="match-pair">
+                              <span class="hm-pill" style="background:${heatBg(m.home_cs, csMin, csMax)};">${m.home_cs.toFixed(1)}%</span>
+                              <span class="pair-sep">/</span>
+                              <span class="hm-pill" style="background:${heatBg(m.away_cs, csMin, csMax)};">${m.away_cs.toFixed(1)}%</span>
+                            </span>
+                          </td>
+                        </tr>
+                      `;
+                    }).join("")}
+                  </tbody>
+                </table>
+              </div>
 
-                    // Filter out traces from adjacent season at season boundary
-                    var gwCounts = {{}};
-                    activeItems.forEach(function(item) {{
-                        if (item.gwStr) gwCounts[item.gwStr] = (gwCounts[item.gwStr] || 0) + 1;
-                    }});
-                    var majorityGw = null;
-                    var maxCount = 0;
-                    for (var gw in gwCounts) {{
-                        if (gwCounts[gw] > maxCount) {{
-                            maxCount = gwCounts[gw];
-                            majorityGw = gw;
-                        }}
-                    }}
-                    if (majorityGw) {{
-                        activeItems = activeItems.filter(function(item) {{ return item.gwStr === majorityGw; }});
-                    }}
+              <div class="mob-matches">
+                ${MATCHES.map(m => {
+                  const isHl = state.hlTeam && (m.home_code === state.hlTeam || m.away_code === state.hlTeam);
+                  return `
+                    <div class="mob-mc ${isHl ? "hl" : ""}">
+                      <div class="mob-mc-top">
+                        <span>${m.date_short}</span>
+                        <span>${m.score ? `<b style="color:var(--green)">FT ${m.score}</b>` : "Upcoming"}</span>
+                      </div>
+                      <div class="mob-mc-mid">
+                        <span><span class="team-dot" style="background:${teamColor(m.home_code)};"></span>${m.home}</span>
+                        <span class="pill" style="color:var(--text);">${m.home_xg.toFixed(2)} – ${m.away_xg.toFixed(2)}</span>
+                        <span>${m.away} <span class="team-dot" style="background:${teamColor(m.away_code)};margin:0 0 0 4px;"></span></span>
+                      </div>
+                      <div class="mob-mc-bot">
+                        <span>Odds: <b>${m.home_xg_odds.toFixed(2)}–${m.away_xg_odds.toFixed(2)}</b></span>
+                        <span>Δ: <b>${m.home_delta >= 0 ? "+" : ""}${m.home_delta.toFixed(2)}</b> / <b>${m.away_delta >= 0 ? "+" : ""}${m.away_delta.toFixed(2)}</b></span>
+                        <span>CS: <b>${m.home_cs.toFixed(0)}%</b> / <b>${m.away_cs.toFixed(0)}%</b></span>
+                      </div>
+                    </div>
+                  `;
+                }).join("")}
+              </div>
+            ` : `<div style="color:var(--muted);padding:14px 0;">No upcoming fixtures available.</div>`}
+          </div>
+        </div>
+      `;
+    }
 
-                    // Hide non-matching traces from DOM
-                    traces.forEach(function(t) {{
-                        var isKeeper = activeItems.some(function(item) {{ return item.node === t; }});
-                        if (!isKeeper) {{
-                            t.style.display = 'none';
-                        }} else {{
-                            t.style.display = '';
-                        }}
-                    }});
+    function buildCalTableHTML(metricType) {
+      const start = Math.max(CALENDAR.active_gw || 1, state.calStartGw);
+      const maxGw = CALENDAR.max_gw || 38;
+      const gws = [];
+      for (let gw = start; gw <= Math.min(maxGw, start + state.calHorizon - 1); gw++) {
+        gws.push(gw);
+      }
+      if (!gws.length) return `<div style="color:var(--muted);">No upcoming Gameweeks in range.</div>`;
 
-                    if (activeItems.length > 0 && activeItems[0].gwStr) {{
-                        var titleEl = hoverlayer.querySelector('text.legendtitletext');
-                        if (titleEl) {{
-                            titleEl.innerHTML = '<tspan style="font-weight:bold">' + activeItems[0].gwStr + '</tspan>';
-                        }}
-                    }}
+      const isRel = state.calMode === "rel";
+      const isCs = metricType === "cs";
 
-                    if (activeItems.length > 1) {{
-                        var activeYs = activeItems.map(function(item) {{ return item.yVal; }}).sort(function(a, b) {{ return a - b; }});
+      const rows = TEAMS.map(t => {
+        const tFix = CALENDAR.fixtures[t.code] || {};
+        const cells = {};
+        let sum = 0;
+        let cnt = 0;
+        gws.forEach(gw => {
+          const arr = tFix[String(gw)] || [];
+          if (!arr.length) {
+            cells[gw] = { val: null, text: "BGW", opp: "" };
+          } else {
+            let val = 0;
+            if (isRel) {
+              val = arr.reduce((acc, f) => acc + (isCs ? f.cs_rel : f.xg_rel), 0) / arr.length;
+            } else if (isCs) {
+              const pFail = arr.reduce((acc, f) => acc * (1 - f.cs / 100), 1);
+              val = (1 - pFail) * 100;
+            } else {
+              val = arr.reduce((acc, f) => acc + f.xg, 0);
+            }
+            const oppStr = arr.map(f => f.home ? f.opp.toUpperCase() : f.opp.toLowerCase()).join(", ");
+            const text = isRel ? val.toFixed(2) : (isCs ? `${val.toFixed(1)}%` : val.toFixed(2));
+            cells[gw] = { val, text, opp: oppStr };
+            sum += val;
+            cnt += 1;
+          }
+        });
+        const avg = cnt ? (sum / gws.length) : 0;
+        return { code: t.code, name: t.name, cells, avg };
+      });
 
-                        activeItems.sort(function(a, b) {{
-                            return isDefense ? (a.val - b.val) : (b.val - a.val);
-                        }});
+      const allVals = rows.flatMap(r => gws.map(gw => r.cells[gw].val).filter(v => v !== null));
+      const vMin = allVals.length ? Math.min(...allVals) : 0;
+      const vMax = allVals.length ? Math.max(...allVals) : 1;
+      const avgMin = Math.min(...rows.map(r => r.avg));
+      const avgMax = Math.max(...rows.map(r => r.avg));
 
-                        activeItems.forEach(function(item, idx) {{
-                            var newTr = 'translate(' + item.xVal + ',' + activeYs[idx] + ')';
-                            item.node.setAttribute('transform', newTr);
-                            groups.appendChild(item.node);
-                        }});
-                    }}
-                }});
-            }} catch(e) {{}}
-        }}
+      rows.sort((a, b) => {
+        let va, vb;
+        if (state.calSortKey === "team") {
+          return state.calSortAsc ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name);
+        } else if (state.calSortKey.startsWith("gw:")) {
+          const g = Number(state.calSortKey.split(":")[1]);
+          va = a.cells[g]?.val ?? -999;
+          vb = b.cells[g]?.val ?? -999;
+        } else {
+          va = a.avg;
+          vb = b.avg;
+        }
+        return state.calSortAsc ? va - vb : vb - va;
+      });
 
-        function alignHeaderControls() {{
-            try {{
-                var doc = window.parent.document || document;
+      const sArr = (k) => state.calSortKey === k ? (state.calSortAsc ? " ▲" : " ▼") : "";
+      const title = isCs
+        ? (isRel ? "Clean Sheets (Relative)" : "Clean Sheets %")
+        : (isRel ? "Projected Goals (Relative)" : "Projected Goals (xG)");
 
-                // Align Refresh button
-                var btns = doc.querySelectorAll('.stButton button, [data-testid="stButton"] button');
-                btns.forEach(function(btn) {{
-                    if (btn.innerText && btn.innerText.includes('🔄')) {{
-                        var btnDiv = btn.closest('.stButton') || btn.closest('[data-testid="stButton"]');
-                        if (btnDiv) {{
-                            btnDiv.style.setProperty('margin-top', '27px', 'important');
-                            btnDiv.style.setProperty('margin-bottom', '0px', 'important');
-                            btnDiv.style.setProperty('padding-top', '0px', 'important');
-                            btnDiv.style.setProperty('padding-bottom', '0px', 'important');
-                        }}
-                        btn.style.setProperty('height', '38px', 'important');
-                        btn.style.setProperty('min-height', '38px', 'important');
-                        btn.style.setProperty('max-height', '38px', 'important');
-                        btn.style.setProperty('padding', '0px', 'important');
-                        btn.style.setProperty('margin', '0px', 'important');
-                        btn.style.setProperty('display', 'flex', 'important');
-                        btn.style.setProperty('align-items', 'center', 'important');
-                        btn.style.setProperty('justify-content', 'center', 'important');
-                        btn.style.setProperty('overflow', 'hidden', 'important');
-                        btn.style.setProperty('border', 'none', 'important');
-                        btn.style.setProperty('border-color', 'transparent', 'important');
-                        btn.style.setProperty('background', 'transparent', 'important');
-                        btn.style.setProperty('box-shadow', 'none', 'important');
-                        btn.style.setProperty('outline', 'none', 'important');
-                        
-                        var pEl = btn.querySelector('p') || btn.querySelector('div') || btn.querySelector('span');
-                        if (pEl) {{
-                            pEl.style.setProperty('font-size', '1.85rem', 'important');
-                            pEl.style.setProperty('line-height', '1', 'important');
-                            pEl.style.setProperty('margin', '0px', 'important');
-                            pEl.style.setProperty('padding', '0px', 'important');
-                            pEl.style.setProperty('display', 'flex', 'important');
-                            pEl.style.setProperty('align-items', 'center', 'important');
-                            pEl.style.setProperty('justify-content', 'center', 'important');
-                            pEl.style.setProperty('transform', 'scale(1.28)', 'important');
-                        }}
-                    }}
-                }});
-            }} catch(e) {{}}
-        }}
+      return `
+        <div style="margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <b style="font-size:14px;">${title}</b>
+          <span class="pill">UPPER = Home · lower = Away · Click header to sort</span>
+        </div>
+        <div class="cal-scroll">
+          <table class="cal-tbl">
+            <thead>
+              <tr>
+                <th class="sticky-col" data-csort="team">Team${sArr("team")}</th>
+                ${gws.map(gw => `<th data-csort="gw:${gw}">GW${gw}${sArr("gw:" + gw)}</th>`).join("")}
+                <th data-csort="avg">Avg${sArr("avg")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rows.map(r => `
+                <tr>
+                  <td class="sticky-col">
+                    <span class="desk-inline"><span class="team-dot" style="background:${teamColor(r.code)};"></span>${r.name}</span>
+                    <span class="mob-inline">${r.code}</span>
+                  </td>
+                  ${gws.map(gw => {
+                    const c = r.cells[gw];
+                    if (c.val === null) return `<td style="color:var(--muted);">BGW</td>`;
+                    return `<td style="background:${heatBg(c.val, vMin, vMax)};"><div class="cal-val">${c.text}</div><div class="cal-opp">${c.opp}</div></td>`;
+                  }).join("")}
+                  <td class="avg-cell" style="background:${heatBg(r.avg, avgMin, avgMax)};">
+                    ${isRel ? r.avg.toFixed(2) : (isCs ? r.avg.toFixed(1) + "%" : r.avg.toFixed(2))}
+                  </td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
 
-        setInterval(function() {{
-            sortHoverBoxes();
-            updateChartColors();
-            alignHeaderControls();
-        }}, 60);
-    }})();
-    </script>
-    """
-    st.html(js_hover_sorter, unsafe_allow_javascript=True)
-else:
-    st.info("No historical data available for selected filters.")
+    function renderCalendarTab() {
+      const startMin = CALENDAR.active_gw || 1;
+      const maxGw = CALENDAR.max_gw || 38;
+      const gwOpts = [];
+      for (let g = startMin; g <= maxGw; g++) gwOpts.push(g);
 
+      return `
+        <div class="card panel">
+          <div class="ctrl-row">
+            <div class="ctrl-group">
+              <div class="seg">
+                <button type="button" class="${state.calMetric === "xg" ? "active" : ""}" data-cal-metric="xg">Goals (xG)</button>
+                <button type="button" class="${state.calMetric === "cs" ? "active" : ""}" data-cal-metric="cs">Clean Sheets %</button>
+                <button type="button" class="${state.calMetric === "both" ? "active" : ""}" data-cal-metric="both">Both</button>
+              </div>
+              <div class="seg">
+                <button type="button" class="${state.calMode === "abs" ? "active" : ""}" data-cal-mode="abs">Absolute</button>
+                <button type="button" class="${state.calMode === "rel" ? "active" : ""}" data-cal-mode="rel">Relative</button>
+              </div>
+            </div>
+            <div class="ctrl-group">
+              <label style="font-size:12px;color:var(--muted);font-weight:700;">Start GW
+                <select id="sel-cal-gw" class="sel">${gwOpts.map(g => `<option value="${g}" ${g === state.calStartGw ? "selected" : ""}>GW ${g}</option>`).join("")}</select>
+              </label>
+              <label style="font-size:12px;color:var(--muted);font-weight:700;">Horizon
+                <select id="sel-cal-hor" class="sel">${[3, 5, 8, 12].map(h => `<option value="${h}" ${h === state.calHorizon ? "selected" : ""}>${h} GWs</option>`).join("")}</select>
+              </label>
+            </div>
+          </div>
 
+          ${state.calMetric === "both"
+            ? `${buildCalTableHTML("xg")}<div class="cal-split">${buildCalTableHTML("cs")}</div>`
+            : buildCalTableHTML(state.calMetric)}
+        </div>
+      `;
+    }
 
+    function renderHistoryTab() {
+      const metricKey = state.histMetric; // ovr | att | def
+      const selected = new Set(state.histTeams);
+      const allDatesSet = new Set();
 
+      const minDate = state.histRange === "season"
+        ? "2026-07-01"
+        : state.histRange === "12m"
+          ? new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10)
+          : "2000-01-01";
+
+      const seriesByTeam = {};
+      TEAMS.forEach(t => {
+        if (!selected.has(t.code)) return;
+        const pts = (HISTORY[t.code] || []).filter(p => p.d >= minDate);
+        if (pts.length) {
+          seriesByTeam[t.code] = pts;
+          pts.forEach(p => allDatesSet.add(p.d));
+        }
+      });
+
+      const dates = Array.from(allDatesSet).sort();
+      const W = 900, H = 310, PL = 46, PR = 78, PT = 18, PB = 28;
+      const pw = W - PL - PR, ph = H - PT - PB;
+
+      const allY = Object.values(seriesByTeam).flat().map(p => p[metricKey]);
+      const yMinRaw = allY.length ? Math.min(...allY) : 0;
+      const yMaxRaw = allY.length ? Math.max(...allY) : 2;
+      const padY = Math.max(0.08, (yMaxRaw - yMinRaw) * 0.1);
+      const yMin = yMinRaw - padY, yMax = yMaxRaw + padY;
+
+      const xPos = (d) => {
+        if (dates.length <= 1) return PL + pw / 2;
+        return PL + (dates.indexOf(d) / (dates.length - 1)) * pw;
+      };
+      const yPos = (v) => PT + (1 - (v - yMin) / (yMax - yMin || 1)) * ph;
+
+      const yTicks = [0, 0.25, 0.5, 0.75, 1].map(t => yMin + t * (yMax - yMin));
+      const xTickIdx = dates.length > 1
+        ? [0, Math.floor((dates.length - 1) * 0.25), Math.floor((dates.length - 1) * 0.5), Math.floor((dates.length - 1) * 0.75), dates.length - 1]
+        : [0];
+
+      // End labels sorted without overlap
+      const endLabels = Object.entries(seriesByTeam).map(([code, pts]) => {
+        const last = pts[pts.length - 1];
+        return { code, val: last[metricKey], y: yPos(last[metricKey]), color: teamColor(code) };
+      }).sort((a, b) => a.y - b.y);
+      for (let i = 1; i < endLabels.length; i++) {
+        if (endLabels[i].y - endLabels[i - 1].y < 13) endLabels[i].y = endLabels[i - 1].y + 13;
+      }
+
+      const hoverIdx = state.histHoverIdx != null && state.histHoverIdx < dates.length ? state.histHoverIdx : dates.length - 1;
+      const hoverDate = dates[hoverIdx] || "";
+
+      const hoverRows = Object.entries(seriesByTeam).map(([code, pts]) => {
+        const exact = pts.findLast(p => p.d <= hoverDate) || pts[0];
+        return { code, val: exact[metricKey], color: teamColor(code) };
+      }).sort((a, b) => metricKey === "def" ? a.val - b.val : b.val - a.val);
+
+      return `
+        <div class="card panel">
+          <div class="ctrl-row">
+            <div class="ctrl-group">
+              <div class="seg">
+                <button type="button" class="${state.histMetric === "ovr" ? "active" : ""}" data-hm="ovr">Overall</button>
+                <button type="button" class="${state.histMetric === "att" ? "active" : ""}" data-hm="att">Attack</button>
+                <button type="button" class="${state.histMetric === "def" ? "active" : ""}" data-hm="def">Defence</button>
+              </div>
+              <div class="seg">
+                <button type="button" class="${state.histRange === "season" ? "active" : ""}" data-hr="season">This Season</button>
+                <button type="button" class="${state.histRange === "12m" ? "active" : ""}" data-hr="12m">12M</button>
+                <button type="button" class="${state.histRange === "all" ? "active" : ""}" data-hr="all">All</button>
+              </div>
+            </div>
+            <div class="ctrl-group">
+              <button type="button" class="pill pill-btn" id="btn-h-top6">Top 6</button>
+              <button type="button" class="pill pill-btn" id="btn-h-all">All (20)</button>
+              <button type="button" class="pill pill-btn" id="btn-h-clr">Clear</button>
+            </div>
+          </div>
+
+          <div class="chips-wrap">
+            ${TEAMS.map(t => `
+              <button type="button" class="chip ${selected.has(t.code) ? "on" : ""}" data-htoggle="${t.code}">
+                <span class="team-dot" style="background:${teamColor(t.code)};margin-right:0;"></span>
+                <span>${t.code}</span>
+              </button>
+            `).join("")}
+          </div>
+
+          ${dates.length ? `
+            <div class="svg-stage">
+              <svg id="hist-svg" viewBox="0 0 ${W} ${H}" data-n="${dates.length}" style="width:100%;height:auto;display:block;cursor:crosshair;">
+                ${yTicks.map(v => `
+                  <line x1="${PL}" y1="${yPos(v).toFixed(1)}" x2="${W - PR}" y2="${yPos(v).toFixed(1)}" stroke="currentColor" stroke-opacity="0.10"/>
+                  <text x="${PL - 6}" y="${(yPos(v) + 3.5).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="10.5">${v.toFixed(2)}</text>
+                `).join("")}
+                ${metricKey === "ovr" && yMin < 0 && yMax > 0 ? `<line x1="${PL}" y1="${yPos(0).toFixed(1)}" x2="${W - PR}" y2="${yPos(0).toFixed(1)}" stroke="var(--muted)" stroke-opacity="0.45" stroke-dasharray="4 4"/>` : ""}
+                ${xTickIdx.map(i => `
+                  <text x="${xPos(dates[i]).toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="var(--muted)" font-size="10.5">${dates[i].slice(2)}</text>
+                `).join("")}
+                ${hoverDate ? `<line x1="${xPos(hoverDate).toFixed(1)}" y1="${PT}" x2="${xPos(hoverDate).toFixed(1)}" y2="${PT + ph}" stroke="var(--primary)" stroke-opacity="0.55" stroke-dasharray="3 3"/>` : ""}
+                ${Object.entries(seriesByTeam).map(([code, pts]) => {
+                  const poly = pts.map(p => `${xPos(p.d).toFixed(1)},${yPos(p[metricKey]).toFixed(1)}`).join(" ");
+                  return `<polyline fill="none" stroke="${teamColor(code)}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" points="${poly}"/>`;
+                }).join("")}
+                ${endLabels.map(el => `
+                  <text x="${W - PR + 6}" y="${Math.max(PT + 10, Math.min(PT + ph, el.y + 3)).toFixed(1)}" fill="${el.color}" font-size="10.5" font-weight="800">${el.code} ${el.val.toFixed(2)}</text>
+                `).join("")}
+              </svg>
+            </div>
+            <div class="chart-tooltip">
+              <span style="color:var(--muted);font-weight:700;">Date: <b style="color:var(--text)">${hoverDate}</b></span>
+              ${hoverRows.map(r => `<span><span class="team-dot" style="background:${r.color};margin-right:3px;"></span><b>${r.code}</b> ${r.val.toFixed(2)}</span>`).join("")}
+            </div>
+          ` : `<div style="color:var(--muted);padding:16px 0;">Select at least one team above to view rating history.</div>`}
+        </div>
+      `;
+    }
+
+    function renderQuadrantTab() {
+      const W = 760, H = 420, PL = 52, PR = 28, PT = 24, PB = 42;
+      const pw = W - PL - PR, ph = H - PT - PB;
+      const atts = TEAMS.map(t => t.att);
+      const defs = TEAMS.map(t => t.def);
+      const avgAtt = atts.reduce((a, b) => a + b, 0) / (atts.length || 1);
+      const avgDef = defs.reduce((a, b) => a + b, 0) / (defs.length || 1);
+
+      const attMin = Math.min(...atts) - 0.12, attMax = Math.max(...atts) + 0.12;
+      const defMin = Math.min(...defs) - 0.10, defMax = Math.max(...defs) + 0.10;
+
+      // X-axis inverted: smaller Defence Rating (stronger defence) goes to the RIGHT!
+      const xPos = (defV) => PL + ((defMax - defV) / (defMax - defMin || 1)) * pw;
+      const yPos = (attV) => PT + (1 - (attV - attMin) / (attMax - attMin || 1)) * ph;
+
+      const avgX = xPos(avgDef);
+      const avgY = yPos(avgAtt);
+
+      const sel = TEAM_MAP[state.quadSelected] || TEAMS[0];
+      const nextFixes = [];
+      if (sel) {
+        const tf = CALENDAR.fixtures[sel.code] || {};
+        for (let gw = CALENDAR.active_gw || 1; gw <= (CALENDAR.max_gw || 38) && nextFixes.length < 4; gw++) {
+          (tf[String(gw)] || []).forEach(f => nextFixes.push({ gw, ...f }));
+        }
+      }
+
+      return `
+        <div class="card panel">
+          <div class="panel-head">
+            <div class="panel-title">League Chart — Attack vs Defence Quadrant</div>
+            <span class="pill">Top-Right = Elite · Click dot for details</span>
+          </div>
+          <div class="quad-layout">
+            <div class="svg-stage">
+              <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">
+                <!-- Elite quadrant highlight -->
+                <rect x="${avgX.toFixed(1)}" y="${PT}" width="${(W - PR - avgX).toFixed(1)}" height="${(avgY - PT).toFixed(1)}" fill="rgba(16, 185, 129, 0.08)" rx="6"/>
+                <line x1="${avgX.toFixed(1)}" y1="${PT}" x2="${avgX.toFixed(1)}" y2="${PT + ph}" stroke="var(--muted)" stroke-opacity="0.45" stroke-dasharray="4 4"/>
+                <line x1="${PL}" y1="${avgY.toFixed(1)}" x2="${W - PR}" y2="${avgY.toFixed(1)}" stroke="var(--muted)" stroke-opacity="0.45" stroke-dasharray="4 4"/>
+
+                <!-- Axis border & quadrant labels -->
+                <rect x="${PL}" y="${PT}" width="${pw}" height="${ph}" fill="none" stroke="var(--border)" stroke-width="1"/>
+                <text x="${W - PR - 8}" y="${PT + 16}" text-anchor="end" fill="var(--green)" font-size="11" font-weight="800">ELITE (High Att · Strong Def)</text>
+                <text x="${PL + 8}" y="${PT + 16}" text-anchor="start" fill="var(--amber)" font-size="11" font-weight="700">OPEN (High Att · Leaky Def)</text>
+                <text x="${W - PR - 8}" y="${PT + ph - 8}" text-anchor="end" fill="var(--primary)" font-size="11" font-weight="700">SOLID (Low Att · Strong Def)</text>
+                <text x="${PL + 8}" y="${PT + ph - 8}" text-anchor="start" fill="var(--red)" font-size="11" font-weight="700">STRUGGLING</text>
+
+                <!-- Axis titles -->
+                <text x="${PL + pw / 2}" y="${H - 10}" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-weight="700">Defence Rating (Lower / Stronger Defence →)</text>
+                <text x="16" y="${PT + ph / 2}" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-weight="700" transform="rotate(-90 16 ${PT + ph / 2})">Attack Rating (Higher / Stronger Attack →)</text>
+
+                ${TEAMS.map(t => {
+                  const cx = xPos(t.def), cy = yPos(t.att);
+                  const isSel = sel && t.code === sel.code;
+                  const c = teamColor(t.code);
+                  return `
+                    <g data-qteam="${t.code}" style="cursor:pointer;">
+                      ${isSel ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="12" fill="none" stroke="var(--primary)" stroke-width="2.2"/>` : ""}
+                      <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${isSel ? 7.5 : 6}" fill="${c}" stroke="var(--card)" stroke-width="1.5"/>
+                      <text x="${(cx + 8).toFixed(1)}" y="${(cy + 3.5).toFixed(1)}" fill="var(--text)" font-size="${isSel ? 11.5 : 10.2}" font-weight="${isSel ? 900 : 700}">${t.code}</text>
+                    </g>
+                  `;
+                }).join("")}
+              </svg>
+            </div>
+
+            ${sel ? `
+              <div class="team-detail-card">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                  <div style="font-size:16px;font-weight:900;">
+                    <span class="team-dot" style="background:${teamColor(sel.code)};width:10px;height:10px;"></span>${sel.name}
+                  </div>
+                  <span class="pill" style="color:var(--primary);border-color:var(--primary);">#${sel.ovr_rank} Overall</span>
+                </div>
+                <div class="stat-3">
+                  <div class="stat-box"><div class="l">Attack</div><div class="v">${sel.att.toFixed(2)}</div><div class="r">#${sel.att_rank}</div></div>
+                  <div class="stat-box"><div class="l">Defence</div><div class="v">${sel.def.toFixed(2)}</div><div class="r">#${sel.def_rank}</div></div>
+                  <div class="stat-box"><div class="l">Overall</div><div class="v">${sel.overall >= 0 ? "+" : ""}${sel.overall.toFixed(2)}</div><div class="r">#${sel.ovr_rank}</div></div>
+                </div>
+                <div style="font-size:12px;font-weight:800;margin-top:2px;">Next Upcoming Fixtures</div>
+                ${nextFixes.length ? nextFixes.map(f => `
+                  <div style="display:flex;justify-content:space-between;align-items:center;padding:5px 8px;border-radius:7px;background:var(--card);border:1px solid var(--border);font-size:11.5px;">
+                    <span><b>GW${f.gw}</b> · ${f.home ? f.opp.toUpperCase() + " (H)" : f.opp.toLowerCase() + " (A)"}</span>
+                    <span>xG <b>${f.xg.toFixed(2)}</b> · CS <b>${f.cs.toFixed(1)}%</b></span>
+                  </div>
+                `).join("") : `<div style="color:var(--muted);font-size:12px;">No upcoming fixtures found.</div>`}
+              </div>
+            ` : ""}
+          </div>
+        </div>
+      `;
+    }
+
+    function render() {
+      const app = document.getElementById("app");
+      let bodyHtml = "";
+      if (state.activeTab === "overview") bodyHtml = renderOverviewTab();
+      else if (state.activeTab === "calendar") bodyHtml = renderCalendarTab();
+      else if (state.activeTab === "history") bodyHtml = renderHistoryTab();
+      else bodyHtml = renderQuadrantTab();
+
+      app.innerHTML = `
+        <section class="card nav-bar">
+          <div class="tabs-wrap">
+            <button type="button" class="tab-btn ${state.activeTab === "overview" ? "active" : ""}" data-tab="overview">Team Strength &amp; Matches</button>
+            <button type="button" class="tab-btn ${state.activeTab === "calendar" ? "active" : ""}" data-tab="calendar">Calendar</button>
+            <button type="button" class="tab-btn ${state.activeTab === "history" ? "active" : ""}" data-tab="history">Ratings History</button>
+            <button type="button" class="tab-btn ${state.activeTab === "quadrant" ? "active" : ""}" data-tab="quadrant">League Chart</button>
+          </div>
+          <div class="upd-meta">Updated: <b>${BUNDLE.last_updated}</b></div>
+        </section>
+        ${bodyHtml}
+      `;
+      updateFrameHeight();
+    }
+
+    document.addEventListener("click", (e) => {
+      const tabBtn = e.target.closest("[data-tab]");
+      if (tabBtn) { state.activeTab = tabBtn.dataset.tab; render(); return; }
+
+      const rsort = e.target.closest("[data-rsort]");
+      if (rsort) {
+        const col = rsort.dataset.rsort;
+        if (state.sortRatingCol === col) state.sortRatingAsc = !state.sortRatingAsc;
+        else { state.sortRatingCol = col; state.sortRatingAsc = (col === "def" || col === "name"); }
+        render(); return;
+      }
+
+      if (e.target.closest("#btn-clear-hl")) { state.hlTeam = null; render(); return; }
+      const hlRow = e.target.closest("[data-hl-team]");
+      if (hlRow) {
+        const c = hlRow.dataset.hlTeam;
+        state.hlTeam = (state.hlTeam === c) ? null : c;
+        render(); return;
+      }
+
+      const calMet = e.target.closest("[data-cal-metric]");
+      if (calMet) { state.calMetric = calMet.dataset.calMetric; render(); return; }
+      const calMode = e.target.closest("[data-cal-mode]");
+      if (calMode) { state.calMode = calMode.dataset.calMode; render(); return; }
+      const csort = e.target.closest("[data-csort]");
+      if (csort) {
+        const k = csort.dataset.csort;
+        if (state.calSortKey === k) state.calSortAsc = !state.calSortAsc;
+        else { state.calSortKey = k; state.calSortAsc = (k === "team"); }
+        render(); return;
+      }
+
+      const hm = e.target.closest("[data-hm]");
+      if (hm) { state.histMetric = hm.dataset.hm; render(); return; }
+      const hr = e.target.closest("[data-hr]");
+      if (hr) { state.histRange = hr.dataset.hr; state.histHoverIdx = null; render(); return; }
+      const htog = e.target.closest("[data-htoggle]");
+      if (htog) {
+        const code = htog.dataset.htoggle;
+        const s = new Set(state.histTeams);
+        if (s.has(code)) s.delete(code); else s.add(code);
+        state.histTeams = Array.from(s);
+        render(); return;
+      }
+      if (e.target.closest("#btn-h-top6")) { state.histTeams = TEAMS.slice(0, 6).map(t => t.code); render(); return; }
+      if (e.target.closest("#btn-h-all")) { state.histTeams = TEAMS.map(t => t.code); render(); return; }
+      if (e.target.closest("#btn-h-clr")) { state.histTeams = []; render(); return; }
+
+      const qt = e.target.closest("[data-qteam]");
+      if (qt) { state.quadSelected = qt.dataset.qteam; render(); return; }
+    });
+
+    document.addEventListener("change", (e) => {
+      if (e.target.id === "sel-cal-gw") { state.calStartGw = Number(e.target.value); render(); }
+      else if (e.target.id === "sel-cal-hor") { state.calHorizon = Number(e.target.value); render(); }
+    });
+
+    document.addEventListener("mousemove", (e) => {
+      const svg = e.target.closest("#hist-svg");
+      if (!svg) return;
+      const n = Number(svg.dataset.n || 0);
+      if (n <= 1) return;
+      const rect = svg.getBoundingClientRect();
+      const relX = (e.clientX - rect.left) / rect.width;
+      const frac = Math.max(0, Math.min(1, (relX * 900 - 46) / (900 - 46 - 78)));
+      const idx = Math.round(frac * (n - 1));
+      if (idx !== state.histHoverIdx) {
+        state.histHoverIdx = idx;
+        render();
+      }
+    });
+
+    window.addEventListener("resize", () => updateFrameHeight());
+    applyTheme(false);
+    try {
+      const obs = new ResizeObserver(() => updateFrameHeight());
+      obs.observe(document.getElementById("app"));
+      const pObs = new MutationObserver(() => applyTheme(true));
+      pObs.observe(window.parent.document.documentElement, { attributes: true, attributeFilter: ["class", "style"] });
+      pObs.observe(window.parent.document.body, { attributes: true, attributeFilter: ["class", "style"] });
+      const stApp = window.parent.document.querySelector('[data-testid="stApp"]');
+      if (stApp) pObs.observe(stApp, { attributes: true, attributeFilter: ["class", "style"] });
+    } catch (_) {}
+    setInterval(() => applyTheme(true), 1000);
+
+    render();
+  </script>
+</body>
+</html>
+"""
+
+rendered_html = HTML_TEMPLATE.replace("__BUNDLE_JSON__", bundle_json)
+components.html(rendered_html, height=900, scrolling=False)
