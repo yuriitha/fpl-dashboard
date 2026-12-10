@@ -1193,7 +1193,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 3.5px;
     justify-content: flex-start;
     overflow-y: auto;
   }
@@ -1203,12 +1203,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     justify-content: space-between;
     align-items: center;
     gap: 6px;
-    padding: 6px 8px;
-    border-radius: 8px;
+    padding: 4px 7px;
+    border-radius: 7px;
     background: var(--card);
     border: 1px solid var(--border);
     color: var(--text);
-    font-size: 11.5px;
+    font-size: 11px;
     cursor: pointer;
     text-align: left;
     transition: border-color 0.14s, background 0.14s;
@@ -1238,8 +1238,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
   .q-fix-ha.h { color: var(--green); background: rgba(16, 185, 129, 0.14); }
   .q-fix-ha.a { color: var(--amber); background: rgba(217, 119, 6, 0.14); }
-  .q-fix-r { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; font-size: 10.8px; }
-  .q-fix-r .hm-pill { min-width: 40px; padding: 2px 5px; font-size: 10.8px; text-align: center; }
+  .q-fix-r { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; font-size: 10.5px; }
+  .q-fix-r .hm-pill { min-width: 38px; padding: 1.5px 5px; font-size: 10.5px; text-align: center; }
 
   .desk-inline { display: inline; }
   .mob-inline { display: none; }
@@ -1298,6 +1298,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .cal-gw-hide { display: none; }
     .seg button, select.sel { font-size: 11px; padding: 4px 7px; }
     .chip { font-size: 10.5px; padding: 3px 6px; }
+    .quad-stage { padding: 2px; }
+    .team-detail-card { padding: 9px 10px; gap: 6px; }
   }
   @media (max-width: 375px) {
     .ratings-tbl { font-size: 11.2px !important; }
@@ -2070,15 +2072,15 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         catch (_) { return window.innerHeight || 820; }
       })();
       const quadH = isMob
-        ? Math.max(320, Math.min(400, vpH - 170))
+        ? Math.max(350, Math.min(440, vpH - 135))
         : Math.max(520, Math.min(760, vpH - 145));
 
-      const W = isMob ? 420 : 880;
-      const H = isMob ? 390 : 620;
-      const PL = isMob ? 44 : 54;
-      const PR = isMob ? 14 : 22;
-      const PT = isMob ? 18 : 22;
-      const PB = isMob ? 42 : 46;
+      const W = isMob ? 400 : 880;
+      const H = isMob ? 376 : 620;
+      const PL = isMob ? 26 : 54;
+      const PR = isMob ? 6 : 22;
+      const PT = isMob ? 16 : 22;
+      const PB = isMob ? 26 : 46;
       const pw = W - PL - PR, ph = H - PT - PB;
 
       const atts = TEAMS.map(t => t.att);
@@ -2135,7 +2137,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
 
       const sel = TEAM_MAP[state.quadSelected] || TEAMS[0];
-      const fixLimit = isMob ? 8 : Math.max(6, Math.min(12, Math.floor((quadH - 165) / 40)));
+      const fixLimit = isMob ? 12 : Math.max(10, Math.min(16, Math.floor((quadH - 150) / 33)));
       const nextFixes = [];
       if (sel) {
         const tf = CALENDAR.fixtures[sel.code] || {};
@@ -2157,15 +2159,18 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             <div class="svg-stage quad-stage" style="height:${quadH}px;">
               <div id="quad-tip" class="quad-tip"></div>
               <svg id="quad-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" style="width:100%;height:100%;display:block;">
-                <rect x="${avgX.toFixed(1)}" y="${PT}" width="${(W - PR - avgX).toFixed(1)}" height="${(avgY - PT).toFixed(1)}" fill="rgba(16, 185, 129, 0.08)" rx="6"/>
+                <rect x="${avgX.toFixed(1)}" y="${PT}" width="${(W - PR - avgX).toFixed(1)}" height="${(avgY - PT).toFixed(1)}" fill="rgba(16, 185, 129, 0.08)"/>
+                <rect x="${PL}" y="${PT}" width="${(avgX - PL).toFixed(1)}" height="${(avgY - PT).toFixed(1)}" fill="rgba(217, 119, 6, 0.07)"/>
+                <rect x="${avgX.toFixed(1)}" y="${avgY.toFixed(1)}" width="${(W - PR - avgX).toFixed(1)}" height="${(PT + ph - avgY).toFixed(1)}" fill="rgba(2, 132, 199, 0.07)"/>
+                <rect x="${PL}" y="${avgY.toFixed(1)}" width="${(avgX - PL).toFixed(1)}" height="${(PT + ph - avgY).toFixed(1)}" fill="rgba(225, 29, 72, 0.065)"/>
 
                 ${yTicks.map(v => `
                   <line x1="${PL}" y1="${yPos(v).toFixed(1)}" x2="${W - PR}" y2="${yPos(v).toFixed(1)}" stroke="currentColor" stroke-opacity="0.07"/>
-                  <text x="${PL - 7}" y="${(yPos(v) + 3.5).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="${isMob ? 9.5 : 10.5}">${v.toFixed(1)}</text>
+                  <text x="${PL - (isMob ? 4 : 7)}" y="${(yPos(v) + 3.5).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="${isMob ? 9.2 : 10.5}">${v.toFixed(1)}</text>
                 `).join("")}
                 ${xTicks.map(v => `
                   <line x1="${xPos(v).toFixed(1)}" y1="${PT}" x2="${xPos(v).toFixed(1)}" y2="${PT + ph}" stroke="currentColor" stroke-opacity="0.07"/>
-                  <text x="${xPos(v).toFixed(1)}" y="${PT + ph + 15}" text-anchor="middle" fill="var(--muted)" font-size="${isMob ? 9.5 : 10.5}">${v.toFixed(1)}</text>
+                  <text x="${xPos(v).toFixed(1)}" y="${PT + ph + (isMob ? 12 : 15)}" text-anchor="middle" fill="var(--muted)" font-size="${isMob ? 9.2 : 10.5}">${v.toFixed(1)}</text>
                 `).join("")}
 
                 <line x1="${avgX.toFixed(1)}" y1="${PT}" x2="${avgX.toFixed(1)}" y2="${PT + ph}" stroke="var(--muted)" stroke-opacity="0.45" stroke-dasharray="4 4"/>
@@ -2177,8 +2182,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 <text x="${W - PR - 8}" y="${PT + ph - 8}" text-anchor="end" fill="var(--primary)" font-size="${isMob ? 10.5 : 12}" font-weight="800">Solid</text>
                 <text x="${PL + 8}" y="${PT + ph - 8}" text-anchor="start" fill="var(--red)" font-size="${isMob ? 10.5 : 12}" font-weight="800">Weak</text>
 
-                <text x="${PL + pw / 2}" y="${H - 7}" text-anchor="middle" fill="var(--muted)" font-size="${isMob ? 10 : 11.5}" font-weight="700">Defence Rating (Lower / Stronger →)</text>
-                <text x="13" y="${PT + ph / 2}" text-anchor="middle" fill="var(--muted)" font-size="${isMob ? 10 : 11.5}" font-weight="700" transform="rotate(-90 13 ${PT + ph / 2})">Attack Rating (Higher / Stronger →)</text>
+                ${isMob
+                  ? `<text x="${PL}" y="${PT - 4}" text-anchor="start" fill="var(--muted)" font-size="9.5" font-weight="700">Attack →</text>
+                     <text x="${W - PR}" y="${H - 3}" text-anchor="end" fill="var(--muted)" font-size="9.5" font-weight="700">Defence →</text>`
+                  : `<text x="${PL + pw / 2}" y="${H - 7}" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-weight="700">Defence Rating (Lower / Stronger →)</text>
+                     <text x="13" y="${PT + ph / 2}" text-anchor="middle" fill="var(--muted)" font-size="11.5" font-weight="700" transform="rotate(-90 13 ${PT + ph / 2})">Attack Rating (Higher / Stronger →)</text>`}
 
                 ${nodes.map(({ t, tx, ty, cx, cy }) => {
                   const isSel = sel && t.code === sel.code;
