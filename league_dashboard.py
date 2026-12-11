@@ -1768,15 +1768,20 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .stat-box .v { font-size: 14px; font-weight: 900; }
   .stat-box .r { font-size: 10.5px; color: var(--primary); font-weight: 800; }
   .q-fix-list {
+    position: relative;
     flex: 1;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     gap: 4px;
     justify-content: flex-start;
     overflow-y: auto;
+    scrollbar-width: thin;
+    -webkit-overflow-scrolling: touch;
   }
   .q-fix-item {
     width: 100%;
+    flex-shrink: 0;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -1834,6 +1839,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
   .q-fix-bgw {
     width: 100%;
+    flex-shrink: 0;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -1854,6 +1860,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     color: var(--text);
   }
   .q-fix-list .q-sec-title {
+    flex-shrink: 0;
     margin-top: 0;
     padding: 3px 2px 1px;
   }
@@ -3431,18 +3438,16 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const selGwNum = Number(state.selectedGw) || (CALENDAR.active_gw || 1);
       const totalSlots = isMob ? 16 : Math.max(12, Math.min(18, Math.floor((quadH - 145) / 29)));
       const finishedFixes = [];
+      const gwsOrder = sd.gwList || [];
+      const selIdx = Math.max(0, gwsOrder.indexOf(gwKeyStr));
       if (sel) {
-        const gwsOrder = sd.gwList || [];
-        const selIdx = Math.max(0, gwsOrder.indexOf(gwKeyStr));
-        const gwsFromSel = gwsOrder.slice(selIdx);
-        for (let i = 0; i < gwsFromSel.length && finishedFixes.length < totalSlots; i++) {
-          const gw = String(gwsFromSel[i]);
+        for (let i = 0; i < gwsOrder.length; i++) {
+          const gw = String(gwsOrder[i]);
           const gwMatches = (sd.gwMatches && sd.gwMatches[gw]) || [];
           const teamPlayed = gwMatches.filter(m =>
             m && m.score && (m.home_code === sel.code || m.away_code === sel.code)
           );
           teamPlayed.forEach(m => {
-            if (finishedFixes.length >= totalSlots) return;
             const isHome = m.home_code === sel.code;
             const parts = String(m.score).split(/[-–:]/).map(s => parseInt(s.trim(), 10));
             const hg = parts[0];
@@ -3458,6 +3463,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             const dt = (m.date_short || "").split(" · ")[0];
             finishedFixes.push({
               gw,
+              gwIdx: i,
               opp: isHome ? m.away_code : m.home_code,
               home: isHome,
               dt,
@@ -3470,24 +3476,40 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           });
         }
       }
-      const upcomingLimit = sd.isCurrent ? (finishedFixes.length ? Math.max(0, totalSlots - 1 - finishedFixes.length) : totalSlots) : 0;
       const nextFixes = [];
-      if (sel && sd.isCurrent && upcomingLimit > 0) {
+      if (sel && sd.isCurrent) {
         const tf = CALENDAR.fixtures[sel.code] || {};
-        const startUpcomingGw = Math.max(CALENDAR.active_gw || 1, selGwNum);
-        for (let gw = startUpcomingGw; gw <= (CALENDAR.max_gw || 38) && nextFixes.length < upcomingLimit; gw++) {
+        const startUpcomingGw = CALENDAR.active_gw || 1;
+        for (let gw = startUpcomingGw; gw <= (CALENDAR.max_gw || 38); gw++) {
           const arr = tf[String(gw)] || [];
           if (!arr.length) {
             nextFixes.push({ gw, bgw: true });
           } else {
             arr.forEach(f => {
-              if (nextFixes.length < upcomingLimit) nextFixes.push({ gw, ...f, dgw: arr.length > 1 });
+              nextFixes.push({ gw, ...f, dgw: arr.length > 1 });
             });
           }
         }
       }
 
-      const mobFixCardStyle = isMob ? `min-height:${Math.max(360, vpH - 140)}px;` : `height:${quadH}px;`;
+      let anchorType = "none";
+      let anchorIdx = -1;
+      const finMatchIdx = finishedFixes.findIndex(f => f.gwIdx >= selIdx);
+      if (finMatchIdx >= 0) {
+        if (finMatchIdx === 0) { anchorType = "fin_head"; }
+        else { anchorType = "fin_item"; anchorIdx = finMatchIdx; }
+      } else if (sd.isCurrent && nextFixes.length) {
+        const nextMatchIdx = nextFixes.findIndex(f => f.gw >= selGwNum);
+        if (nextMatchIdx <= 0) { anchorType = "up_head"; }
+        else { anchorType = "up_item"; anchorIdx = nextMatchIdx; }
+      } else if (finishedFixes.length) {
+        const tailIdx = Math.max(0, finishedFixes.length - totalSlots);
+        if (tailIdx === 0) { anchorType = "fin_head"; }
+        else { anchorType = "fin_item"; anchorIdx = tailIdx; }
+      }
+
+      const mobFixH = Math.max(440, Math.min(580, Math.round(totalSlots * 27.5 + 115)));
+      const mobFixCardStyle = isMob ? `height:${mobFixH}px;` : `height:${quadH}px;`;
 
       return `
         <div class="card panel quad-panel">
@@ -3559,13 +3581,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   <div class="stat-box"><div class="l">Defence</div><div class="v-row"><span class="v">${sel.def.toFixed(2)}</span><span class="r">#${sel.def_rank}</span></div></div>
                   <div class="stat-box"><div class="l">Overall</div><div class="v-row"><span class="v">${sel.overall >= 0 ? "+" : ""}${sel.overall.toFixed(2)}</span><span class="r">#${sel.ovr_rank}</span></div></div>
                 </div>
-                <div class="q-sec-title">${(finishedFixes.length || !sd.isCurrent) ? "Finished Matches" : "Upcoming Fixtures"}</div>
-                <div class="q-fix-list">
-                  ${finishedFixes.map(f => {
+                <div id="q-fix-list" class="q-fix-list">
+                  ${finishedFixes.length ? `<div class="q-sec-title"${anchorType === "fin_head" ? ' data-qanchor="1"' : ""}>Finished Matches</div>` : ""}
+                  ${finishedFixes.map((f, idx) => {
                     const oppObj = ALL_TEAM_MAP[f.opp] || sd.teamMap[f.opp] || TEAM_MAP[f.opp];
                     const oppLabel = isMob ? f.opp : (oppObj ? oppObj.name : f.opp);
+                    const isAnchor = (anchorType === "fin_item" && idx === anchorIdx);
                     return `
-                      <button type="button" class="q-fix-item" data-qteam="${f.opp}" title="Inspect ${oppObj ? oppObj.name : f.opp}">
+                      <button type="button" class="q-fix-item" data-qteam="${f.opp}"${isAnchor ? ' data-qanchor="1"' : ""} title="Inspect ${oppObj ? oppObj.name : f.opp}">
                         <span class="q-fix-l">
                           <span class="q-fix-gw">${gwShortLabel(f.gw)}</span>
                           ${f.dgw ? '<span class="q-fix-dgw">DGW</span>' : ""}
@@ -3581,11 +3604,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                       </button>
                     `;
                   }).join("")}
-                  ${finishedFixes.length && upcomingLimit > 0 ? `<div class="q-sec-title">Upcoming Fixtures</div>` : ""}
-                  ${nextFixes.length ? nextFixes.map(f => {
+                  ${(sd.isCurrent && nextFixes.length) ? `<div class="q-sec-title"${anchorType === "up_head" ? ' data-qanchor="1"' : ""}>Upcoming Fixtures</div>` : ""}
+                  ${nextFixes.length ? nextFixes.map((f, idx) => {
+                    const isAnchor = (anchorType === "up_item" && idx === anchorIdx);
                     if (f.bgw) {
                       return `
-                        <div class="q-fix-bgw">
+                        <div class="q-fix-bgw"${isAnchor ? ' data-qanchor="1"' : ""}>
                           <span class="q-fix-l">
                             <span class="q-fix-gw">GW${f.gw}</span>
                             <span>Blank Gameweek</span>
@@ -3597,7 +3621,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                     const oppObj = ALL_TEAM_MAP[f.opp] || sd.teamMap[f.opp] || TEAM_MAP[f.opp];
                     const oppLabel = isMob ? f.opp : (oppObj ? oppObj.name : f.opp);
                     return `
-                      <button type="button" class="q-fix-item" data-qteam="${f.opp}" title="Inspect ${oppObj ? oppObj.name : f.opp}">
+                      <button type="button" class="q-fix-item" data-qteam="${f.opp}"${isAnchor ? ' data-qanchor="1"' : ""} title="Inspect ${oppObj ? oppObj.name : f.opp}">
                         <span class="q-fix-l">
                           <span class="q-fix-gw">GW${f.gw}</span>
                           ${f.dgw ? '<span class="q-fix-dgw">DGW</span>' : ""}
@@ -3674,6 +3698,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         </section>
         ${bodyHtml}
       `;
+      const qList = document.getElementById("q-fix-list");
+      if (qList) {
+        const anchor = qList.querySelector("[data-qanchor='1']");
+        if (anchor) qList.scrollTop = Math.max(0, anchor.offsetTop);
+      }
       updateFrameHeight();
     }
 
