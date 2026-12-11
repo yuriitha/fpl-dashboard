@@ -520,6 +520,23 @@ def build_bundle(df_all: pd.DataFrame, df_fix: pd.DataFrame, last_update_str: st
         ignore_index=True,
     ).dropna(subset=["att", "def"]).sort_values(["gw", "match_date"])
 
+    # Post-preseason starting ratings per team (pre-match rating from earliest match of the current season)
+    start_h = curr_rows[["match_date", "home_team_code", "home_rating_att", "home_rating_def"]].rename(
+        columns={"home_team_code": "code", "home_rating_att": "att", "home_rating_def": "def"}
+    )
+    start_a = curr_rows[["match_date", "away_team_code", "away_rating_att", "away_rating_def"]].rename(
+        columns={"away_team_code": "code", "away_rating_att": "att", "away_rating_def": "def"}
+    )
+    start_df = (
+        pd.concat([start_h, start_a], ignore_index=True)
+        .dropna(subset=["code", "att", "def"])
+        .sort_values("match_date")
+    )
+    season_start_ratings = {
+        str(c): (float(r["att"]), float(r["def"]))
+        for c, r in start_df.groupby("code").first().iterrows()
+    }
+
     gw_list = sorted(curr_rows_gw["gw"].unique().tolist())
     gw_matches = {}
     gw_ratings = {}
@@ -546,7 +563,7 @@ def build_bundle(df_all: pd.DataFrame, df_fix: pd.DataFrame, last_update_str: st
                     row_p = sub_p.loc[str(t_code)]
                     att_f, def_f = float(row_p["att"]), float(row_p["def"])
                 else:
-                    att_f, def_f = base_t["att"], base_t["def"]
+                    att_f, def_f = season_start_ratings.get(str(t_code), (base_t["att"], base_t["def"]))
                 entry = {
                     "code": base_t["code"],
                     "name": base_t["name"],
