@@ -261,7 +261,7 @@ def load_fixtures_model(fixtures_endpoint: str, fixtures_local_filename: str):
 
 
 @st.cache_data(ttl=86400)
-def load_historical_calendar(historical_slug: str) -> pd.DataFrame:
+def load_historical_calendar(historical_slug: str, cache_ver: int = 2) -> pd.DataFrame:
     if not historical_slug:
         return pd.DataFrame()
     try:
@@ -4175,7 +4175,7 @@ def render_league_page(
     try:
         df_raw, last_update_str = load_data(league_name, div_key, cache_ver=2)
         df_fixtures = load_fixtures_model(fixtures_endpoint, fixtures_local_filename)
-        df_hist_cal = load_historical_calendar(historical_slug) if historical_slug else pd.DataFrame()
+        df_hist_cal = load_historical_calendar(historical_slug, cache_ver=2) if historical_slug else pd.DataFrame()
         bundle = build_bundle(
             df_raw,
             df_fixtures,
