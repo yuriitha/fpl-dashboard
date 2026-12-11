@@ -1081,12 +1081,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .season-pill-grp {
     display: inline-flex;
     align-items: center;
+    gap: 2px;
     height: 30px;
     box-sizing: border-box;
     background: var(--card-2);
     border: 1px solid var(--border);
     border-radius: 9px;
-    padding: 2px 6px;
+    padding: 2px 3px;
   }
   select.sel-season-inline {
     border: none;
@@ -1897,7 +1898,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .tabs-wrap { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
     .tab-btn { padding: 6px 6px; font-size: 11.2px; text-align: center; }
     .nav-right { width: 100%; justify-content: space-between; flex-wrap: wrap; gap: 5px; }
-    .season-pill-grp { height: 26px; box-sizing: border-box; padding: 2px 5px; }
+    .season-pill-grp { height: 26px; box-sizing: border-box; padding: 2px 3px; }
     .gw-pill-grp { height: 26px; box-sizing: border-box; padding: 2px 3px; }
     select.sel-season-inline { font-size: 11.5px; padding: 2px 2px; }
     select.sel-gw-inline { font-size: 11.5px; padding: 2px 2px; }
@@ -3636,11 +3637,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       else bodyHtml = renderQuadrantTab();
 
       const showTopPickers = (state.activeTab === "overview" || state.activeTab === "quadrant");
+      const sIdx = AVAILABLE_SEASONS.indexOf(state.selectedSeason);
       const seasonCtrlHtml = (showTopPickers && AVAILABLE_SEASONS.length > 1) ? `
         <div class="season-pill-grp" title="Select Season">
+          <button type="button" class="gw-step" data-seasonstep="1" ${sIdx < 0 || sIdx >= AVAILABLE_SEASONS.length - 1 ? "disabled" : ""} title="Previous Season">◀</button>
           <select id="sel-tab1-season" class="sel-season-inline">
             ${AVAILABLE_SEASONS.map(s => `<option value="${s}" ${s === state.selectedSeason ? "selected" : ""}>${s}</option>`).join("")}
           </select>
+          <button type="button" class="gw-step" data-seasonstep="-1" ${sIdx <= 0 ? "disabled" : ""} title="Next Season">▶</button>
         </div>
       ` : "";
       const gwIdx = sd.gwList.indexOf(String(state.selectedGw));
@@ -3673,10 +3677,27 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       updateFrameHeight();
     }
 
+    function switchSeason(seasonKey) {
+      state.selectedSeason = String(seasonKey);
+      const nextSd = getSeasonData(state.selectedSeason);
+      state.selectedGw = nextSd.defaultGw;
+      if (state.hlTeam && !nextSd.teamMap[state.hlTeam]) state.hlTeam = null;
+      if (state.quadSelected && !nextSd.teamMap[state.quadSelected]) state.quadSelected = nextSd.teams[0]?.code || null;
+      render();
+    }
+
     let calGwTapTimer = null, calGwTapKey = null;
     document.addEventListener("click", (e) => {
       const dwBtn = e.target.closest("[data-dw]");
       if (dwBtn) { state.deltaWindow = dwBtn.dataset.dw; render(); return; }
+
+      const seasonStep = e.target.closest("[data-seasonstep]");
+      if (seasonStep) {
+        const curIdx = AVAILABLE_SEASONS.indexOf(state.selectedSeason);
+        const nxtIdx = Math.max(0, Math.min(AVAILABLE_SEASONS.length - 1, curIdx + Number(seasonStep.dataset.seasonstep)));
+        if (AVAILABLE_SEASONS[nxtIdx]) switchSeason(AVAILABLE_SEASONS[nxtIdx]);
+        return;
+      }
 
       const gwStep = e.target.closest("[data-gwstep]");
       if (gwStep) {
@@ -3943,12 +3964,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     document.addEventListener("change", (e) => {
       if (e.target.id === "sel-tab1-season") {
-        state.selectedSeason = String(e.target.value);
-        const nextSd = getSeasonData(state.selectedSeason);
-        state.selectedGw = nextSd.defaultGw;
-        if (state.hlTeam && !nextSd.teamMap[state.hlTeam]) state.hlTeam = null;
-        if (state.quadSelected && !nextSd.teamMap[state.quadSelected]) state.quadSelected = nextSd.teams[0]?.code || null;
-        render();
+        switchSeason(e.target.value);
       } else if (e.target.id === "sel-tab1-gw") { state.selectedGw = String(e.target.value); render(); }
       else if (e.target.id === "rng-cal-start" || e.target.id === "rng-cal-end") {
         const pair = syncCalSliderUI(e.target.id);
