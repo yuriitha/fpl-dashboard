@@ -1904,13 +1904,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .nav-bar { padding: 7px 8px; gap: 6px; }
     .tabs-wrap { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
     .tab-btn { padding: 6px 6px; font-size: 11.2px; text-align: center; }
-    .nav-right { width: 100%; justify-content: space-between; flex-wrap: wrap; gap: 5px; }
-    .season-pill-grp { height: 26px; box-sizing: border-box; padding: 2px 3px; }
-    .gw-pill-grp { height: 26px; box-sizing: border-box; padding: 2px 3px; }
-    select.sel-season-inline { font-size: 11.5px; padding: 2px 2px; }
-    select.sel-gw-inline { font-size: 11.5px; padding: 2px 2px; }
-    .gw-step { padding: 3px 6px; font-size: 10.8px; }
-    .upd-meta { font-size: 10.8px; }
+    .nav-right { width: 100%; justify-content: space-between; flex-wrap: nowrap; gap: 4px; }
+    .season-pill-grp, .gw-pill-grp { height: 24px; box-sizing: border-box; padding: 1px 2px; gap: 0; flex-shrink: 0; }
+    select.sel-season-inline, select.sel-gw-inline { font-size: 10.5px; padding: 1px 0; }
+    .gw-step { padding: 2px 4px; font-size: 9.5px; }
+    .upd-meta { font-size: 9.6px; letter-spacing: -0.01em; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; }
     .panel { padding: 9px 8px; }
     .panel-title { font-size: 14px; }
     .ratings-panel { padding: 8px 8px; }
@@ -3436,7 +3434,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const sel = qTeamMap[state.quadSelected] || qTeams[0];
       const gwKeyStr = String(state.selectedGw);
       const selGwNum = Number(state.selectedGw) || (CALENDAR.active_gw || 1);
-      const totalSlots = isMob ? 16 : Math.max(12, Math.min(18, Math.floor((quadH - 145) / 29)));
+      const totalSlots = isMob ? 18 : Math.max(12, Math.min(18, Math.floor((quadH - 145) / 29)));
       const finishedFixes = [];
       const gwsOrder = sd.gwList || [];
       const selIdx = Math.max(0, gwsOrder.indexOf(gwKeyStr));
@@ -3508,7 +3506,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         else { anchorType = "fin_item"; anchorIdx = tailIdx; }
       }
 
-      const mobFixH = Math.max(440, Math.min(580, Math.round(totalSlots * 27.5 + 115)));
+      const mobFixH = Math.max(605, Math.min(780, vpH - 85));
       const mobFixCardStyle = isMob ? `height:${mobFixH}px;` : `height:${quadH}px;`;
 
       return `
