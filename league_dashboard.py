@@ -205,7 +205,7 @@ def _format_updated_ts(dt_raw) -> str:
         return ""
     add_min = (5 - (dt.minute % 5)) % 5
     dt_rounded = dt.replace(second=0, microsecond=0) + pd.Timedelta(minutes=add_min)
-    return f"{dt_rounded.day} {dt_rounded.strftime('%b %H:%M')}"
+    return f"{dt_rounded.strftime('%a')}, {dt_rounded.day} {dt_rounded.strftime('%b %H:%M')}"
 
 
 @st.cache_data(ttl=300)
