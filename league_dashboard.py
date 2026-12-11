@@ -151,16 +151,14 @@ def apply_team_code_and_color_fallbacks(df: pd.DataFrame) -> pd.DataFrame:
     if "home_team_code" not in df.columns:
         df["home_team_code"] = h_code_new.fillna(df["home_team"].str[:3].str.upper())
     else:
-        df["home_team_code"] = (
-            df["home_team_code"].fillna("").replace("", pd.NA).combine_first(h_code_new).fillna(df["home_team"].str[:3].str.upper())
-        )
+        existing_h = df["home_team_code"].fillna("").replace("", pd.NA)
+        df["home_team_code"] = h_code_new.combine_first(existing_h).fillna(df["home_team"].str[:3].str.upper())
 
     if "away_team_code" not in df.columns:
         df["away_team_code"] = a_code_new.fillna(df["away_team"].str[:3].str.upper())
     else:
-        df["away_team_code"] = (
-            df["away_team_code"].fillna("").replace("", pd.NA).combine_first(a_code_new).fillna(df["away_team"].str[:3].str.upper())
-        )
+        existing_a = df["away_team_code"].fillna("").replace("", pd.NA)
+        df["away_team_code"] = a_code_new.combine_first(existing_a).fillna(df["away_team"].str[:3].str.upper())
 
     for col, fallback_map, src_col in [
         ("home_color_light", light_map, "home_team"),
@@ -172,7 +170,8 @@ def apply_team_code_and_color_fallbacks(df: pd.DataFrame) -> pd.DataFrame:
         if col not in df.columns:
             df[col] = mapped.fillna("#64748b" if "light" in col else "#94a3b8")
         else:
-            df[col] = df[col].replace("#CCCCCC", pd.NA).combine_first(mapped).fillna("#64748b" if "light" in col else "#94a3b8")
+            existing_c = df[col].replace("#CCCCCC", pd.NA)
+            df[col] = mapped.combine_first(existing_c).fillna("#64748b" if "light" in col else "#94a3b8")
 
     return df
 
