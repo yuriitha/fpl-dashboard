@@ -74,22 +74,18 @@ API_BASE = "http://198.244.151.163:8000"
 LEAGUE_NAME = "Premier League"
 DIV_KEY = "England__Premier League__1"
 
-PL_BADGE_CODES = {
+PL_FOTMOB_IDS = {
     # Current 20 PL clubs
-    "ARS": 3, "AVL": 7, "BOU": 91, "BRE": 94, "BHA": 36,
-    "CHE": 8, "COV": 9, "CRY": 31, "EVE": 11, "FUL": 54,
-    "HUL": 88, "IPS": 40, "LEE": 2, "LIV": 14, "MCI": 43,
-    "MUN": 1, "NEW": 4, "NFO": 17, "TOT": 6, "SUN": 56,
+    "ARS": 9825, "AVL": 10252, "BOU": 8678, "BRE": 9937, "BHA": 10204,
+    "CHE": 8455, "COV": 8669, "CRY": 9826, "EVE": 8668, "FUL": 9879,
+    "HUL": 8667, "IPS": 9902, "LEE": 8463, "LIV": 8650, "MCI": 8456,
+    "MUN": 10260, "NEW": 10261, "NFO": 10203, "TOT": 8586, "SUN": 8472,
     # Historical PL clubs (2010/11-2025/26)
-    "BIR": 41, "BLB": 5, "BOL": 30, "BUR": 90, "CAR": 97,
-    "HUD": 38, "LEI": 13, "LUT": 102, "MID": 25, "NOR": 45,
-    "QPR": 52, "REA": 108, "SHU": 49, "SOU": 20, "STK": 110,
-    "SWA": 80, "WAT": 57, "WBA": 35, "WHU": 21, "WIG": 111,
-    "WOL": 39,
-}
-
-PL_LOGO_FALLBACKS = {
-    "BLP": "https://images.fotmob.com/image_resources/logo/teamlogo/8483.png",
+    "BIR": 8658, "BLB": 8655, "BLP": 8483, "BOL": 8559, "BUR": 8191,
+    "CAR": 8344, "HUD": 9796, "LEI": 8197, "LUT": 8346, "MID": 8549,
+    "NOR": 9850, "QPR": 10172, "REA": 9798, "SHU": 8657, "SOU": 8466,
+    "STK": 10194, "SWA": 10003, "WAT": 9817, "WBA": 8659, "WHU": 8654,
+    "WIG": 8528, "WOL": 8602,
 }
 
 # Contrast-verified colors for clubs whose raw FotMob shade falls below 2.5:1 on light (#f1f4f9) or dark (#161b26)
@@ -119,26 +115,47 @@ def resolve_team_colors(code: str, cl: str, cd: str) -> tuple[str, str]:
     return cl, cd
 
 
-def team_logo_url(code: str, badge_codes: dict) -> str:
-    bc = badge_codes.get(str(code))
-    if bc:
-        return f"https://resources.premierleague.com/premierleague/badges/70/t{bc}.png"
-    return PL_LOGO_FALLBACKS.get(str(code), "")
+def team_logo_url(team_name: str, code: str, by_name: dict, by_code: dict) -> str:
+    fid = by_name.get(str(team_name).strip()) or by_code.get(str(code).strip())
+    if fid:
+        return f"https://images.fotmob.com/image_resources/logo/teamlogo/{int(fid)}.png"
+    return ""
 
 
 @st.cache_data(ttl=86400)
-def load_pl_badge_codes(_ver: int = 2):
-    codes = dict(PL_BADGE_CODES)
-    try:
-        r = requests.get("https://fantasy.premierleague.com/api/bootstrap-static/", timeout=2)
-        if r.status_code == 200:
-            for t in r.json().get("teams", []):
-                sn, tc = t.get("short_name"), t.get("code")
-                if sn and tc:
-                    codes[str(sn).strip()] = int(tc)
-    except Exception:
-        pass
-    return codes
+def load_fotmob_team_ids(_ver: int = 1):
+    by_name = {}
+    by_code = dict(PL_FOTMOB_IDS)
+    base_dir = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
+    for p in [
+        os.path.join(base_dir, "..", "team_colors.csv"),
+        os.path.join(base_dir, "team_colors.csv"),
+        os.path.join(base_dir, "..", "..", "streamlit", "team_colors.csv"),
+        os.path.join(base_dir, "..", "..", "Team Strength Model", "team_colors.csv"),
+    ]:
+        if os.path.exists(p):
+            try:
+                df_c = pd.read_csv(p)
+                if "fotmob_id" in df_c.columns:
+                    for _, r in df_c.iterrows():
+                        raw_fid = r.get("fotmob_id")
+                        if pd.isna(raw_fid) or str(raw_fid).strip() == "":
+                            continue
+                        try:
+                            fid = int(float(raw_fid))
+                        except (TypeError, ValueError):
+                            continue
+                        t_name = str(r.get("team_name", "")).strip()
+                        abbr = str(r.get("abbr", "")).strip().upper()
+                        if t_name:
+                            by_name[t_name] = fid
+                        if abbr:
+                            by_code.setdefault(abbr, fid)
+                    if by_name:
+                        break
+            except Exception:
+                pass
+    return by_name, by_code
 
 
 def apply_team_code_and_color_fallbacks(df: pd.DataFrame) -> pd.DataFrame:
@@ -320,7 +337,7 @@ def build_bundle(df_all: pd.DataFrame, df_fix: pd.DataFrame, last_update_str: st
     first_unplayed_home = df_unplayed.groupby("home_team_code").first()[["match_date", "home_rating_att", "home_rating_def"]]
     first_unplayed_away = df_unplayed.groupby("away_team_code").first()[["match_date", "away_rating_att", "away_rating_def"]]
 
-    badge_codes = {**PL_BADGE_CODES, **load_pl_badge_codes(2)}
+    fotmob_by_name, fotmob_by_code = load_fotmob_team_ids(1)
     teams = []
     for t_code in current_codes:
         uh = first_unplayed_home.loc[t_code] if t_code in first_unplayed_home.index else None
@@ -368,7 +385,7 @@ def build_bundle(df_all: pd.DataFrame, df_fix: pd.DataFrame, last_update_str: st
                 "overall": round(att_f - def_f, 3),
                 "color_light": cl_v,
                 "color_dark": cd_v,
-                "logo": team_logo_url(str(t_code), badge_codes),
+                "logo": team_logo_url(code_to_name.get(str(t_code), str(t_code)), str(t_code), fotmob_by_name, fotmob_by_code),
             })
 
     teams.sort(key=lambda x: -x["overall"])
@@ -683,7 +700,7 @@ def build_bundle(df_all: pd.DataFrame, df_fix: pd.DataFrame, last_update_str: st
             "name": str(r["name"]) if pd.notna(r["name"]) else c,
             "color_light": cl_v,
             "color_dark": cd_v,
-            "logo": team_logo_url(c, badge_codes),
+            "logo": team_logo_url(str(r["name"]) if pd.notna(r["name"]) else c, c, fotmob_by_name, fotmob_by_code),
         }
 
     history = {}
