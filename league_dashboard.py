@@ -1967,7 +1967,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .quad-panel .quad-stage { padding: 0; border-radius: 8px; }
     .team-detail-card { padding: 9px 10px; gap: 6px; }
     .q-fix-list { gap: 2.5px; justify-content: flex-start; }
-    .q-fix-item { padding: 3px 6px; font-size: 10.8px; border-radius: 7px; gap: 5px; }
+    .q-fix-item { padding: 3px 6px; font-size: 10.8px; border-radius: 7px; gap: 5px; cursor: default; }
     .q-fix-l { gap: 4px; }
     .q-fix-gw, .q-fix-dt { font-size: 9.8px; }
     .q-fix-gw { padding: 1px 4.5px; }
@@ -3998,7 +3998,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       if (e.target.closest("#btn-h-clr")) { state.histTopPreset = null; state.histTeams = []; render(); return; }
 
       const qt = e.target.closest("[data-qteam]");
-      if (qt) { state.quadSelected = qt.dataset.qteam; render(); return; }
+      if (qt) {
+        if (window.innerWidth <= 640 && qt.closest("#q-fix-list")) return;
+        state.quadSelected = qt.dataset.qteam;
+        render(); return;
+      }
     });
 
     function syncCalSliderUI(changedId) {
