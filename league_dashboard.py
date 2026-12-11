@@ -1497,11 +1497,16 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .cal-range-wrap {
     display: inline-flex;
     align-items: center;
-    gap: 9px;
+    gap: 7px;
     background: var(--card-2);
     border: 1px solid var(--border);
     border-radius: 8px;
     padding: 3px 10px;
+  }
+  .cal-step {
+    padding: 3px 6px;
+    font-size: 11px;
+    flex-shrink: 0;
   }
   .cal-range-lbl {
     font-size: 11.5px;
@@ -1960,8 +1965,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .cal-restore-lbl { font-size: 10px; }
     .cal-restore-chip, .cal-restore-all { font-size: 10px; padding: 1.5px 6px; }
     .cal-seg-row { width: 100%; flex-wrap: nowrap; justify-content: space-between; gap: 6px; }
-    .cal-range-wrap { width: 100%; padding: 3px 8px; gap: 7px; border-radius: 7px; }
-    .cal-range-box { flex: 1; width: auto; min-width: 110px; height: 22px; }
+    .cal-range-wrap { width: 100%; padding: 3px 8px; gap: 5px; border-radius: 7px; }
+    .cal-step { padding: 2px 5px; font-size: 10px; }
+    .cal-range-box { flex: 1; width: auto; min-width: 85px; height: 22px; }
     .cal-range-input::-webkit-slider-thumb { width: 16px; height: 16px; }
     .cal-range-input::-moz-range-thumb { width: 16px; height: 16px; }
     .cal-range-lbl { font-size: 10.5px; }
@@ -2918,12 +2924,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             </div>
             <div class="ctrl-group cal-range-wrap">
               <span class="cal-range-lbl">Gameweeks</span>
+              <button type="button" class="gw-step cal-step" data-cal-shift="-1" ${curStart <= startMin ? "disabled" : ""} title="Shift window 1 GW earlier">◀</button>
               <div class="cal-range-box" data-min="${startMin}" data-max="${maxGw}">
                 <div class="cal-range-rail"></div>
                 <div class="cal-range-fill" id="cal-range-fill" style="left:${leftPct.toFixed(2)}%;width:${Math.max(0, rightPct - leftPct).toFixed(2)}%;"></div>
                 <input type="range" id="rng-cal-start" class="cal-range-input" min="${startMin}" max="${maxGw}" step="1" value="${curStart}" aria-label="Start Gameweek" style="z-index:${curStart >= maxGw ? 4 : 3};" />
                 <input type="range" id="rng-cal-end" class="cal-range-input" min="${startMin}" max="${maxGw}" step="1" value="${curEnd}" aria-label="End Gameweek" style="z-index:${curStart >= maxGw ? 3 : 4};" />
               </div>
+              <button type="button" class="gw-step cal-step" data-cal-shift="1" ${curEnd >= maxGw ? "disabled" : ""} title="Shift window 1 GW later">▶</button>
               <span class="cal-range-val" id="cal-range-val">${rangeTxt}</span>
             </div>
           </div>
@@ -3876,6 +3884,25 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (state.calSortKey === k) state.calSortAsc = !state.calSortAsc;
         else { state.calSortKey = k; state.calSortAsc = (k === "team"); }
         render(); return;
+      }
+
+      const calShift = e.target.closest("[data-cal-shift]");
+      if (calShift) {
+        const dir = Number(calShift.dataset.calShift);
+        const minGw = CALENDAR.active_gw || 1;
+        const maxGw = CALENDAR.max_gw || 38;
+        const curS = Math.max(minGw, Math.min(maxGw, Number(state.calStartGw || minGw)));
+        const curE = Math.max(curS, Math.min(maxGw, Number(state.calEndGw || maxGw)));
+        if (dir < 0 && curS > minGw) {
+          state.calStartGw = curS - 1;
+          state.calEndGw = curE - 1;
+          render();
+        } else if (dir > 0 && curE < maxGw) {
+          state.calStartGw = curS + 1;
+          state.calEndGw = curE + 1;
+          render();
+        }
+        return;
       }
 
       const hm = e.target.closest("[data-hm]");
