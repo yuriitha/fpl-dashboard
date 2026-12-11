@@ -275,7 +275,7 @@ def _emblem_mask_rule(selectors: str, uri: str) -> str:
     return (
         f"{selectors} {{"
         f" height: 18px; border-radius: 0; box-shadow: none;"
-        f" background-image: none; background-color: currentColor;"
+        f" background-image: none; background-color: var(--text-color, currentColor);"
         f" -webkit-mask-image: {uri}; mask-image: {uri};"
         f" -webkit-mask-size: contain; mask-size: contain;"
         f" -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;"

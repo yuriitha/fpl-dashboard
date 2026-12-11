@@ -209,7 +209,7 @@ def _format_updated_ts(dt_raw) -> str:
 
 
 @st.cache_data(ttl=300)
-def load_data(league_name: str, div_key: str):
+def load_data(league_name: str, div_key: str, cache_ver: int = 2):
     try:
         df = pd.read_parquet(f"{API_BASE}/team_strength_model")
     except Exception:
@@ -3653,7 +3653,7 @@ def render_league_page(
     _inject_page_chrome_css()
 
     try:
-        df_raw, last_update_str = load_data(league_name, div_key)
+        df_raw, last_update_str = load_data(league_name, div_key, cache_ver=2)
         df_fixtures = load_fixtures_model(fixtures_endpoint, fixtures_local_filename)
         bundle = build_bundle(
             df_raw,
