@@ -25,4 +25,5 @@ render_league_page(
     fixtures_local_filename="league_one_fixtures_model.parquet",
     store_key="league_one_strength_ui_state_v1",
     session_ver_key="league_one_strength_data_ver",
+    historical_slug="league-one",
 )

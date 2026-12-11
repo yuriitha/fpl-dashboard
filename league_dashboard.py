@@ -260,6 +260,214 @@ def load_fixtures_model(fixtures_endpoint: str, fixtures_local_filename: str):
         return pd.DataFrame()
 
 
+@st.cache_data(ttl=86400)
+def load_historical_calendar(historical_slug: str) -> pd.DataFrame:
+    if not historical_slug:
+        return pd.DataFrame()
+    try:
+        return pd.read_parquet(f"{API_BASE}/historical_calendar/{historical_slug}")
+    except Exception:
+        base_dir = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
+        for rel in (
+            os.path.join(base_dir, "..", "streamlit", "historical_calendars", f"{historical_slug}_history.parquet"),
+            os.path.join(base_dir, "..", "..", "streamlit", "historical_calendars", f"{historical_slug}_history.parquet"),
+            f"/opt/streamlit/historical_calendars/{historical_slug}_history.parquet",
+        ):
+            if os.path.exists(rel):
+                return pd.read_parquet(rel)
+        return pd.DataFrame()
+
+
+def _build_season_archive(df_all: pd.DataFrame, current_season: str, df_hist_cal: pd.DataFrame | None) -> dict:
+    """Build compact per-season archives for historical seasons present in FotMob calendars."""
+    if df_hist_cal is None or df_hist_cal.empty or df_all is None or df_all.empty:
+        return {}
+    if "season" not in df_all.columns or "season" not in df_hist_cal.columns:
+        return {}
+
+    def _rf(val, nd: int = 2, default=0.0):
+        return round(float(val), nd) if pd.notna(val) else default
+
+    all_seasons_asc = sorted(df_all["season"].dropna().astype(str).unique().tolist())
+    season_teams_map: dict[str, set[str]] = {}
+    for s_val, grp in df_all.groupby(df_all["season"].astype(str)):
+        codes = set(grp["home_team_code"].dropna().astype(str)) | set(grp["away_team_code"].dropna().astype(str))
+        season_teams_map[str(s_val)] = codes
+
+    cur_s = str(current_season or "")
+    cal_seasons = sorted(df_hist_cal["season"].dropna().astype(str).unique().tolist(), reverse=True)
+    archive: dict[str, dict] = {}
+
+    for s in cal_seasons:
+        if s == cur_s or s not in season_teams_map:
+            continue
+        df_s = df_all[df_all["season"].astype(str) == s].copy()
+        if df_s.empty:
+            continue
+        df_s["match_dt"] = pd.to_datetime(df_s["match_date"], errors="coerce")
+        df_s = df_s.dropna(subset=["match_dt"]).sort_values("match_dt").reset_index(drop=True)
+        if df_s.empty:
+            continue
+
+        # Convert naive match_dt (Kyiv time) to UTC epoch seconds for accurate tie-breaking on 2-legged play-offs
+        try:
+            if df_s["match_dt"].dt.tz is None:
+                m_utc = df_s["match_dt"].dt.tz_localize("Europe/Kyiv", nonexistent="shift_forward", ambiguous="NaT").dt.tz_convert("UTC")
+            else:
+                m_utc = df_s["match_dt"].dt.tz_convert("UTC")
+            df_s["ts_utc"] = (m_utc.astype("int64") // 10**9).fillna(0).astype(int)
+        except Exception:
+            df_s["ts_utc"] = (df_s["match_dt"].astype("int64") // 10**9).fillna(0).astype(int)
+
+        cal_s = df_hist_cal[df_hist_cal["season"].astype(str) == s].copy().reset_index(drop=True)
+        if cal_s.empty:
+            continue
+        ko_utc = pd.to_datetime(cal_s["kickoff_time"], errors="coerce", utc=True)
+        cal_s["ko_ts"] = np.where(ko_utc.notna(), ko_utc.astype("int64") // 10**9, 0)
+
+        # Build greedy minimum-time-difference assignment between df_s and cal_s
+        pair_to_df: dict[tuple[str, str], list[int]] = {}
+        df_rows = df_s.to_dict("records")
+        for idx, r in enumerate(df_rows):
+            hc = str(r.get("home_team_code", "")).strip()
+            ac = str(r.get("away_team_code", "")).strip()
+            pair_to_df.setdefault((hc, ac), []).append(idx)
+
+        cal_rows = cal_s.to_dict("records")
+        candidates = []
+        for c_idx, cr in enumerate(cal_rows):
+            hc = str(cr.get("team_h_code", "")).strip()
+            ac = str(cr.get("team_a_code", "")).strip()
+            kts = int(cr.get("ko_ts", 0) or 0)
+            for d_idx in pair_to_df.get((hc, ac), []):
+                dts = int(df_rows[d_idx]["ts_utc"])
+                candidates.append((abs(kts - dts), c_idx, d_idx))
+        candidates.sort(key=lambda x: x[0])
+
+        used_cal: set[int] = set()
+        used_df: set[int] = set()
+        df_to_cal: dict[int, int] = {}
+        for diff, c_idx, d_idx in candidates:
+            if c_idx in used_cal or d_idx in used_df:
+                continue
+            used_cal.add(c_idx)
+            used_df.add(d_idx)
+            df_to_cal[d_idx] = c_idx
+
+        # Pass 2: fallback for neutral-venue finals / swapped home-away within 3 days
+        swap_candidates = []
+        for c_idx, cr in enumerate(cal_rows):
+            if c_idx in used_cal:
+                continue
+            hc = str(cr.get("team_h_code", "")).strip()
+            ac = str(cr.get("team_a_code", "")).strip()
+            kts = int(cr.get("ko_ts", 0) or 0)
+            for d_idx in pair_to_df.get((ac, hc), []):
+                if d_idx in used_df:
+                    continue
+                diff = abs(kts - int(df_rows[d_idx]["ts_utc"]))
+                if diff <= 3 * 86400:
+                    swap_candidates.append((diff, c_idx, d_idx))
+        swap_candidates.sort(key=lambda x: x[0])
+        for diff, c_idx, d_idx in swap_candidates:
+            if c_idx in used_cal or d_idx in used_df:
+                continue
+            used_cal.add(c_idx)
+            used_df.add(d_idx)
+            df_to_cal[d_idx] = c_idx
+
+        if len(df_to_cal) / max(len(df_rows), 1) < 0.80:
+            continue
+
+        # Season-opening post-preseason pre-match ratings per team (before GW 1)
+        start_ratings: dict[str, list[float]] = {}
+        for r in df_rows:
+            hc = str(r.get("home_team_code", "")).strip()
+            ac = str(r.get("away_team_code", "")).strip()
+            if hc and hc not in start_ratings and pd.notna(r.get("home_rating_att")) and pd.notna(r.get("home_rating_def")):
+                ha = float(r["home_rating_att"])
+                hd = float(r["home_rating_def"])
+                start_ratings[hc] = [round(ha, 3), round(hd, 3), round(ha - hd, 3)]
+            if ac and ac not in start_ratings and pd.notna(r.get("away_rating_att")) and pd.notna(r.get("away_rating_def")):
+                aa = float(r["away_rating_att"])
+                ad = float(r["away_rating_def"])
+                start_ratings[ac] = [round(aa, 3), round(ad, 3), round(aa - ad, 3)]
+
+        # Promoted / new-to-division clubs vs immediately preceding season in df_all
+        s_pos = all_seasons_asc.index(s) if s in all_seasons_asc else -1
+        prev_s_codes = season_teams_map.get(all_seasons_asc[s_pos - 1], set()) if s_pos > 0 else set()
+        s_codes = sorted(season_teams_map[s])
+        promoted = sorted([c for c in s_codes if prev_s_codes and c not in prev_s_codes]) if prev_s_codes else s_codes
+
+        gws_seen: set[str] = set()
+        compact_matches = []
+        for d_idx, r in enumerate(df_rows):
+            if d_idx not in df_to_cal:
+                continue
+            cr = cal_rows[df_to_cal[d_idx]]
+            ev = str(cr.get("event", "")).strip()
+            if not ev:
+                continue
+            r_lbl = str(cr.get("round_label", "") or "").strip()
+            if ev != "PO" and r_lbl == f"GW {ev}":
+                r_lbl = ""
+            gws_seen.add(ev)
+
+            dt = r["match_dt"]
+            date_str = f"{dt.strftime('%a')}, {dt.day} {dt.strftime('%b')} · {dt.strftime('%H:%M')}"
+            date_short = f"{dt.day} {dt.strftime('%b')} · {dt.strftime('%H:%M')}"
+            iso_date = dt.strftime("%Y-%m-%d")
+            hc = str(r.get("home_team_code", "")).strip()
+            ac = str(r.get("away_team_code", "")).strip()
+            score = str(r.get("match_result", "") or "").strip()
+            if score:
+                score = (
+                    score.replace(" After Extra Time", " AET")
+                    .replace(" After Penalties", " PEN")
+                    .replace(" Awarded", " AWD")
+                )
+
+            compact_matches.append([
+                ev,
+                date_str,
+                date_short,
+                iso_date,
+                hc,
+                ac,
+                score,
+                _rf(r.get("home_xg"), 2),
+                _rf(r.get("away_xg"), 2),
+                _rf(r.get("home_xg_odds"), 2),
+                _rf(r.get("away_xg_odds"), 2),
+                _rf(r.get("home_delta"), 2),
+                _rf(r.get("away_delta"), 2),
+                _rf(r.get("home_cs"), 1),
+                _rf(r.get("away_cs"), 1),
+                _rf(r.get("home_rating_att_post"), 3, start_ratings.get(hc, [1.3, 1.3, 0.0])[0]),
+                _rf(r.get("home_rating_def_post"), 3, start_ratings.get(hc, [1.3, 1.3, 0.0])[1]),
+                _rf(r.get("away_rating_att_post"), 3, start_ratings.get(ac, [1.3, 1.3, 0.0])[0]),
+                _rf(r.get("away_rating_def_post"), 3, start_ratings.get(ac, [1.3, 1.3, 0.0])[1]),
+                r_lbl,
+            ])
+
+        if not compact_matches:
+            continue
+
+        num_gws = sorted([g for g in gws_seen if g.isdigit()], key=int)
+        gws_ordered = num_gws + (["PO"] if "PO" in gws_seen else [])
+
+        archive[s] = {
+            "teams": s_codes,
+            "gws": gws_ordered,
+            "start": start_ratings,
+            "start_date": df_rows[0]["match_dt"].strftime("%Y-%m-%d"),
+            "promoted": promoted,
+            "m": compact_matches,
+        }
+
+    return archive
+
+
 def build_bundle(
     df_all: pd.DataFrame,
     df_fix: pd.DataFrame,
@@ -268,6 +476,7 @@ def build_bundle(
     store_key: str = "league_strength_ui_state_v1",
     fallback_fotmob_ids: dict[str, int] | None = None,
     color_overrides: dict[str, tuple[str, str]] | None = None,
+    df_hist_cal: pd.DataFrame | None = None,
 ) -> dict:
     df_pl = df_all[df_all["league"] == league_name].copy()
     df_pl["match_date"] = pd.to_datetime(df_pl["match_date"])
@@ -724,11 +933,19 @@ def build_bundle(
 
     history_teams = sorted(hist_only_meta.values(), key=lambda x: x["name"])
 
+    season_archive = _build_season_archive(df_all, str(current_season or ""), df_hist_cal)
+    cur_s_str = str(current_season or "")
+    available_seasons = ([cur_s_str] if cur_s_str else []) + [
+        s for s in seasons_hist if str(s) != cur_s_str and str(s) in season_archive
+    ]
+
     return {
         "store_key": store_key,
         "last_updated": last_update_str,
-        "current_season": str(current_season or ""),
+        "current_season": cur_s_str,
         "seasons": seasons_hist,
+        "available_seasons": available_seasons,
+        "season_archive": season_archive,
         "teams": teams,
         "history_teams": history_teams,
         "matches": matches,
@@ -858,6 +1075,40 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   select.sel-gw-inline option {
     background: var(--card);
     color: var(--text);
+  }
+  .season-pill-grp {
+    display: inline-flex;
+    align-items: center;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 2px 6px;
+  }
+  select.sel-season-inline {
+    border: none;
+    background: transparent;
+    color: var(--text);
+    font-size: 12.2px;
+    font-weight: 800;
+    padding: 3px 2px;
+    cursor: pointer;
+    outline: none;
+  }
+  select.sel-season-inline option {
+    background: var(--card);
+    color: var(--text);
+  }
+  .po-round-badge {
+    display: inline-block;
+    margin-left: 5px;
+    padding: 1px 5px;
+    border-radius: 5px;
+    font-size: 9.8px;
+    font-weight: 800;
+    color: var(--primary);
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    vertical-align: middle;
   }
   .upd-meta {
     font-size: 12px;
@@ -1641,7 +1892,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .nav-bar { padding: 7px 8px; gap: 6px; }
     .tabs-wrap { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
     .tab-btn { padding: 6px 6px; font-size: 11.2px; text-align: center; }
-    .nav-right { width: 100%; justify-content: space-between; }
+    .nav-right { width: 100%; justify-content: space-between; flex-wrap: wrap; gap: 5px; }
+    .season-pill-grp { padding: 1px 4px; }
+    select.sel-season-inline { font-size: 11.2px; padding: 2px 1px; }
+    select.sel-gw-inline { font-size: 11.5px; padding: 2px 2px; }
+    .gw-step { padding: 3px 6px; font-size: 10.8px; }
     .upd-meta { font-size: 10.8px; }
     .panel { padding: 9px 8px; }
     .panel-title { font-size: 14px; }
@@ -1731,22 +1986,200 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <script>
     const BUNDLE = __BUNDLE_JSON__;
     const TEAMS = BUNDLE.teams || [];
+    const CURRENT_SEASON = String(BUNDLE.current_season || "");
     const GW_LIST = BUNDLE.gw_list || [1];
+    const GW_LIST_STR = GW_LIST.map(String);
     const DEFAULT_GW = BUNDLE.default_gw || GW_LIST[GW_LIST.length - 1] || 1;
+    const DEFAULT_GW_STR = String(DEFAULT_GW);
     const GW_MATCHES = BUNDLE.gw_matches || {};
     const GW_RATINGS = BUNDLE.gw_ratings || {};
     const CALENDAR = BUNDLE.calendar || { active_gw: 1, max_gw: 38, fixtures: {} };
     const HISTORY = BUNDLE.history || {};
     const HIST_ONLY_TEAMS = BUNDLE.history_teams || [];
     const ALL_HIST_TEAMS = [...TEAMS, ...HIST_ONLY_TEAMS];
-    const HIST_SEASONS = BUNDLE.seasons || (BUNDLE.current_season ? [BUNDLE.current_season] : []);
+    const HIST_SEASONS = BUNDLE.seasons || (CURRENT_SEASON ? [CURRENT_SEASON] : []);
+    const SEASON_ARCHIVE = BUNDLE.season_archive || {};
+    const AVAILABLE_SEASONS = (BUNDLE.available_seasons && BUNDLE.available_seasons.length)
+      ? BUNDLE.available_seasons.map(String)
+      : (CURRENT_SEASON ? [CURRENT_SEASON] : []);
     const TEAM_MAP = Object.fromEntries(TEAMS.map(t => [t.code, t]));
     const ALL_TEAM_MAP = Object.fromEntries(ALL_HIST_TEAMS.map(t => [t.code, t]));
+
+    function gwLabel(g) {
+      return String(g) === "PO" ? "Play-offs" : ("GW " + g);
+    }
+    function gwShortLabel(g) {
+      return String(g) === "PO" ? "PO" : ("GW" + g);
+    }
+    function _r2(v) { return Math.round(v * 100) / 100; }
+    function _r3(v) { return Math.round(v * 1000) / 1000; }
+    function _shiftIsoDate(isoStr, days) {
+      const p = String(isoStr || "").split("-").map(Number);
+      if (p.length !== 3 || !p[0]) return "";
+      const dt = new Date(Date.UTC(p[0], p[1] - 1, p[2] - days));
+      return dt.toISOString().slice(0, 10);
+    }
+    function _isoToDmy(isoStr) {
+      const p = String(isoStr || "").split("-");
+      return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : String(isoStr || "");
+    }
+    function _histDeltaAt(code, curAtt, curDef, curOvr, asOfIso, days, seasonKey, isPromoted) {
+      const pts = HISTORY[code] || [];
+      const cutoff = _shiftIsoDate(asOfIso, days);
+      if (!cutoff) return null;
+      let base = null;
+      for (let i = pts.length - 1; i >= 0; i--) {
+        const pt = pts[i];
+        if (!pt || !pt.d) continue;
+        if (isPromoted && pt.s !== seasonKey) continue;
+        if (pt.d <= cutoff) { base = pt; break; }
+      }
+      if (!base) return null;
+      return {
+        att: _r2(curAtt - base.att),
+        def: _r2(curDef - base.def),
+        ovr: _r2(curOvr - base.ovr),
+      };
+    }
+
+    const SEASON_CACHE = {};
+    function getSeasonData(seasonKey) {
+      const sKey = String(seasonKey || CURRENT_SEASON);
+      if (!sKey || sKey === CURRENT_SEASON || !SEASON_ARCHIVE[sKey]) {
+        if (!SEASON_CACHE.__cur) {
+          SEASON_CACHE.__cur = {
+            season: CURRENT_SEASON,
+            isCurrent: true,
+            teams: TEAMS,
+            teamMap: TEAM_MAP,
+            gwList: GW_LIST_STR,
+            defaultGw: DEFAULT_GW_STR,
+            gwMatches: GW_MATCHES,
+            gwRatings: GW_RATINGS,
+            lastUpdated: BUNDLE.last_updated,
+          };
+        }
+        return SEASON_CACHE.__cur;
+      }
+      if (SEASON_CACHE[sKey]) return SEASON_CACHE[sKey];
+
+      const arch = SEASON_ARCHIVE[sKey];
+      const teamCodes = arch.teams || [];
+      const gws = (arch.gws || []).map(String);
+      const startMap = arch.start || {};
+      const promotedSet = new Set(arch.promoted || []);
+
+      const gwMatches = {};
+      gws.forEach(g => { gwMatches[g] = []; });
+
+      const curR = {};
+      teamCodes.forEach(c => {
+        const st = startMap[c] || [1.3, 1.3, 0.0];
+        curR[c] = { att: st[0], def: st[1], overall: st[2] };
+      });
+
+      const gwRaw = {};
+      (arch.m || []).forEach(t => {
+        const ev = String(t[0]);
+        if (!gwRaw[ev]) gwRaw[ev] = [];
+        gwRaw[ev].push(t);
+      });
+
+      const gwRatings = {};
+      let lastIso = arch.start_date || "";
+
+      gws.forEach(g => {
+        const rows = gwRaw[g] || [];
+        let maxIso = lastIso;
+        const mList = [];
+        rows.forEach(t => {
+          const hc = t[4];
+          const ac = t[5];
+          const hm = ALL_TEAM_MAP[hc];
+          const am = ALL_TEAM_MAP[ac];
+          if (t[3] && (!maxIso || t[3] > maxIso)) maxIso = t[3];
+          mList.push({
+            date_str: t[1],
+            date_short: t[2],
+            home: hm ? hm.name : hc,
+            away: am ? am.name : ac,
+            home_code: hc,
+            away_code: ac,
+            score: t[6],
+            home_xg: t[7],
+            away_xg: t[8],
+            home_xg_odds: t[9],
+            away_xg_odds: t[10],
+            home_delta: t[11],
+            away_delta: t[12],
+            home_cs: t[13],
+            away_cs: t[14],
+            round_label: t[19] || "",
+          });
+          curR[hc] = { att: t[15], def: t[16], overall: _r3(t[15] - t[16]) };
+          curR[ac] = { att: t[17], def: t[18], overall: _r3(t[17] - t[18]) };
+        });
+        if (maxIso) lastIso = maxIso;
+        gwMatches[g] = mList;
+
+        const snapTeams = teamCodes.map(c => {
+          const meta = ALL_TEAM_MAP[c] || {};
+          const r = curR[c] || { att: 1.3, def: 1.3, overall: 0.0 };
+          const isProm = promotedSet.has(c);
+          return {
+            code: c,
+            name: meta.name || c,
+            att: r.att,
+            def: r.def,
+            overall: r.overall,
+            color_light: meta.color_light || "#2563EB",
+            color_dark: meta.color_dark || "#60A5FA",
+            logo: meta.logo || "",
+            d7: _histDeltaAt(c, r.att, r.def, r.overall, maxIso, 7, sKey, isProm),
+            d14: _histDeltaAt(c, r.att, r.def, r.overall, maxIso, 14, sKey, isProm),
+            d30: _histDeltaAt(c, r.att, r.def, r.overall, maxIso, 30, sKey, isProm),
+          };
+        });
+
+        const byOvr = [...snapTeams].sort((a, b) => b.overall - a.overall);
+        byOvr.forEach((t, idx) => { t.ovr_rank = idx + 1; });
+        const byAtt = [...snapTeams].sort((a, b) => b.att - a.att);
+        byAtt.forEach((t, idx) => { t.att_rank = idx + 1; });
+        const byDef = [...snapTeams].sort((a, b) => a.def - b.def);
+        byDef.forEach((t, idx) => { t.def_rank = idx + 1; });
+        snapTeams.sort((a, b) => a.ovr_rank - b.ovr_rank);
+
+        gwRatings[g] = {
+          as_of: _isoToDmy(maxIso),
+          played: mList.length,
+          total: mList.length,
+          teams: snapTeams,
+        };
+      });
+
+      const defaultGw = gws[gws.length - 1] || "1";
+      const seasonTeams = (gwRatings[defaultGw] && gwRatings[defaultGw].teams) ? gwRatings[defaultGw].teams : [];
+      const seasonTeamMap = Object.fromEntries(seasonTeams.map(t => [t.code, t]));
+      const built = {
+        season: sKey,
+        isCurrent: false,
+        teams: seasonTeams,
+        teamMap: seasonTeamMap,
+        gwList: gws,
+        defaultGw,
+        gwMatches,
+        gwRatings,
+        lastUpdated: (gwRatings[defaultGw] && gwRatings[defaultGw].as_of) || sKey,
+      };
+      SEASON_CACHE[sKey] = built;
+      return built;
+    }
 
     const state = {
       isLight: true,
       activeTab: "overview", // overview | calendar | history | quadrant
-      selectedGw: DEFAULT_GW,
+      selectedSeason: CURRENT_SEASON,
+      selectedGw: DEFAULT_GW_STR,
       deltaWindow: "14d", // 7d | 14d | 30d
       sortRatingCol: "overall",
       sortRatingAsc: false,
@@ -1795,6 +2228,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       try {
         store.setItem(STORE_KEY, JSON.stringify({
           activeTab: state.activeTab,
+          selectedSeason: state.selectedSeason,
           selectedGw: state.selectedGw,
           deltaWindow: state.deltaWindow,
           sortRatingCol: state.sortRatingCol,
@@ -1829,11 +2263,19 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const s = JSON.parse(raw);
         if (!s || typeof s !== "object") return;
         if (["overview", "calendar", "history", "quadrant"].includes(s.activeTab)) state.activeTab = s.activeTab;
-        if (GW_LIST.includes(Number(s.selectedGw))) state.selectedGw = Number(s.selectedGw);
+        if (typeof s.selectedSeason === "string" && AVAILABLE_SEASONS.includes(s.selectedSeason)) {
+          state.selectedSeason = s.selectedSeason;
+        }
+        const sdRestore = getSeasonData(state.selectedSeason);
+        if (s.selectedGw !== undefined && sdRestore.gwList.includes(String(s.selectedGw))) {
+          state.selectedGw = String(s.selectedGw);
+        } else {
+          state.selectedGw = sdRestore.defaultGw;
+        }
         if (["7d", "14d", "30d"].includes(s.deltaWindow)) state.deltaWindow = s.deltaWindow;
         if (typeof s.sortRatingCol === "string") state.sortRatingCol = s.sortRatingCol;
         if (typeof s.sortRatingAsc === "boolean") state.sortRatingAsc = s.sortRatingAsc;
-        if (s.hlTeam === null || TEAM_MAP[s.hlTeam]) state.hlTeam = s.hlTeam;
+        if (s.hlTeam === null || sdRestore.teamMap[s.hlTeam]) state.hlTeam = s.hlTeam;
         if (["xg", "cs"].includes(s.calMetric)) state.calMetric = s.calMetric;
         if (["abs", "rel"].includes(s.calMode)) state.calMode = s.calMode;
         if (["delta", "fdr"].includes(s.calRelMethod)) state.calRelMethod = s.calRelMethod;
@@ -1864,7 +2306,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (s.histTopPreset === null || [4, 8, 12, 16].includes(Number(s.histTopPreset))) {
           state.histTopPreset = s.histTopPreset === null ? null : Number(s.histTopPreset);
         }
-        if (typeof s.quadSelected === "string" && TEAM_MAP[s.quadSelected]) state.quadSelected = s.quadSelected;
+        if (typeof s.quadSelected === "string" && sdRestore.teamMap[s.quadSelected]) state.quadSelected = s.quadSelected;
+        else state.quadSelected = sdRestore.teams[0]?.code || null;
       } catch (_) {}
     }
 
@@ -2058,10 +2501,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     function renderOverviewTab() {
+      const sd = getSeasonData(state.selectedSeason);
       const gwKey = String(state.selectedGw);
-      const snap = GW_RATINGS[gwKey] || { as_of: BUNDLE.last_updated, played: 0, total: 0, teams: TEAMS };
-      const activeTeams = snap.teams || TEAMS;
-      const activeMatches = GW_MATCHES[gwKey] || [];
+      const snap = sd.gwRatings[gwKey] || { as_of: sd.lastUpdated, played: 0, total: 0, teams: sd.teams };
+      const activeTeams = snap.teams || sd.teams;
+      const activeMatches = sd.gwMatches[gwKey] || [];
       const dwKey = state.deltaWindow === "14d" ? "d14" : (state.deltaWindow === "30d" ? "d30" : "d7");
 
       const attMin = Math.min(...activeTeams.map(t => t.att));
@@ -2144,7 +2588,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
           <div class="card panel">
             <div class="panel-head">
-              <div class="panel-title">GW ${state.selectedGw} Matches</div>
+              <div class="panel-title">${gwLabel(state.selectedGw)} Matches</div>
             </div>
 
             ${activeMatches.length ? `
@@ -2177,7 +2621,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                       const isHl = state.hlTeam && (m.home_code === state.hlTeam || m.away_code === state.hlTeam);
                       return `
                         <tr class="${isHl ? "hl-row" : ""}">
-                          <td style="color:var(--muted);font-size:11.5px;">${m.date_str}</td>
+                          <td style="color:var(--muted);font-size:11.5px;">${m.date_str}${m.round_label ? `<span class="po-round-badge">${m.round_label}</span>` : ""}</td>
                           <td class="td-right" style="padding-right:8px;">${crestHTML(m.home_code, 18, 6)}<b>${m.home}</b></td>
                           <td style="min-width:38px;"><b>${m.score || "—"}</b></td>
                           <td class="td-left" style="padding-left:8px;"><b>${m.away}</b>${crestHTML(m.away_code, 18, 0, 6)}</td>
@@ -2222,7 +2666,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   return `
                     <div class="mob-mc ${isHl ? "hl" : ""}">
                       <div class="mob-mc-top">
-                        <span>${m.date_short}</span>
+                        <span>${m.date_short}${m.round_label ? `<span class="po-round-badge">${m.round_label}</span>` : ""}</span>
                         <span>${m.score ? `<b style="color:var(--green)">FT ${m.score}</b>` : "Upcoming"}</span>
                       </div>
                       <div class="mob-mc-mid">
@@ -2239,7 +2683,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   `;
                 }).join("")}
               </div>
-            ` : `<div style="color:var(--muted);padding:14px 0;">No fixtures available for GW ${state.selectedGw}.</div>`}
+            ` : `<div style="color:var(--muted);padding:14px 0;">No fixtures available for ${gwLabel(state.selectedGw)}.</div>`}
           </div>
         </div>
       `;
@@ -2911,10 +3355,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const PB = isMob ? 16 : 46;
       const pw = W - PL - PR, ph = H - PT - PB;
 
-      const gwSnap = GW_RATINGS[String(state.selectedGw)];
+      const sd = getSeasonData(state.selectedSeason);
+      const gwSnap = sd.gwRatings[String(state.selectedGw)];
       const qTeams = (gwSnap && gwSnap.teams && gwSnap.teams.length)
-        ? gwSnap.teams.map(st => ({ ...(TEAM_MAP[st.code] || {}), ...st }))
-        : TEAMS;
+        ? gwSnap.teams.map(st => ({ ...(ALL_TEAM_MAP[st.code] || sd.teamMap[st.code] || {}), ...st }))
+        : sd.teams;
       const qTeamMap = Object.fromEntries(qTeams.map(t => [t.code, t]));
       window.__QUAD_MAP = qTeamMap;
 
@@ -2923,7 +3368,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const avgAtt = atts.reduce((a, b) => a + b, 0) / (atts.length || 1);
       const avgDef = defs.reduce((a, b) => a + b, 0) / (defs.length || 1);
 
-      const allSnapTeams = Object.values(GW_RATINGS).flatMap(s => s?.teams || []);
+      const allSnapTeams = Object.values(sd.gwRatings).flatMap(s => s?.teams || []);
       const refTeams = allSnapTeams.length ? allSnapTeams : qTeams;
       const refAtts = refTeams.map(t => t.att);
       const refDefs = refTeams.map(t => t.def);
@@ -2976,21 +3421,24 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
 
       const sel = qTeamMap[state.quadSelected] || qTeams[0];
-      const selGw = Number(state.selectedGw || CALENDAR.active_gw || 1);
+      const gwKeyStr = String(state.selectedGw);
+      const selGwNum = Number(state.selectedGw) || (CALENDAR.active_gw || 1);
       const totalSlots = isMob ? 16 : Math.max(12, Math.min(18, Math.floor((quadH - 145) / 29)));
       const finishedFixes = [];
       if (sel) {
-        const gwsFromSel = (GW_LIST || []).filter(gw => Number(gw) >= selGw);
+        const gwsOrder = sd.gwList || [];
+        const selIdx = Math.max(0, gwsOrder.indexOf(gwKeyStr));
+        const gwsFromSel = gwsOrder.slice(selIdx);
         for (let i = 0; i < gwsFromSel.length && finishedFixes.length < totalSlots; i++) {
-          const gw = Number(gwsFromSel[i]);
-          const gwMatches = (GW_MATCHES && GW_MATCHES[String(gw)]) || [];
+          const gw = String(gwsFromSel[i]);
+          const gwMatches = (sd.gwMatches && sd.gwMatches[gw]) || [];
           const teamPlayed = gwMatches.filter(m =>
             m && m.score && (m.home_code === sel.code || m.away_code === sel.code)
           );
           teamPlayed.forEach(m => {
             if (finishedFixes.length >= totalSlots) return;
             const isHome = m.home_code === sel.code;
-            const parts = String(m.score).split(/[-–:]/).map(s => Number(s.trim()));
+            const parts = String(m.score).split(/[-–:]/).map(s => parseInt(s.trim(), 10));
             const hg = parts[0];
             const ag = parts[1];
             let resCls = "d";
@@ -3016,11 +3464,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           });
         }
       }
-      const upcomingLimit = finishedFixes.length ? Math.max(0, totalSlots - 1 - finishedFixes.length) : totalSlots;
+      const upcomingLimit = sd.isCurrent ? (finishedFixes.length ? Math.max(0, totalSlots - 1 - finishedFixes.length) : totalSlots) : 0;
       const nextFixes = [];
-      if (sel && upcomingLimit > 0) {
+      if (sel && sd.isCurrent && upcomingLimit > 0) {
         const tf = CALENDAR.fixtures[sel.code] || {};
-        const startUpcomingGw = Math.max(CALENDAR.active_gw || 1, selGw);
+        const startUpcomingGw = Math.max(CALENDAR.active_gw || 1, selGwNum);
         for (let gw = startUpcomingGw; gw <= (CALENDAR.max_gw || 38) && nextFixes.length < upcomingLimit; gw++) {
           const arr = tf[String(gw)] || [];
           if (!arr.length) {
@@ -3038,7 +3486,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return `
         <div class="card panel quad-panel">
           <div class="panel-head">
-            <div class="panel-title">League Chart — GW ${state.selectedGw}</div>
+            <div class="panel-title">League Chart — ${gwLabel(state.selectedGw)}</div>
           </div>
           <div class="quad-layout">
             <div class="svg-stage quad-stage" style="height:${quadH}px;">
@@ -3105,15 +3553,15 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   <div class="stat-box"><div class="l">Defence</div><div class="v-row"><span class="v">${sel.def.toFixed(2)}</span><span class="r">#${sel.def_rank}</span></div></div>
                   <div class="stat-box"><div class="l">Overall</div><div class="v-row"><span class="v">${sel.overall >= 0 ? "+" : ""}${sel.overall.toFixed(2)}</span><span class="r">#${sel.ovr_rank}</span></div></div>
                 </div>
-                <div class="q-sec-title">${finishedFixes.length ? "Finished Matches" : "Upcoming Fixtures"}</div>
+                <div class="q-sec-title">${(finishedFixes.length || !sd.isCurrent) ? "Finished Matches" : "Upcoming Fixtures"}</div>
                 <div class="q-fix-list">
                   ${finishedFixes.map(f => {
-                    const oppObj = TEAM_MAP[f.opp];
+                    const oppObj = ALL_TEAM_MAP[f.opp] || sd.teamMap[f.opp] || TEAM_MAP[f.opp];
                     const oppLabel = isMob ? f.opp : (oppObj ? oppObj.name : f.opp);
                     return `
                       <button type="button" class="q-fix-item" data-qteam="${f.opp}" title="Inspect ${oppObj ? oppObj.name : f.opp}">
                         <span class="q-fix-l">
-                          <span class="q-fix-gw">GW${f.gw}</span>
+                          <span class="q-fix-gw">${gwShortLabel(f.gw)}</span>
                           ${f.dgw ? '<span class="q-fix-dgw">DGW</span>' : ""}
                           ${f.dt ? `<span class="q-fix-dt">${f.dt}</span>` : ""}
                           ${crestHTML(f.opp, 16, 2)}
@@ -3140,7 +3588,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                         </div>
                       `;
                     }
-                    const oppObj = TEAM_MAP[f.opp];
+                    const oppObj = ALL_TEAM_MAP[f.opp] || sd.teamMap[f.opp] || TEAM_MAP[f.opp];
                     const oppLabel = isMob ? f.opp : (oppObj ? oppObj.name : f.opp);
                     return `
                       <button type="button" class="q-fix-item" data-qteam="${f.opp}" title="Inspect ${oppObj ? oppObj.name : f.opp}">
@@ -3158,7 +3606,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                         </span>
                       </button>
                     `;
-                  }).join("") : (!finishedFixes.length ? `<div style="color:var(--muted);font-size:12px;">No upcoming fixtures found.</div>` : "")}
+                  }).join("") : (!finishedFixes.length ? `<div style="color:var(--muted);font-size:12px;">${sd.isCurrent ? "No upcoming fixtures found." : `No matches found from ${gwShortLabel(state.selectedGw)}.`}</div>` : "")}
                 </div>
               </div>
             ` : ""}
@@ -3168,6 +3616,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     function render() {
+      if (!AVAILABLE_SEASONS.includes(state.selectedSeason)) state.selectedSeason = CURRENT_SEASON;
+      const sd = getSeasonData(state.selectedSeason);
+      if (!sd.gwList.includes(String(state.selectedGw))) state.selectedGw = sd.defaultGw;
+      if (state.hlTeam && !sd.teamMap[state.hlTeam]) state.hlTeam = null;
+      if (state.quadSelected && !sd.teamMap[state.quadSelected]) state.quadSelected = sd.teams[0]?.code || null;
+
       saveUiState();
       const app = document.getElementById("app");
       let bodyHtml = "";
@@ -3176,14 +3630,22 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       else if (state.activeTab === "history") bodyHtml = renderHistoryTab();
       else bodyHtml = renderQuadrantTab();
 
-      const gwIdx = GW_LIST.indexOf(Number(state.selectedGw));
-      const gwCtrlHtml = (state.activeTab === "overview" || state.activeTab === "quadrant") ? `
+      const showTopPickers = (state.activeTab === "overview" || state.activeTab === "quadrant");
+      const seasonCtrlHtml = (showTopPickers && AVAILABLE_SEASONS.length > 1) ? `
+        <div class="season-pill-grp" title="Select Season">
+          <select id="sel-tab1-season" class="sel-season-inline">
+            ${AVAILABLE_SEASONS.map(s => `<option value="${s}" ${s === state.selectedSeason ? "selected" : ""}>${s}</option>`).join("")}
+          </select>
+        </div>
+      ` : "";
+      const gwIdx = sd.gwList.indexOf(String(state.selectedGw));
+      const gwCtrlHtml = showTopPickers ? `
         <div class="gw-pill-grp" title="Select Gameweek">
           <button type="button" class="gw-step" data-gwstep="-1" ${gwIdx <= 0 ? "disabled" : ""} title="Previous Gameweek">◀</button>
           <select id="sel-tab1-gw" class="sel-gw-inline">
-            ${GW_LIST.map(g => `<option value="${g}" ${g === Number(state.selectedGw) ? "selected" : ""}>GW ${g}</option>`).join("")}
+            ${sd.gwList.map(g => `<option value="${g}" ${g === String(state.selectedGw) ? "selected" : ""}>${gwLabel(g)}</option>`).join("")}
           </select>
-          <button type="button" class="gw-step" data-gwstep="1" ${gwIdx >= GW_LIST.length - 1 ? "disabled" : ""} title="Next Gameweek">▶</button>
+          <button type="button" class="gw-step" data-gwstep="1" ${gwIdx >= sd.gwList.length - 1 ? "disabled" : ""} title="Next Gameweek">▶</button>
         </div>
       ` : "";
 
@@ -3196,6 +3658,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             <button type="button" class="tab-btn ${state.activeTab === "quadrant" ? "active" : ""}" data-tab="quadrant">League Chart</button>
           </div>
           <div class="nav-right">
+            ${seasonCtrlHtml}
             ${gwCtrlHtml}
             <div class="upd-meta">Updated: <b>${BUNDLE.last_updated}</b></div>
           </div>
@@ -3212,9 +3675,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       const gwStep = e.target.closest("[data-gwstep]");
       if (gwStep) {
-        const curIdx = GW_LIST.indexOf(Number(state.selectedGw));
-        const nxtIdx = Math.max(0, Math.min(GW_LIST.length - 1, curIdx + Number(gwStep.dataset.gwstep)));
-        state.selectedGw = GW_LIST[nxtIdx];
+        const sd = getSeasonData(state.selectedSeason);
+        const curIdx = sd.gwList.indexOf(String(state.selectedGw));
+        const nxtIdx = Math.max(0, Math.min(sd.gwList.length - 1, curIdx + Number(gwStep.dataset.gwstep)));
+        state.selectedGw = sd.gwList[nxtIdx];
         render(); return;
       }
 
@@ -3473,7 +3937,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     });
 
     document.addEventListener("change", (e) => {
-      if (e.target.id === "sel-tab1-gw") { state.selectedGw = Number(e.target.value); render(); }
+      if (e.target.id === "sel-tab1-season") {
+        state.selectedSeason = String(e.target.value);
+        const nextSd = getSeasonData(state.selectedSeason);
+        state.selectedGw = nextSd.defaultGw;
+        if (state.hlTeam && !nextSd.teamMap[state.hlTeam]) state.hlTeam = null;
+        if (state.quadSelected && !nextSd.teamMap[state.quadSelected]) state.quadSelected = nextSd.teams[0]?.code || null;
+        render();
+      } else if (e.target.id === "sel-tab1-gw") { state.selectedGw = String(e.target.value); render(); }
       else if (e.target.id === "rng-cal-start" || e.target.id === "rng-cal-end") {
         const pair = syncCalSliderUI(e.target.id);
         if (pair) {
@@ -3530,7 +4001,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const qNode = e.target.closest("#quad-svg [data-qteam]");
       const tip = document.getElementById("quad-tip");
       if (qNode && tip) {
-        const t = (window.__QUAD_MAP && window.__QUAD_MAP[qNode.dataset.qteam]) || TEAM_MAP[qNode.dataset.qteam];
+        const t = (window.__QUAD_MAP && window.__QUAD_MAP[qNode.dataset.qteam]) || ALL_TEAM_MAP[qNode.dataset.qteam] || TEAM_MAP[qNode.dataset.qteam];
         const stage = tip.parentElement;
         if (t && stage) {
           tip.innerHTML = `
@@ -3649,12 +4120,14 @@ def render_league_page(
     session_ver_key: str,
     fallback_fotmob_ids: dict[str, int] | None = None,
     color_overrides: dict[str, tuple[str, str]] | None = None,
+    historical_slug: str | None = None,
 ) -> None:
     _inject_page_chrome_css()
 
     try:
         df_raw, last_update_str = load_data(league_name, div_key, cache_ver=2)
         df_fixtures = load_fixtures_model(fixtures_endpoint, fixtures_local_filename)
+        df_hist_cal = load_historical_calendar(historical_slug) if historical_slug else pd.DataFrame()
         bundle = build_bundle(
             df_raw,
             df_fixtures,
@@ -3663,6 +4136,7 @@ def render_league_page(
             store_key=store_key,
             fallback_fotmob_ids=fallback_fotmob_ids,
             color_overrides=color_overrides,
+            df_hist_cal=df_hist_cal,
         )
     except Exception as e:
         st.error(f"Failed to load data: {e}")

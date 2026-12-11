@@ -25,4 +25,5 @@ render_league_page(
     fixtures_local_filename="serie_a_fixtures_model.parquet",
     store_key="serie_a_strength_ui_state_v1",
     session_ver_key="serie_a_strength_data_ver",
+    historical_slug="serie-a",
 )

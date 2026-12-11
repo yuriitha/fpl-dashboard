@@ -25,4 +25,5 @@ render_league_page(
     fixtures_local_filename="championship_fixtures_model.parquet",
     store_key="championship_strength_ui_state_v1",
     session_ver_key="championship_strength_data_ver",
+    historical_slug="championship",
 )

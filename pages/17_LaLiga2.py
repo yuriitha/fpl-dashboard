@@ -25,4 +25,5 @@ render_league_page(
     fixtures_local_filename="laliga2_fixtures_model.parquet",
     store_key="laliga2_strength_ui_state_v1",
     session_ver_key="laliga2_strength_data_ver",
+    historical_slug="laliga2",
 )

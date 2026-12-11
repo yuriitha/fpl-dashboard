@@ -60,4 +60,5 @@ render_league_page(
     session_ver_key="pl_strength_data_ver",
     fallback_fotmob_ids=PL_FOTMOB_IDS,
     color_overrides=PL_COLOR_OVERRIDES,
+    historical_slug="premier-league",
 )
