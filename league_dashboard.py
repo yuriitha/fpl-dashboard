@@ -1800,6 +1800,15 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     border-color: var(--primary);
     background: rgba(2, 132, 199, 0.06);
   }
+  .q-fix-item:not([data-qgw]) { cursor: default; }
+  .q-fix-item:not([data-qgw]):hover {
+    border-color: var(--border);
+    background: var(--card);
+  }
+  .q-fix-item.active-gw {
+    border-color: var(--primary);
+    background: rgba(2, 132, 199, 0.08);
+  }
   .q-fix-l { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
   .q-fix-gw {
     font-size: 10.5px;
@@ -1967,7 +1976,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .quad-panel .quad-stage { padding: 0; border-radius: 8px; }
     .team-detail-card { padding: 9px 10px; gap: 6px; }
     .q-fix-list { gap: 2.5px; justify-content: flex-start; }
-    .q-fix-item { padding: 3px 6px; font-size: 10.8px; border-radius: 7px; gap: 5px; cursor: default; }
+    .q-fix-item { padding: 3px 6px; font-size: 10.8px; border-radius: 7px; gap: 5px; }
     .q-fix-l { gap: 4px; }
     .q-fix-gw, .q-fix-dt { font-size: 9.8px; }
     .q-fix-gw { padding: 1px 4.5px; }
@@ -3611,73 +3620,87 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   <div class="stat-box"><div class="l">Overall</div><div class="v-row"><span class="v">${sel.overall >= 0 ? "+" : ""}${sel.overall.toFixed(2)}</span><span class="r">#${sel.ovr_rank}</span></div></div>
                 </div>
                 <div id="q-fix-list" class="q-fix-list">
-                  ${finishedFixes.length ? `<div class="q-sec-title"${anchorType === "fin_head" ? ' data-qanchor="1"' : ""}>Finished Matches</div>` : ""}
-                  ${finishedFixes.map((f, idx) => {
-                    const isAnchor = (anchorType === "fin_item" && idx === anchorIdx);
-                    if (f.bgw) {
+                  ${(() => {
+                    const gwSet = new Set(sd.gwList || []);
+                    const finHtml = finishedFixes.map((f, idx) => {
+                      const isAnchor = (anchorType === "fin_item" && idx === anchorIdx);
+                      if (f.bgw) {
+                        return `
+                          <div class="q-fix-bgw"${isAnchor ? ' data-qanchor="1"' : ""}>
+                            <span class="q-fix-l">
+                              <span class="q-fix-gw">GW${f.gw}</span>
+                              <span>Blank Gameweek</span>
+                            </span>
+                            <span>BGW</span>
+                          </div>
+                        `;
+                      }
+                      const oppObj = ALL_TEAM_MAP[f.opp] || sd.teamMap[f.opp] || TEAM_MAP[f.opp];
+                      const oppLabel = isMob ? f.opp : (oppObj ? oppObj.name : f.opp);
+                      const multiTag = f.gwCount >= 3 ? "TGW" : (f.dgw ? "DGW" : "");
+                      const gwStr = String(f.gw);
+                      const hasSnap = gwSet.has(gwStr);
+                      const isCurGw = gwStr === gwKeyStr;
                       return `
-                        <div class="q-fix-bgw"${isAnchor ? ' data-qanchor="1"' : ""}>
+                        <button type="button" class="q-fix-item${isCurGw ? " active-gw" : ""}"${hasSnap ? ` data-qgw="${gwStr}" title="View League Chart for ${gwLabel(gwStr)}"` : ""}${isAnchor ? ' data-qanchor="1"' : ""}>
+                          <span class="q-fix-l">
+                            <span class="q-fix-gw">${gwShortLabel(f.gw)}</span>
+                            ${multiTag ? `<span class="q-fix-dgw">${multiTag}</span>` : ""}
+                            ${f.dt ? `<span class="q-fix-dt">${f.dt}</span>` : ""}
+                            ${crestHTML(f.opp, 16, 2)}
+                            <span class="q-fix-opp">${oppLabel}</span>
+                            <span class="q-fix-ha ${f.home ? "h" : "a"}">${f.home ? "H" : "A"}</span>
+                          </span>
+                          <span class="q-fix-r">
+                            <span class="q-xg-mini">${f.homeXg}–${f.awayXg}</span>
+                            <span class="q-res-pill ${f.resCls}">${f.score}</span>
+                          </span>
+                        </button>
+                      `;
+                    }).join("");
+                    const nextHtml = nextFixes.length ? nextFixes.map((f, idx) => {
+                      const isAnchor = (anchorType === "up_item" && idx === anchorIdx);
+                      if (f.bgw) {
+                        return `
+                          <div class="q-fix-bgw"${isAnchor ? ' data-qanchor="1"' : ""}>
+                            <span class="q-fix-l">
+                              <span class="q-fix-gw">GW${f.gw}</span>
+                              <span>Blank Gameweek</span>
+                            </span>
+                            <span>BGW</span>
+                          </div>
+                        `;
+                      }
+                      const oppObj = ALL_TEAM_MAP[f.opp] || sd.teamMap[f.opp] || TEAM_MAP[f.opp];
+                      const oppLabel = isMob ? f.opp : (oppObj ? oppObj.name : f.opp);
+                      const multiTag = f.gwCount >= 3 ? "TGW" : (f.dgw ? "DGW" : "");
+                      const gwStr = String(f.gw);
+                      const hasSnap = gwSet.has(gwStr);
+                      const isCurGw = gwStr === gwKeyStr;
+                      return `
+                        <button type="button" class="q-fix-item${isCurGw ? " active-gw" : ""}"${hasSnap ? ` data-qgw="${gwStr}" title="View League Chart for ${gwLabel(gwStr)}"` : ""}${isAnchor ? ' data-qanchor="1"' : ""}>
                           <span class="q-fix-l">
                             <span class="q-fix-gw">GW${f.gw}</span>
-                            <span>Blank Gameweek</span>
+                            ${multiTag ? `<span class="q-fix-dgw">${multiTag}</span>` : ""}
+                            ${f.dt ? `<span class="q-fix-dt">${f.dt}</span>` : ""}
+                            ${crestHTML(f.opp, 16, 2)}
+                            <span class="q-fix-opp">${oppLabel}</span>
+                            <span class="q-fix-ha ${f.home ? "h" : "a"}">${f.home ? "H" : "A"}</span>
                           </span>
-                          <span>BGW</span>
-                        </div>
-                      `;
-                    }
-                    const oppObj = ALL_TEAM_MAP[f.opp] || sd.teamMap[f.opp] || TEAM_MAP[f.opp];
-                    const oppLabel = isMob ? f.opp : (oppObj ? oppObj.name : f.opp);
-                    const multiTag = f.gwCount >= 3 ? "TGW" : (f.dgw ? "DGW" : "");
-                    return `
-                      <button type="button" class="q-fix-item" data-qteam="${f.opp}"${isAnchor ? ' data-qanchor="1"' : ""} title="Inspect ${oppObj ? oppObj.name : f.opp}">
-                        <span class="q-fix-l">
-                          <span class="q-fix-gw">${gwShortLabel(f.gw)}</span>
-                          ${multiTag ? `<span class="q-fix-dgw">${multiTag}</span>` : ""}
-                          ${f.dt ? `<span class="q-fix-dt">${f.dt}</span>` : ""}
-                          ${crestHTML(f.opp, 16, 2)}
-                          <span class="q-fix-opp">${oppLabel}</span>
-                          <span class="q-fix-ha ${f.home ? "h" : "a"}">${f.home ? "H" : "A"}</span>
-                        </span>
-                        <span class="q-fix-r">
-                          <span class="q-xg-mini">${f.homeXg}–${f.awayXg}</span>
-                          <span class="q-res-pill ${f.resCls}">${f.score}</span>
-                        </span>
-                      </button>
-                    `;
-                  }).join("")}
-                  ${(sd.isCurrent && nextFixes.length) ? `<div class="q-sec-title"${anchorType === "up_head" ? ' data-qanchor="1"' : ""}>Upcoming Fixtures</div>` : ""}
-                  ${nextFixes.length ? nextFixes.map((f, idx) => {
-                    const isAnchor = (anchorType === "up_item" && idx === anchorIdx);
-                    if (f.bgw) {
-                      return `
-                        <div class="q-fix-bgw"${isAnchor ? ' data-qanchor="1"' : ""}>
-                          <span class="q-fix-l">
-                            <span class="q-fix-gw">GW${f.gw}</span>
-                            <span>Blank Gameweek</span>
+                          <span class="q-fix-r">
+                            <span class="hm-pill" style="background:${heatBg(f.xg, 0.7, 2.5)};">${f.xg.toFixed(2)}</span>
+                            <span class="hm-pill" style="background:${heatBg(f.cs, 10, 55)};">${f.cs.toFixed(1)}%</span>
                           </span>
-                          <span>BGW</span>
-                        </div>
+                        </button>
                       `;
-                    }
-                    const oppObj = ALL_TEAM_MAP[f.opp] || sd.teamMap[f.opp] || TEAM_MAP[f.opp];
-                    const oppLabel = isMob ? f.opp : (oppObj ? oppObj.name : f.opp);
+                    }).join("") : (!finishedFixes.length ? `<div style="color:var(--muted);font-size:12px;">${sd.isCurrent ? "No upcoming fixtures found." : `No matches found from ${gwShortLabel(state.selectedGw)}.`}</div>` : "");
                     return `
-                      <button type="button" class="q-fix-item" data-qteam="${f.opp}"${isAnchor ? ' data-qanchor="1"' : ""} title="Inspect ${oppObj ? oppObj.name : f.opp}">
-                        <span class="q-fix-l">
-                          <span class="q-fix-gw">GW${f.gw}</span>
-                          ${f.dgw ? '<span class="q-fix-dgw">DGW</span>' : ""}
-                          ${f.dt ? `<span class="q-fix-dt">${f.dt}</span>` : ""}
-                          ${crestHTML(f.opp, 16, 2)}
-                          <span class="q-fix-opp">${oppLabel}</span>
-                          <span class="q-fix-ha ${f.home ? "h" : "a"}">${f.home ? "H" : "A"}</span>
-                        </span>
-                        <span class="q-fix-r">
-                          <span class="hm-pill" style="background:${heatBg(f.xg, 0.7, 2.5)};">${f.xg.toFixed(2)}</span>
-                          <span class="hm-pill" style="background:${heatBg(f.cs, 10, 55)};">${f.cs.toFixed(1)}%</span>
-                        </span>
-                      </button>
+                      ${finishedFixes.length ? `<div class="q-sec-title"${anchorType === "fin_head" ? ' data-qanchor="1"' : ""}>Finished Matches</div>` : ""}
+                      ${finHtml}
+                      ${(sd.isCurrent && nextFixes.length) ? `<div class="q-sec-title"${anchorType === "up_head" ? ' data-qanchor="1"' : ""}>Upcoming Fixtures</div>` : ""}
+                      ${nextHtml}
                     `;
-                  }).join("") : (!finishedFixes.length ? `<div style="color:var(--muted);font-size:12px;">${sd.isCurrent ? "No upcoming fixtures found." : `No matches found from ${gwShortLabel(state.selectedGw)}.`}</div>` : "")}
+                  })()}
                 </div>
               </div>
             ` : ""}
@@ -3997,12 +4020,19 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       if (e.target.closest("#btn-h-all")) { state.histTopPreset = null; state.histTeams = TEAMS.map(t => t.code); render(); return; }
       if (e.target.closest("#btn-h-clr")) { state.histTopPreset = null; state.histTeams = []; render(); return; }
 
-      const qt = e.target.closest("[data-qteam]");
-      if (qt) {
-        if (window.innerWidth <= 640 && qt.closest("#q-fix-list")) return;
-        state.quadSelected = qt.dataset.qteam;
-        render(); return;
+      const qGw = e.target.closest("[data-qgw]");
+      if (qGw) {
+        const targetGw = String(qGw.dataset.qgw);
+        const sd = getSeasonData(state.selectedSeason);
+        if (sd.gwList.includes(targetGw)) {
+          state.selectedGw = targetGw;
+          render();
+        }
+        return;
       }
+
+      const qt = e.target.closest("[data-qteam]");
+      if (qt) { state.quadSelected = qt.dataset.qteam; render(); return; }
     });
 
     function syncCalSliderUI(changedId) {
