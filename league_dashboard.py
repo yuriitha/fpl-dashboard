@@ -305,7 +305,7 @@ def _build_season_archive(df_all: pd.DataFrame, current_season: str, df_hist_cal
         if df_s.empty:
             continue
         df_s["match_dt"] = pd.to_datetime(df_s["match_date"], errors="coerce")
-        df_s = df_s.dropna(subset=["match_dt"]).sort_values("match_dt").reset_index(drop=True)
+        df_s = df_s.dropna(subset=["match_dt"]).sort_values(["match_dt", "home_team", "away_team"]).reset_index(drop=True)
         if df_s.empty:
             continue
 
@@ -1044,6 +1044,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     display: inline-flex;
     align-items: center;
     gap: 2px;
+    height: 30px;
+    box-sizing: border-box;
     background: var(--card-2);
     border: 1px solid var(--border);
     border-radius: 9px;
@@ -1079,6 +1081,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .season-pill-grp {
     display: inline-flex;
     align-items: center;
+    height: 30px;
+    box-sizing: border-box;
     background: var(--card-2);
     border: 1px solid var(--border);
     border-radius: 9px;
@@ -1088,7 +1092,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     border: none;
     background: transparent;
     color: var(--text);
-    font-size: 12.2px;
+    font-size: 12.5px;
     font-weight: 800;
     padding: 3px 2px;
     cursor: pointer;
@@ -1767,7 +1771,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     display: flex;
     flex-direction: column;
     gap: 4px;
-    justify-content: space-between;
+    justify-content: flex-start;
     overflow-y: auto;
   }
   .q-fix-item {
@@ -1893,8 +1897,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .tabs-wrap { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
     .tab-btn { padding: 6px 6px; font-size: 11.2px; text-align: center; }
     .nav-right { width: 100%; justify-content: space-between; flex-wrap: wrap; gap: 5px; }
-    .season-pill-grp { padding: 1px 4px; }
-    select.sel-season-inline { font-size: 11.2px; padding: 2px 1px; }
+    .season-pill-grp { height: 26px; box-sizing: border-box; padding: 2px 5px; }
+    .gw-pill-grp { height: 26px; box-sizing: border-box; padding: 2px 3px; }
+    select.sel-season-inline { font-size: 11.5px; padding: 2px 2px; }
     select.sel-gw-inline { font-size: 11.5px; padding: 2px 2px; }
     .gw-step { padding: 3px 6px; font-size: 10.8px; }
     .upd-meta { font-size: 10.8px; }
