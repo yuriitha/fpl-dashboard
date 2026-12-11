@@ -3434,18 +3434,24 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const sel = qTeamMap[state.quadSelected] || qTeams[0];
       const gwKeyStr = String(state.selectedGw);
       const selGwNum = Number(state.selectedGw) || (CALENDAR.active_gw || 1);
+      const gwOrderVal = (g) => (String(g) === "PO" ? 999 : Number(g));
+      const selOrderVal = gwOrderVal(gwKeyStr);
       const totalSlots = isMob ? 18 : Math.max(12, Math.min(18, Math.floor((quadH - 145) / 29)));
       const finishedFixes = [];
       const gwsOrder = sd.gwList || [];
-      const selIdx = Math.max(0, gwsOrder.indexOf(gwKeyStr));
       if (sel) {
-        for (let i = 0; i < gwsOrder.length; i++) {
-          const gw = String(gwsOrder[i]);
-          const gwMatches = (sd.gwMatches && sd.gwMatches[gw]) || [];
-          const teamPlayed = gwMatches.filter(m =>
-            m && m.score && (m.home_code === sel.code || m.away_code === sel.code)
-          );
-          teamPlayed.forEach(m => {
+        const numGws = gwsOrder.filter(g => /^\d+$/.test(String(g))).map(Number);
+        let maxFinNumGw = 0;
+        if (!sd.isCurrent) {
+          maxFinNumGw = numGws.length ? Math.max(...numGws) : 0;
+        } else {
+          for (const g of numGws) {
+            const ms = (sd.gwMatches && sd.gwMatches[String(g)]) || [];
+            if (ms.some(m => m && m.score) && g > maxFinNumGw) maxFinNumGw = g;
+          }
+        }
+        const pushPlayedList = (gwStr, gwOrd, msList) => {
+          msList.forEach(m => {
             const isHome = m.home_code === sel.code;
             const parts = String(m.score).split(/[-–:]/).map(s => parseInt(s.trim(), 10));
             const hg = parts[0];
@@ -3460,8 +3466,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             const awayXg = Number(m.away_xg);
             const dt = (m.date_short || "").split(" · ")[0];
             finishedFixes.push({
-              gw,
-              gwIdx: i,
+              gw: gwStr,
+              gwOrder: gwOrd,
               opp: isHome ? m.away_code : m.home_code,
               home: isHome,
               dt,
@@ -3469,9 +3475,34 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               resCls,
               homeXg: Number.isFinite(homeXg) ? homeXg.toFixed(1) : "—",
               awayXg: Number.isFinite(awayXg) ? awayXg.toFixed(1) : "—",
-              dgw: teamPlayed.length > 1,
+              dgw: msList.length > 1,
+              gwCount: msList.length,
             });
           });
+        };
+        for (let g = 1; g <= maxFinNumGw; g++) {
+          const gw = String(g);
+          const gwMatches = (sd.gwMatches && sd.gwMatches[gw]) || [];
+          const teamPlayed = gwMatches.filter(m =>
+            m && m.score && (m.home_code === sel.code || m.away_code === sel.code)
+          );
+          if (teamPlayed.length) {
+            pushPlayedList(gw, g, teamPlayed);
+          } else {
+            const teamUnplayed = gwMatches.some(m =>
+              m && !m.score && (m.home_code === sel.code || m.away_code === sel.code)
+            );
+            if (!teamUnplayed) {
+              finishedFixes.push({ gw, gwOrder: g, bgw: true });
+            }
+          }
+        }
+        if (gwsOrder.includes("PO")) {
+          const poMatches = (sd.gwMatches && sd.gwMatches["PO"]) || [];
+          const poPlayed = poMatches.filter(m =>
+            m && m.score && (m.home_code === sel.code || m.away_code === sel.code)
+          );
+          if (poPlayed.length) pushPlayedList("PO", 999, poPlayed);
         }
       }
       const nextFixes = [];
@@ -3484,7 +3515,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             nextFixes.push({ gw, bgw: true });
           } else {
             arr.forEach(f => {
-              nextFixes.push({ gw, ...f, dgw: arr.length > 1 });
+              nextFixes.push({ gw, ...f, dgw: arr.length > 1, gwCount: arr.length });
             });
           }
         }
@@ -3492,7 +3523,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       let anchorType = "none";
       let anchorIdx = -1;
-      const finMatchIdx = finishedFixes.findIndex(f => f.gwIdx >= selIdx);
+      const finMatchIdx = finishedFixes.findIndex(f => f.gwOrder >= selOrderVal);
       if (finMatchIdx >= 0) {
         if (finMatchIdx === 0) { anchorType = "fin_head"; }
         else { anchorType = "fin_item"; anchorIdx = finMatchIdx; }
@@ -3582,14 +3613,26 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 <div id="q-fix-list" class="q-fix-list">
                   ${finishedFixes.length ? `<div class="q-sec-title"${anchorType === "fin_head" ? ' data-qanchor="1"' : ""}>Finished Matches</div>` : ""}
                   ${finishedFixes.map((f, idx) => {
+                    const isAnchor = (anchorType === "fin_item" && idx === anchorIdx);
+                    if (f.bgw) {
+                      return `
+                        <div class="q-fix-bgw"${isAnchor ? ' data-qanchor="1"' : ""}>
+                          <span class="q-fix-l">
+                            <span class="q-fix-gw">GW${f.gw}</span>
+                            <span>Blank Gameweek</span>
+                          </span>
+                          <span>BGW</span>
+                        </div>
+                      `;
+                    }
                     const oppObj = ALL_TEAM_MAP[f.opp] || sd.teamMap[f.opp] || TEAM_MAP[f.opp];
                     const oppLabel = isMob ? f.opp : (oppObj ? oppObj.name : f.opp);
-                    const isAnchor = (anchorType === "fin_item" && idx === anchorIdx);
+                    const multiTag = f.gwCount >= 3 ? "TGW" : (f.dgw ? "DGW" : "");
                     return `
                       <button type="button" class="q-fix-item" data-qteam="${f.opp}"${isAnchor ? ' data-qanchor="1"' : ""} title="Inspect ${oppObj ? oppObj.name : f.opp}">
                         <span class="q-fix-l">
                           <span class="q-fix-gw">${gwShortLabel(f.gw)}</span>
-                          ${f.dgw ? '<span class="q-fix-dgw">DGW</span>' : ""}
+                          ${multiTag ? `<span class="q-fix-dgw">${multiTag}</span>` : ""}
                           ${f.dt ? `<span class="q-fix-dt">${f.dt}</span>` : ""}
                           ${crestHTML(f.opp, 16, 2)}
                           <span class="q-fix-opp">${oppLabel}</span>
