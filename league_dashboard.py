@@ -199,6 +199,15 @@ def _fetch_league_strength_version(div_key: str, fixtures_endpoint: str):
     return json.dumps(ver, sort_keys=True, ensure_ascii=False) if ver else None
 
 
+def _format_updated_ts(dt_raw) -> str:
+    dt = pd.to_datetime(dt_raw, errors="coerce")
+    if pd.isna(dt):
+        return ""
+    add_min = (5 - (dt.minute % 5)) % 5
+    dt_rounded = dt.replace(second=0, microsecond=0) + pd.Timedelta(minutes=add_min)
+    return f"{dt_rounded.day} {dt_rounded.strftime('%b %H:%M')}"
+
+
 @st.cache_data(ttl=300)
 def load_data(league_name: str, div_key: str):
     try:
@@ -224,14 +233,14 @@ def load_data(league_name: str, div_key: str):
             div_data = meta_json.get("divisions", {}).get(div_key, {})
             dt_raw = div_data.get("last_scraped") or meta_json.get("last_scraped_at") or meta_json.get("last_processed_date")
             if dt_raw:
-                last_update_str = pd.to_datetime(dt_raw).strftime("%d/%m/%Y %H:%M")
+                last_update_str = _format_updated_ts(dt_raw)
     except Exception:
         pass
 
     if not last_update_str and "match_date" in df.columns:
         played = df.dropna(subset=["match_result"])
         if not played.empty:
-            last_update_str = pd.to_datetime(played["match_date"].max()).strftime("%d/%m/%Y %H:%M")
+            last_update_str = _format_updated_ts(played["match_date"].max())
 
     return df, last_update_str or "Recent"
 
