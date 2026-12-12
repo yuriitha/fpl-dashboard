@@ -660,6 +660,11 @@ def build_bundle(
         a_xg_odds = float(r["away_xg_odds"]) if pd.notna(r.get("away_xg_odds")) else 0.0
         h_cs = float(r["home_cs_odds"]) if pd.notna(r.get("home_cs_odds")) else float(np.exp(-a_xg_odds) * 100.0)
         a_cs = float(r["away_cs_odds"]) if pd.notna(r.get("away_cs_odds")) else float(np.exp(-h_xg_odds) * 100.0)
+        gw_val = r.get("gw")
+        orig_gw_val = r.get("orig_gw")
+        round_label = ""
+        if pd.notna(gw_val) and pd.notna(orig_gw_val) and int(orig_gw_val) != int(gw_val):
+            round_label = f"GW {int(orig_gw_val)}"
         return {
             "date_str": r["match_date"].strftime("%a, %d %b · %H:%M"),
             "date_short": r["match_date"].strftime("%d %b · %H:%M"),
@@ -676,6 +681,7 @@ def build_bundle(
             "away_delta": round(float(r.get("away_delta", 0.0)), 2),
             "home_cs": round(h_cs, 1),
             "away_cs": round(a_cs, 1),
+            "round_label": round_label,
         }
 
     latest_played_dt = df_played["match_date"].max() if not df_played.empty else pd.Timestamp.now()
@@ -684,14 +690,26 @@ def build_bundle(
 
     # Map current season rows to Gameweek using df_fix
     pair_to_gw = {}
+    pair_to_orig_gw = {}
     if df_fix is not None and not df_fix.empty and "event" in df_fix.columns:
+        has_orig_col = "orig_event" in df_fix.columns
         for _, fr in df_fix.iterrows():
             if pd.notna(fr.get("event")) and pd.notna(fr.get("team_h_short")) and pd.notna(fr.get("team_a_short")):
-                pair_to_gw[(str(fr["team_h_short"]).strip(), str(fr["team_a_short"]).strip())] = int(fr["event"])
+                pair = (str(fr["team_h_short"]).strip(), str(fr["team_a_short"]).strip())
+                pair_to_gw[pair] = int(fr["event"])
+                if has_orig_col and pd.notna(fr.get("orig_event")):
+                    try:
+                        pair_to_orig_gw[pair] = int(float(fr["orig_event"]))
+                    except (TypeError, ValueError):
+                        pass
 
     curr_rows = curr_season_df.copy().sort_values("match_date")
     curr_rows["gw"] = [
         pair_to_gw.get((str(h).strip(), str(a).strip()))
+        for h, a in zip(curr_rows["home_team_code"], curr_rows["away_team_code"])
+    ]
+    curr_rows["orig_gw"] = [
+        pair_to_orig_gw.get((str(h).strip(), str(a).strip()))
         for h, a in zip(curr_rows["home_team_code"], curr_rows["away_team_code"])
     ]
     curr_rows_gw = curr_rows.dropna(subset=["gw"]).copy()
