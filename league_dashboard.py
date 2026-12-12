@@ -824,18 +824,27 @@ def build_bundle(
     default_gw = min(unplayed_gws) if unplayed_gws else (max(gw_list) if gw_list else 1)
     matches = gw_matches.get(str(default_gw), [])
 
-    # Calendar fixtures from fpl_fixtures_model
+    # Calendar fixtures from fpl_fixtures_model (keep whole active GW until all its matches finish)
     calendar = {"active_gw": 1, "max_gw": 38, "fixtures": {}, "gw_dates": {}}
-    if df_fix is not None and not df_fix.empty:
+    if df_fix is not None and not df_fix.empty and "event" in df_fix.columns:
         fix = df_fix.copy()
+        fix["event"] = pd.to_numeric(fix["event"], errors="coerce")
+        fix = fix.dropna(subset=["event"]).copy()
         if "kickoff_time" in fix.columns:
-            now_utc = datetime.now(timezone.utc)
             fix["kickoff_dt"] = pd.to_datetime(fix["kickoff_time"], errors="coerce", utc=True, format="mixed")
-            fix = fix[fix["kickoff_dt"] > now_utc].copy()
-        if not fix.empty and "event" in fix.columns:
-            fix["event"] = pd.to_numeric(fix["event"], errors="coerce")
-            fix = fix.dropna(subset=["event"]).copy()
+        if not fix.empty:
             fix["event"] = fix["event"].astype(int)
+            fix_events = set(fix["event"].tolist())
+            if int(default_gw) in fix_events:
+                active_gw = int(default_gw)
+            elif "kickoff_dt" in fix.columns:
+                now_utc = datetime.now(timezone.utc)
+                fut = fix[fix["kickoff_dt"] > now_utc]
+                active_gw = int(fut["event"].min()) if not fut.empty else int(fix["event"].max())
+            else:
+                active_gw = int(fix["event"].min())
+            fix = fix[fix["event"] >= active_gw].copy()
+        if not fix.empty:
             calendar["active_gw"] = int(fix["event"].min())
             calendar["max_gw"] = int(fix["event"].max())
             gw_dates = {}
@@ -3563,14 +3572,17 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       if (sel && sd.isCurrent) {
         const tf = CALENDAR.fixtures[sel.code] || {};
         const startUpcomingGw = CALENDAR.active_gw || 1;
+        const playedKeys = new Set(finishedFixes.filter(f => !f.bgw).map(f => `${f.gw}|${f.opp}|${f.home ? 1 : 0}`));
+        const finGws = new Set(finishedFixes.map(f => String(f.gw)));
         for (let gw = startUpcomingGw; gw <= (CALENDAR.max_gw || 38); gw++) {
-          const arr = tf[String(gw)] || [];
-          if (!arr.length) {
-            nextFixes.push({ gw, bgw: true });
-          } else {
-            arr.forEach(f => {
-              nextFixes.push({ gw, ...f, dgw: arr.length > 1, gwCount: arr.length });
+          const rawArr = tf[String(gw)] || [];
+          const remArr = rawArr.filter(f => !playedKeys.has(`${gw}|${f.opp}|${f.home ? 1 : 0}`));
+          if (remArr.length) {
+            remArr.forEach(f => {
+              nextFixes.push({ gw, ...f, dgw: rawArr.length > 1, gwCount: rawArr.length });
             });
+          } else if (!finGws.has(String(gw))) {
+            nextFixes.push({ gw, bgw: true });
           }
         }
       }
