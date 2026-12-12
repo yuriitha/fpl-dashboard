@@ -1256,12 +1256,22 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .pair-sep { color: var(--muted); font-weight: 400; }
 
   /* Mobile match cards (hidden on desktop) */
-  .desk-matches-tbl table.data-tbl { table-layout: fixed; width: 100%; }
-  .desk-matches-tbl th, .desk-matches-tbl td { padding: 6px 3px; }
+  .desk-matches-tbl table.data-tbl { table-layout: auto; width: 100%; }
+  .desk-matches-tbl th, .desk-matches-tbl td { padding: 6px 4px; }
   .desk-matches-tbl .hm-pill { min-width: 38px; padding: 2px 4px; font-size: 11.2px; }
   .desk-matches-tbl .match-pair { gap: 3px; }
-  .desk-matches-tbl td.td-right,
-  .desk-matches-tbl td.td-left { overflow: hidden; text-overflow: ellipsis; }
+  .desk-matches-tbl .m-team-cell { padding-left: 6px; padding-right: 6px; }
+  .desk-matches-tbl .m-score-cell { min-width: 36px; }
+  .m-team-abbr, .m-date-short { display: none; }
+  .m-team-full, .m-date-full { display: inline; }
+  @media (min-width: 981px) and (max-width: 1380px), (min-width: 641px) and (max-width: 840px) {
+    .m-team-abbr, .m-date-short { display: inline; }
+    .m-team-full, .m-date-full { display: none; }
+    .desk-matches-tbl th, .desk-matches-tbl td { padding: 5.5px 3px; font-size: 11.5px; }
+    .desk-matches-tbl .hm-pill { min-width: 33px; padding: 1.5px 3px; font-size: 10.5px; }
+    .desk-matches-tbl .match-pair { gap: 2px; }
+    .desk-matches-tbl .po-round-badge { margin-left: 3px; padding: 0.5px 4px; font-size: 9px; }
+  }
   .mob-matches { display: none; flex-direction: column; gap: 7px; }
   .mob-mc {
     padding: 9px 10px;
@@ -2638,16 +2648,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             ${activeMatches.length ? `
               <div class="table-wrap desk-matches-tbl">
                 <table class="data-tbl">
-                  <colgroup>
-                    <col style="width:13%;" />
-                    <col style="width:17.5%;" />
-                    <col style="width:5%;" />
-                    <col style="width:17.5%;" />
-                    <col style="width:12%;" />
-                    <col style="width:12%;" />
-                    <col style="width:11%;" />
-                    <col style="width:12%;" />
-                  </colgroup>
                   <thead>
                     <tr>
                       <th>Date</th>
@@ -2665,10 +2665,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                       const isHl = state.hlTeam && (m.home_code === state.hlTeam || m.away_code === state.hlTeam);
                       return `
                         <tr class="${isHl ? "hl-row" : ""}">
-                          <td style="color:var(--muted);font-size:11.5px;">${m.date_str}${m.round_label ? `<span class="po-round-badge">${m.round_label}</span>` : ""}</td>
-                          <td class="td-right" style="padding-right:8px;">${crestHTML(m.home_code, 18, 6)}<b>${m.home}</b></td>
-                          <td style="min-width:38px;"><b>${m.score || "—"}</b></td>
-                          <td class="td-left" style="padding-left:8px;"><b>${m.away}</b>${crestHTML(m.away_code, 18, 0, 6)}</td>
+                          <td style="color:var(--muted);font-size:11.5px;"><span class="m-date-full">${m.date_str}</span><span class="m-date-short">${m.date_short}</span>${m.round_label ? `<span class="po-round-badge">${m.round_label}</span>` : ""}</td>
+                          <td class="td-right m-team-cell" title="${m.home}">${crestHTML(m.home_code, 18, 6)}<b class="m-team-full">${m.home}</b><b class="m-team-abbr">${m.home_code}</b></td>
+                          <td class="m-score-cell"><b>${m.score || "—"}</b></td>
+                          <td class="td-left m-team-cell" title="${m.away}"><b class="m-team-full">${m.away}</b><b class="m-team-abbr">${m.away_code}</b>${crestHTML(m.away_code, 18, 0, 6)}</td>
                           <td>
                             <span class="match-pair">
                               <span class="hm-pill" style="background:${heatBg(m.home_xg, xgMin, xgMax)};">${m.home_xg.toFixed(2)}</span>
