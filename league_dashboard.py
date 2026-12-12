@@ -1223,6 +1223,23 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .r-delta.pos { color: var(--green); background: rgba(16, 185, 129, 0.14); }
   .r-delta.neg { color: var(--red); background: rgba(225, 29, 72, 0.13); }
   .r-delta.flat { color: var(--muted); background: rgba(100, 116, 139, 0.10); }
+  .r-team-full { display: inline; }
+  .r-team-abbr { display: none; }
+  @media (min-width: 981px) and (max-width: 1380px) {
+    .ratings-panel { padding: 10px 10px; }
+    .ratings-panel table.data-tbl { font-size: 12px; }
+    .ratings-panel table.data-tbl th { padding: 7px 4px; }
+    .ratings-panel table.data-tbl td { padding: 6.5px 4px; }
+    .ratings-panel .r-val-wrap { gap: 3.5px; }
+    .ratings-panel .r-delta { font-size: 10px; padding: 0.5px 3.5px; }
+  }
+  @media (min-width: 981px) and (max-width: 1280px) {
+    .r-team-full { display: none; }
+    .r-team-abbr { display: inline; }
+    .ratings-panel table.data-tbl th,
+    .ratings-panel table.data-tbl td { padding-left: 3px; padding-right: 3px; }
+    .ratings-panel .r-val-wrap { gap: 3px; }
+  }
 
   .crest-ico {
     display: inline-flex;
@@ -1941,6 +1958,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   @media (max-width: 640px) {
     .desk-inline { display: none !important; }
     .mob-inline { display: inline !important; }
+    .r-team-full { display: none !important; }
+    .r-team-abbr { display: inline !important; }
     .pill { white-space: normal; }
     .shell { gap: 8px; padding: 2px 0 10px 0; }
     .nav-bar { padding: 7px 8px; gap: 6px; }
@@ -2620,8 +2639,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                     return `
                       <tr class="${isHl ? "hl-row" : ""}" data-hl-team="${t.code}">
                         <td style="color:var(--muted);font-weight:700;">${t.ovr_rank}</td>
-                        <td class="td-left">
-                          ${crestHTML(t.code, 18, 6)}<span class="desk-inline"><b>${t.name}</b></span><span class="mob-inline"><b>${t.code}</b></span>
+                        <td class="td-left" title="${t.name}">
+                          ${crestHTML(t.code, 18, 6)}<span class="r-team-full"><b>${t.name}</b></span><span class="r-team-abbr"><b>${t.code}</b></span>
                         </td>
                         <td style="background:${heatBg(t.att, attMin, attMax, false)};">
                           <span class="r-val-wrap"><b>${t.att.toFixed(2)}</b>${formatRatingDelta(dw ? dw.att : null, false)}</span>
