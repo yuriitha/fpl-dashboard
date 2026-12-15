@@ -2095,6 +2095,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .cal-opp { font-size: 8px; line-height: 1.02; }
     .cal-dgw .cal-opp { font-size: 7.2px; line-height: 1.0; white-space: normal; }
     .cal-bgw { font-size: 9px; }
+    table.cal-tbl td.cal-has-odds::after { top: 1.5px; right: 1.5px; width: 2.5px; height: 2.5px; }
     .cal-gw-top { gap: 2px; }
     .cal-gw-hide { display: none; }
     .cal-restore-bar { gap: 4px; margin-bottom: 4px; }
