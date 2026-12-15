@@ -858,6 +858,55 @@ def build_bundle(
                         s1 = f"{d1.day} {d1.strftime('%b')}"
                         gw_dates[str(int(gw_val))] = s0 if d0.date() == d1.date() else f"{s0} - {s1}"
             calendar["gw_dates"] = gw_dates
+            pair_to_odds = {}
+            for _, cr in curr_rows.iterrows():
+                ch = str(cr.get("home_team_code", "")).strip()
+                ca = str(cr.get("away_team_code", "")).strip()
+                if not ch or not ca:
+                    continue
+                hx_o = cr.get("home_xg_odds")
+                ax_o = cr.get("away_xg_odds")
+                if pd.notna(hx_o) and pd.notna(ax_o) and float(hx_o) > 0 and float(ax_o) > 0:
+                    h_xg_v = round(float(hx_o), 2)
+                    a_xg_v = round(float(ax_o), 2)
+                    hc_o = cr.get("home_cs_odds")
+                    ac_o = cr.get("away_cs_odds")
+                    h_cs_v = round(float(hc_o), 1) if pd.notna(hc_o) else round(float(np.exp(-a_xg_v) * 100.0), 1)
+                    a_cs_v = round(float(ac_o), 1) if pd.notna(ac_o) else round(float(np.exp(-h_xg_v) * 100.0), 1)
+                    pair_to_odds[(ch, ca)] = ((h_xg_v, h_cs_v), (a_xg_v, a_cs_v))
+
+            def _make_cal_entry(opp_code: str, is_home: bool, dt_s: str, m_xg: float, m_cs: float, m_xg_r: float, m_cs_r: float, m_xg_f: float, m_cs_f: float, odds_pair):
+                if odds_pair is not None:
+                    o_xg, o_cs = odds_pair
+                    base_xg = m_xg - m_xg_r
+                    base_cs = m_cs - m_cs_r
+                    return {
+                        "opp": opp_code,
+                        "home": is_home,
+                        "dt": dt_s,
+                        "xg": o_xg,
+                        "cs": o_cs,
+                        "xg_rel": round(o_xg - base_xg, 2),
+                        "cs_rel": round(o_cs - base_cs, 1),
+                        "xg_fdr": round(m_xg_f * (o_xg / m_xg), 2) if m_xg > 0 else round(m_xg_f, 2),
+                        "cs_fdr": round(m_cs_f * (o_cs / m_cs), 2) if m_cs > 0 else round(m_cs_f, 2),
+                        "has_odds": True,
+                        "model_xg": round(m_xg, 2),
+                        "model_cs": round(m_cs, 1),
+                    }
+                return {
+                    "opp": opp_code,
+                    "home": is_home,
+                    "dt": dt_s,
+                    "xg": round(m_xg, 2),
+                    "cs": round(m_cs, 1),
+                    "xg_rel": round(m_xg_r, 2),
+                    "cs_rel": round(m_cs_r, 1),
+                    "xg_fdr": round(m_xg_f, 2),
+                    "cs_fdr": round(m_cs_f, 2),
+                    "has_odds": False,
+                }
+
             cal_map = {t["code"]: {} for t in teams}
             has_rel = all(c in fix.columns for c in ("home_xg_rel", "away_xg_rel", "home_cs_rel", "away_cs_rel"))
             has_fdr = all(c in fix.columns for c in ("home_xg_fdr", "away_xg_fdr", "home_cs_fdr", "away_cs_fdr"))
@@ -867,30 +916,31 @@ def build_bundle(
                 ac = str(r.get("team_a_short", "")).strip()
                 kd = r.get("kickoff_dt")
                 dt_str = f"{kd.day} {kd.strftime('%b')}" if pd.notna(kd) else ""
+                odds_match = pair_to_odds.get((hc, ac))
                 if hc in cal_map:
-                    cal_map[hc].setdefault(gw_key, []).append({
-                        "opp": ac,
-                        "home": True,
-                        "dt": dt_str,
-                        "xg": round(float(r["home_xg"]), 2),
-                        "cs": round(float(r["home_cs"]), 1),
-                        "xg_rel": round(float(r["home_xg_rel"]), 2) if has_rel and pd.notna(r["home_xg_rel"]) else 0.0,
-                        "cs_rel": round(float(r["home_cs_rel"]), 1) if has_rel and pd.notna(r["home_cs_rel"]) else 0.0,
-                        "xg_fdr": round(float(r["home_xg_fdr"]), 2) if has_fdr and pd.notna(r["home_xg_fdr"]) else 1.0,
-                        "cs_fdr": round(float(r["home_cs_fdr"]), 2) if has_fdr and pd.notna(r["home_cs_fdr"]) else 1.0,
-                    })
+                    cal_map[hc].setdefault(gw_key, []).append(
+                        _make_cal_entry(
+                            ac, True, dt_str,
+                            float(r["home_xg"]), float(r["home_cs"]),
+                            float(r["home_xg_rel"]) if has_rel and pd.notna(r["home_xg_rel"]) else 0.0,
+                            float(r["home_cs_rel"]) if has_rel and pd.notna(r["home_cs_rel"]) else 0.0,
+                            float(r["home_xg_fdr"]) if has_fdr and pd.notna(r["home_xg_fdr"]) else 1.0,
+                            float(r["home_cs_fdr"]) if has_fdr and pd.notna(r["home_cs_fdr"]) else 1.0,
+                            odds_match[0] if odds_match else None,
+                        )
+                    )
                 if ac in cal_map:
-                    cal_map[ac].setdefault(gw_key, []).append({
-                        "opp": hc,
-                        "home": False,
-                        "dt": dt_str,
-                        "xg": round(float(r["away_xg"]), 2),
-                        "cs": round(float(r["away_cs"]), 1),
-                        "xg_rel": round(float(r["away_xg_rel"]), 2) if has_rel and pd.notna(r["away_xg_rel"]) else 0.0,
-                        "cs_rel": round(float(r["away_cs_rel"]), 1) if has_rel and pd.notna(r["away_cs_rel"]) else 0.0,
-                        "xg_fdr": round(float(r["away_xg_fdr"]), 2) if has_fdr and pd.notna(r["away_xg_fdr"]) else 1.0,
-                        "cs_fdr": round(float(r["away_cs_fdr"]), 2) if has_fdr and pd.notna(r["away_cs_fdr"]) else 1.0,
-                    })
+                    cal_map[ac].setdefault(gw_key, []).append(
+                        _make_cal_entry(
+                            hc, False, dt_str,
+                            float(r["away_xg"]), float(r["away_cs"]),
+                            float(r["away_xg_rel"]) if has_rel and pd.notna(r["away_xg_rel"]) else 0.0,
+                            float(r["away_cs_rel"]) if has_rel and pd.notna(r["away_cs_rel"]) else 0.0,
+                            float(r["away_xg_fdr"]) if has_fdr and pd.notna(r["away_xg_fdr"]) else 1.0,
+                            float(r["away_cs_fdr"]) if has_fdr and pd.notna(r["away_cs_fdr"]) else 1.0,
+                            odds_match[1] if odds_match else None,
+                        )
+                    )
             calendar["fixtures"] = cal_map
 
     # Historical ratings for ALL PL teams (current 20 + historical 22) across seasons
@@ -1495,6 +1545,36 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     pointer-events: auto;
   }
   .cal-gw-hide:hover { background: var(--red); color: #ffffff; }
+  table.cal-tbl td.cal-has-odds { position: relative; }
+  table.cal-tbl td.cal-has-odds::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--primary);
+    opacity: 0.78;
+    pointer-events: none;
+  }
+  .cal-odds-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--muted);
+    margin-left: 8px;
+  }
+  .cal-odds-dot {
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--primary);
+    opacity: 0.85;
+  }
   .cal-gw-dt {
     font-size: 9.5px;
     font-weight: 600;
@@ -2818,10 +2898,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         gws.forEach(gw => {
           const arr = tFix[String(gw)] || [];
           if (!arr.length) {
-            cells[gw] = { val: null, text: "BGW", opp: "", isBgw: true, isDgw: false };
+            cells[gw] = { val: null, text: "BGW", opp: "", isBgw: true, isDgw: false, hasOdds: false, tip: "" };
             if (isDelta) sum += -baseVal;
           } else {
             const isDgw = arr.length > 1;
+            const hasOdds = arr.some(f => f.has_odds);
             let val = 0;
             if (isFdr) {
               val = arr.reduce((acc, f) => acc + (isCs ? (f.cs_fdr ?? 1) : (f.xg_fdr ?? 1)), 0);
@@ -2835,7 +2916,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             }
             const oppStr = arr.map(f => f.home ? f.opp.toUpperCase() : f.opp.toLowerCase()).join(", ");
             const text = isFdr ? val.toFixed(2) : (isDelta ? fmtCalDelta(val, isCs) : (isCs ? `${val.toFixed(1)}%` : val.toFixed(2)));
-            cells[gw] = { val, text, opp: oppStr, isBgw: false, isDgw };
+            let tip = "";
+            if (hasOdds) {
+              const modSum = arr.reduce((acc, f) => acc + (isCs ? (f.model_cs ?? f.cs) : (f.model_xg ?? f.xg)), 0);
+              const modTxt = isCs ? `${modSum.toFixed(1)}%` : modSum.toFixed(2);
+              tip = `Bookmaker odds (Model: ${modTxt})`;
+            }
+            cells[gw] = { val, text, opp: oppStr, isBgw: false, isDgw, hasOdds, tip };
             sum += val;
             if (isFdr) logSum += Math.log(Math.max(0.05, val));
             cnt += 1;
@@ -2881,6 +2968,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const titleMob = isFdr
         ? (isCs ? "Defense Pure FDR" : "Attack Pure FDR")
         : (isDelta ? (isCs ? "CS% Δ vs Avg" : "Goals Δ vs Avg") : titleDesk);
+      const anyHasOdds = rows.some(r => gws.some(gw => r.cells[gw]?.hasOdds));
+      const oddsHint = anyHasOdds
+        ? `<span class="cal-odds-hint" title="Matches with available bookmaker odds use odds-implied xG and CS%"><span class="cal-odds-dot"></span>Odds</span>`
+        : "";
       const relHint = isFdr
         ? `<span class="cal-rel-hint">&gt;1.00 easier · &lt;1.00 harder</span>`
         : (isDelta ? `<span class="cal-rel-hint">+ easier · − harder</span>` : "");
@@ -2896,7 +2987,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return `
         <div class="cal-head-row" style="margin-bottom:5px;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
           <div style="display:flex;align-items:baseline;flex-wrap:wrap;">
-            <b style="font-size:13.5px;"><span class="desk-inline">${titleDesk}</span><span class="mob-inline">${titleMob}</span></b>${relHint}
+            <b style="font-size:13.5px;"><span class="desk-inline">${titleDesk}</span><span class="mob-inline">${titleMob}</span></b>${relHint}${oddsHint}
           </div>
           ${relMethodSwitch}
         </div>
@@ -2930,7 +3021,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                     const c = r.cells[gw];
                     if (c.val === null) return `<td class="cal-bgw">BGW</td>`;
                     const bg = isFdr ? calFdrBg(c.val, fdrMaxLog) : (isDelta ? calDeltaBg(c.val, relMaxAbs) : heatBg(c.val, vMin, vMax));
-                    return `<td class="${c.isDgw ? "cal-dgw" : ""}" style="background:${bg};"><div class="cal-val">${c.text}</div><div class="cal-opp">${c.opp}</div></td>`;
+                    const clsList = [c.isDgw ? "cal-dgw" : "", c.hasOdds ? "cal-has-odds" : ""].filter(Boolean).join(" ");
+                    const titleAttr = c.tip ? ` title="${c.tip}"` : "";
+                    return `<td${clsList ? ` class="${clsList}"` : ""}${titleAttr} style="background:${bg};"><div class="cal-val">${c.text}</div><div class="cal-opp">${c.opp}</div></td>`;
                   }).join("")}
                   <td class="avg-cell sticky-right" style="--avg-tint:${isFdr ? calFdrBg(r.avg, avgFdrMaxLog) : (isDelta ? calDeltaBg(r.avg, avgRelMaxAbs) : heatBg(r.avg, avgMin, avgMax))};">
                     ${isFdr ? r.avg.toFixed(2) : (isDelta ? fmtCalDelta(r.avg, isCs) : (isCs ? r.avg.toFixed(1) + "%" : r.avg.toFixed(2)))}
