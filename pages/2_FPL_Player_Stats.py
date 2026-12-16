@@ -399,6 +399,8 @@ HTML_TEMPLATE = r"""<!doctype html>
   }
   .seg {
     display: inline-flex;
+    align-items: stretch;
+    height: 29px;
     background: var(--card-2);
     border: 1px solid var(--border);
     border-radius: 9px;
@@ -413,12 +415,15 @@ HTML_TEMPLATE = r"""<!doctype html>
     font-family: inherit;
     font-size: 11.8px;
     font-weight: 700;
-    padding: 4px 9px;
+    padding: 0 10px;
     border-radius: 7px;
     cursor: pointer;
     white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     transition: all 0.14s ease;
-    line-height: 1.3;
+    line-height: 1;
   }
   .seg button:hover { color: var(--text); }
   .seg button.active {
@@ -432,15 +437,17 @@ HTML_TEMPLATE = r"""<!doctype html>
     font-family: inherit;
     font-size: 11.8px;
     font-weight: 700;
-    padding: 4px 10px;
+    height: 29px;
+    padding: 0 11px;
     border-radius: 8px;
     cursor: pointer;
     white-space: nowrap;
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 5px;
     transition: all 0.14s ease;
-    line-height: 1.3;
+    line-height: 1;
   }
   .pill-btn:hover { color: var(--text); border-color: var(--primary); }
   .pill-btn.active {
@@ -920,7 +927,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       limit: 60,
     };
 
-    const TAB_DEFAULT_SORT = { att: "xgi", def: "dc", gk: "svs", fpl: "pts" };
+    const TAB_DEFAULT_SORT = { att: "xgi", def: "dc", gk: "svs", fpl: "ovw_pts" };
 
     (function loadUi() {
       try {
@@ -944,7 +951,10 @@ HTML_TEMPLATE = r"""<!doctype html>
         if (Number.isFinite(Number(s.minOwn100k))) ui.minOwn100k = Math.max(0, Number(s.minOwn100k));
         if (Number.isFinite(Number(s.costMin))) ui.costMin = Number(s.costMin);
         if (Number.isFinite(Number(s.costMax))) ui.costMax = Number(s.costMax);
-        if (typeof s.sortCol === "string") ui.sortCol = s.sortCol;
+        if (typeof s.sortCol === "string") {
+          const alias = { pts: "ovw_pts", ppg: "ovw_ppg", ptsPerM: "ovw_pts_m", starts: "ovw_starts", api_mins: "ovw_mins" };
+          ui.sortCol = alias[s.sortCol] || s.sortCol;
+        }
         if (typeof s.sortAsc === "boolean") ui.sortAsc = s.sortAsc;
       } catch (_) {}
     })();
@@ -1063,7 +1073,9 @@ HTML_TEMPLATE = r"""<!doctype html>
       let cs = 0, gc = 0, xgc = 0, svs = 0, svsb = 0, xgp = 0, ps = 0;
       let yc = 0, rc = 0, aw = 0, at = 0, dw = 0, dl = 0, xg_mins = 0, pl_pct = 100;
 
-      if (ui.tf === "season") {
+      let gwPts = 0;
+
+      if (ui.tf === "season" || ui.tab === "fpl") {
         const list = GW_ROWS[String(p.id)] || [];
         let rSum = 0, rMins = 0, rCnt = 0;
         for (let i = 0; i < list.length; i++) {
@@ -1083,6 +1095,15 @@ HTML_TEMPLATE = r"""<!doctype html>
           svs += row[24]; svsb += row[25]; xgp += row[26]; ps += row[27];
           yc += row[28]; rc += row[29]; aw += row[30]; at += row[31]; dw += row[32]; dl += row[33];
           if (row[34] === 1) xg_mins += m;
+          if (m > 0) {
+            const gPt = (p.pos === "GK" || p.pos === "DEF") ? 6 : (p.pos === "MID" ? 5 : 4);
+            const csPt = (p.pos === "GK" || p.pos === "DEF") ? (row[21] * 4) : (p.pos === "MID" ? row[21] : 0);
+            const gcPen = (p.pos === "GK" || p.pos === "DEF") ? -Math.floor(row[22] / 2) : 0;
+            const svPt = p.pos === "GK" ? Math.floor(row[24] / 3) : 0;
+            const psPt = p.pos === "GK" ? (row[27] * 5) : 0;
+            const dcPt = row[20] * 2;
+            gwPts += (m >= 60 ? 2 : 1) + row[4] * gPt + row[6] * 3 + csPt + gcPen + svPt + psPt + dcPt - row[28] - row[29] * 3;
+          }
         }
         r = rMins > 0 ? (rSum / rMins) : (rCnt > 0 ? rSum / rCnt : 0);
       } else {
@@ -1116,7 +1137,12 @@ HTML_TEMPLATE = r"""<!doctype html>
       const cbi = clr + blk + int_;
       const ga = g + a;
       const bps90 = p.api_mins > 0 ? (p.bps / p.api_mins) * 90.0 : 0.0;
-      const ptsPerM = p.cost > 0 ? (p.pts / p.cost) : 0.0;
+      const isFullGw = ui.gwMin === 1 && ui.gwMax === MAX_GW;
+      const ovw_pts = isFullGw ? p.pts : gwPts;
+      const ovw_ppg = isFullGw ? p.ppg : (mp > 0 ? (gwPts / mp) : 0.0);
+      const ovw_pts_m = p.cost > 0 ? (ovw_pts / p.cost) : 0.0;
+      const ovw_starts = isFullGw ? p.starts : st;
+      const ovw_mins = isFullGw ? p.api_mins : mins;
 
       return {
         ...p,
@@ -1161,7 +1187,11 @@ HTML_TEMPLATE = r"""<!doctype html>
         m_sv_pts: ui.mode === "p90" ? per90(svs / 3.0) : Math.floor(svs / 3.0),
         m_ps: ps,
         bps90,
-        ptsPerM,
+        ovw_pts,
+        ovw_ppg,
+        ovw_pts_m,
+        ovw_starts,
+        ovw_mins,
       };
     }
 
@@ -1196,7 +1226,9 @@ HTML_TEMPLATE = r"""<!doctype html>
 
         const row = aggregatePlayerStats(p);
         if (ui.tab === "fpl") {
-          if (row.api_mins < ui.minMins && !q && !ui.onlyMyTeam) continue;
+          const isFullGw = ui.gwMin === 1 && ui.gwMax === MAX_GW;
+          if (!isFullGw && row.ovw_mins <= 0 && !q && !ui.onlyMyTeam) continue;
+          if (row.ovw_mins < ui.minMins && !q && !ui.onlyMyTeam) continue;
         } else {
           if (row.mins <= 0) continue;
           if (ui.tf !== "season" && ui.scope === "all") {
@@ -1321,15 +1353,16 @@ HTML_TEMPLATE = r"""<!doctype html>
           { key: "bps90", lbl: "BPS/90", fmt: f1 },
         ];
       }
-      // FPL Overview (Official FPL API + Key Underlying)
+      // FPL Overview (Official FPL API + GW-sliced calculation)
+      const isFullGw = ui.gwMin === 1 && ui.gwMax === MAX_GW;
       return [
         { key: "cost", lbl: "Price", fmt: v => "£" + v.toFixed(1) + "m" },
-        { key: "pts", lbl: "Pts", fmt: f0, heat: 1, bold: 1 },
-        { key: "ppg", lbl: "PPG", fmt: f2, heat: 1 },
+        { key: "ovw_pts", lbl: isFullGw ? "Pts" : "Pts*", fmt: f0, heat: 1, bold: 1, title: isFullGw ? "Official FPL Total Points" : "Calculated FPL pts for selected GW range (excl. bonus)" },
+        { key: "ovw_ppg", lbl: "PPG", fmt: f2, heat: 1 },
         { key: "form", lbl: "Form", fmt: f1, heat: 1 },
-        { key: "ptsPerM", lbl: "Pts/£m", fmt: f1, heat: 1 },
-        { key: "starts", lbl: "Starts", fmt: f0 },
-        { key: "api_mins", lbl: "Mins", fmt: f0, cls: "c-muted" },
+        { key: "ovw_pts_m", lbl: "Pts/£m", fmt: f1, heat: 1 },
+        { key: "ovw_starts", lbl: "Starts", fmt: f0 },
+        { key: "ovw_mins", lbl: "Mins", fmt: f0, cls: "c-muted" },
         { key: "bps90", lbl: "BPS/90", fmt: f1, heat: 1 },
         { key: "bonus", lbl: "Bonus", fmt: f0 },
         { key: "ict", lbl: "ICT", fmt: f1 },
@@ -1398,17 +1431,17 @@ HTML_TEMPLATE = r"""<!doctype html>
       const cMinOnTop = ui.costMin >= COST_MAX - 0.5;
 
       const tfLabels = { season: `GW${ui.gwMin}–GW${ui.gwMax}`, "2s": "2 Seasons", "2y": "2 Years", "3y": "3 Years" };
-      const tfTxt = ui.tab === "fpl" ? "This Season (FPL API)" : (tfLabels[ui.tf] || "");
       const gwTxt = ui.gwMin === ui.gwMax ? `GW${ui.gwMin}` : `GW${ui.gwMin}–GW${ui.gwMax}`;
       const isL4 = ui.gwMax === MAX_GW && ui.gwMin === Math.max(1, MAX_GW - 3);
       const isL6 = ui.gwMax === MAX_GW && ui.gwMin === Math.max(1, MAX_GW - 5);
       const isL8 = ui.gwMax === MAX_GW && ui.gwMin === Math.max(1, MAX_GW - 7);
       const isAllGw = ui.gwMin === 1 && ui.gwMax === MAX_GW;
+      const tfTxt = ui.tab === "fpl" ? `FPL Overview · ${gwTxt}${isAllGw ? "" : " (Excl. Bonus)"}` : (tfLabels[ui.tf] || "");
 
       const posButtonsHtml = ui.tab === "gk"
         ? `<span class="pill-btn active" style="cursor:default;">Goalkeepers</span>`
         : (ui.tab === "def"
-          ? `<div class="seg ${isMob ? "mob-grow" : ""}">
+          ? `<div class="seg">
                <button type="button" class="${ui.posGrp === "ALL" ? "active" : ""}" data-pgrp="ALL">All</button>
                <button type="button" class="${ui.posGrp === "DEF" ? "active" : ""}" data-pgrp="DEF">DEF</button>
                <button type="button" class="${ui.posGrp === "MID" ? "active" : ""}" data-pgrp="MID">MID</button>
@@ -1512,24 +1545,24 @@ HTML_TEMPLATE = r"""<!doctype html>
                   <button type="button" class="${ui.tf === "3y" ? "active" : ""}" data-tf="3y">3Y</button>
                 </div>
               </div>
-              ${ui.tf === "season" ? `
-                <div class="mob-row">
-                  <div class="gw-ctrl">
-                    <span class="gw-lbl tabular" id="lbl-gw">${gwTxt}</span>
-                    <div class="dual-wrap">
-                      <div class="dual-rail"><div class="dual-fill" id="gw-fill" style="left:${gwL.toFixed(2)}%;width:${Math.max(0, gwR - gwL).toFixed(2)}%;"></div></div>
-                      <input type="range" class="dual-input" id="rng-gwmin" min="1" max="${MAX_GW}" step="1" value="${ui.gwMin}" style="z-index:${gwMinOnTop ? 4 : 3};" />
-                      <input type="range" class="dual-input" id="rng-gwmax" min="1" max="${MAX_GW}" step="1" value="${ui.gwMax}" style="z-index:${gwMinOnTop ? 3 : 4};" />
-                    </div>
-                  </div>
-                  <div class="seg">
-                    <button type="button" class="${isL4 ? "active" : ""}" data-gwp="4">L4</button>
-                    <button type="button" class="${isL6 ? "active" : ""}" data-gwp="6">L6</button>
-                    <button type="button" class="${isL8 ? "active" : ""}" data-gwp="8">L8</button>
-                    <button type="button" class="${isAllGw ? "active" : ""}" data-gwp="all">All</button>
+            ` : ""}
+            ${(ui.tab === "fpl" || ui.tf === "season") ? `
+              <div class="mob-row">
+                <div class="gw-ctrl">
+                  <span class="gw-lbl tabular" id="lbl-gw">${gwTxt}</span>
+                  <div class="dual-wrap">
+                    <div class="dual-rail"><div class="dual-fill" id="gw-fill" style="left:${gwL.toFixed(2)}%;width:${Math.max(0, gwR - gwL).toFixed(2)}%;"></div></div>
+                    <input type="range" class="dual-input" id="rng-gwmin" min="1" max="${MAX_GW}" step="1" value="${ui.gwMin}" style="z-index:${gwMinOnTop ? 4 : 3};" />
+                    <input type="range" class="dual-input" id="rng-gwmax" min="1" max="${MAX_GW}" step="1" value="${ui.gwMax}" style="z-index:${gwMinOnTop ? 3 : 4};" />
                   </div>
                 </div>
-              ` : ""}
+                <div class="seg">
+                  <button type="button" class="${isL4 ? "active" : ""}" data-gwp="4">L4</button>
+                  <button type="button" class="${isL6 ? "active" : ""}" data-gwp="6">L6</button>
+                  <button type="button" class="${isL8 ? "active" : ""}" data-gwp="8">L8</button>
+                  <button type="button" class="${isAllGw ? "active" : ""}" data-gwp="all">All</button>
+                </div>
+              </div>
             ` : ""}
             <div class="mob-row">
               ${posButtonsHtml}
@@ -1549,8 +1582,8 @@ HTML_TEMPLATE = r"""<!doctype html>
               <button type="button" class="pill-btn ${ui.showMore ? "active" : ""}" id="btn-more">Filters</button>
             </div>
           ` : `
-            ${ui.tab !== "fpl" ? `
-              <div class="ctrl-row">
+            <div class="ctrl-row">
+              ${ui.tab !== "fpl" ? `
                 <div class="ctrl-grp">
                   <span class="lbl">Period</span>
                   <div class="seg">
@@ -1560,27 +1593,27 @@ HTML_TEMPLATE = r"""<!doctype html>
                     <button type="button" class="${ui.tf === "3y" ? "active" : ""}" data-tf="3y">3 Years</button>
                   </div>
                 </div>
-                ${ui.tf === "season" ? `
-                  <div class="ctrl-grp">
-                    <div class="gw-ctrl">
-                      <span class="lbl">GW</span>
-                      <div class="dual-wrap">
-                        <div class="dual-rail"><div class="dual-fill" id="gw-fill" style="left:${gwL.toFixed(2)}%;width:${Math.max(0, gwR - gwL).toFixed(2)}%;"></div></div>
-                        <input type="range" class="dual-input" id="rng-gwmin" min="1" max="${MAX_GW}" step="1" value="${ui.gwMin}" style="z-index:${gwMinOnTop ? 4 : 3};" />
-                        <input type="range" class="dual-input" id="rng-gwmax" min="1" max="${MAX_GW}" step="1" value="${ui.gwMax}" style="z-index:${gwMinOnTop ? 3 : 4};" />
-                      </div>
-                      <span class="gw-lbl tabular" id="lbl-gw">${gwTxt}</span>
+              ` : `<div class="ctrl-grp"><span class="lbl">GW Slice</span></div>`}
+              ${(ui.tab === "fpl" || ui.tf === "season") ? `
+                <div class="ctrl-grp">
+                  <div class="gw-ctrl">
+                    <span class="lbl">GW</span>
+                    <div class="dual-wrap">
+                      <div class="dual-rail"><div class="dual-fill" id="gw-fill" style="left:${gwL.toFixed(2)}%;width:${Math.max(0, gwR - gwL).toFixed(2)}%;"></div></div>
+                      <input type="range" class="dual-input" id="rng-gwmin" min="1" max="${MAX_GW}" step="1" value="${ui.gwMin}" style="z-index:${gwMinOnTop ? 4 : 3};" />
+                      <input type="range" class="dual-input" id="rng-gwmax" min="1" max="${MAX_GW}" step="1" value="${ui.gwMax}" style="z-index:${gwMinOnTop ? 3 : 4};" />
                     </div>
-                    <div class="seg">
-                      <button type="button" class="${isL4 ? "active" : ""}" data-gwp="4">L4</button>
-                      <button type="button" class="${isL6 ? "active" : ""}" data-gwp="6">L6</button>
-                      <button type="button" class="${isL8 ? "active" : ""}" data-gwp="8">L8</button>
-                      <button type="button" class="${isAllGw ? "active" : ""}" data-gwp="all">All GWs</button>
-                    </div>
+                    <span class="gw-lbl tabular" id="lbl-gw">${gwTxt}</span>
                   </div>
-                ` : ""}
-              </div>
-            ` : ""}
+                  <div class="seg">
+                    <button type="button" class="${isL4 ? "active" : ""}" data-gwp="4">L4</button>
+                    <button type="button" class="${isL6 ? "active" : ""}" data-gwp="6">L6</button>
+                    <button type="button" class="${isL8 ? "active" : ""}" data-gwp="8">L8</button>
+                    <button type="button" class="${isAllGw ? "active" : ""}" data-gwp="all">All GWs</button>
+                  </div>
+                </div>
+              ` : ""}
+            </div>
 
             <div class="ctrl-row">
               <div class="ctrl-grp">
@@ -1668,8 +1701,12 @@ HTML_TEMPLATE = r"""<!doctype html>
         ui.posGrp = "ALL";
         ui.openId = null;
         ui.limit = 60;
-        if (ui.tab === "fpl") ui.minMins = 0;
-        else if (ui.minMins === 0) ui.minMins = defaultMinMinsForWindow();
+        if (ui.tab === "fpl") {
+          ui.tf = "season";
+          ui.minMins = (ui.gwMin === 1 && ui.gwMax === MAX_GW) ? 0 : defaultMinMinsForWindow();
+        } else if (ui.minMins === 0) {
+          ui.minMins = defaultMinMinsForWindow();
+        }
         render();
       }));
 

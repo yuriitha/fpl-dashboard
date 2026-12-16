@@ -442,9 +442,9 @@ HTML_TEMPLATE = r"""<!doctype html>
   .tbl-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   table.ts-tbl { width: 100%; border-collapse: collapse; font-size: 12.2px; }
   table.ts-tbl thead th {
-    padding: 7px 6px;
+    padding: 9.5px 7px;
     text-align: right;
-    font-size: 10.5px;
+    font-size: 10.8px;
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.03em;
@@ -466,7 +466,8 @@ HTML_TEMPLATE = r"""<!doctype html>
   table.ts-tbl tbody tr:hover { background: var(--card-2); }
   table.ts-tbl tbody tr.is-sel { background: var(--primary-soft); }
   table.ts-tbl tbody td {
-    padding: 6.5px 6px;
+    padding: 10px 7px;
+    font-size: 12.6px;
     text-align: right;
     white-space: nowrap;
     vertical-align: middle;
@@ -538,7 +539,8 @@ HTML_TEMPLATE = r"""<!doctype html>
     .mob-row .dual-wrap { flex: 1 1 auto; width: auto; min-width: 60px; }
     .mob-row .gw-lbl { min-width: 64px; font-size: 10.6px; }
     .chart-body { padding: 3px 4px 5px; }
-    table.ts-tbl th, table.ts-tbl td { padding: 5px 4px; font-size: 11px; }
+    table.ts-tbl th { padding: 8px 5px; font-size: 10.6px; }
+    table.ts-tbl td { padding: 8px 5px; font-size: 11.4px; }
     table.ts-tbl thead th.l, table.ts-tbl tbody td.l {
       position: sticky;
       left: 0;
@@ -550,8 +552,8 @@ HTML_TEMPLATE = r"""<!doctype html>
     table.ts-tbl thead th.l { background: var(--card-2); z-index: 3; }
     table.ts-tbl tbody tr.is-sel td.l { background: var(--card-2); }
     .t-cell { min-width: 116px; gap: 5px; }
-    .t-name { font-size: 11.2px; }
-    .crest-ico { width: 16px !important; height: 16px !important; }
+    .t-name { font-size: 11.4px; }
+    .crest-ico { width: 18px !important; height: 18px !important; }
   }
 </style>
 </head>
@@ -763,7 +765,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       const winW = window.innerWidth || 1200;
       const isMob = winW <= 640;
       const W = isMob ? Math.max(330, Math.round(winW - 22)) : Math.max(760, Math.min(1480, Math.round(winW - 56)));
-      const H = isMob ? Math.max(310, Math.min(390, Math.round(W * 0.92))) : Math.max(360, Math.min(430, Math.round(W * 0.31)));
+      const H = isMob ? Math.max(400, Math.min(480, Math.round(W * 1.18))) : Math.max(480, Math.min(600, Math.round(W * 0.43)));
       const PL = isMob ? 36 : 52;
       const PR = isMob ? 14 : 24;
       const PT = isMob ? 18 : 22;
@@ -818,7 +820,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         <text x="${(PL + 6).toFixed(1)}" y="${(PT + PH - 6).toFixed(1)}" text-anchor="start" font-size="${isMob ? 8.8 : 10}" font-weight="700" fill="var(--red)" fill-opacity="0.65">WEAK ATT + DEF</text>
       `;
 
-      const icoSz = isMob ? 20 : 26;
+      const icoSz = isMob ? 23 : 30;
       const half = icoSz / 2;
       const nodesHtml = rows.map((d, idx) => {
         const cx = px(d.att_pm);
@@ -984,7 +986,7 @@ HTML_TEMPLATE = r"""<!doctype html>
             <td class="l">
               <div class="t-cell">
                 <span class="rk tabular">${i + 1}</span>
-                ${crestHTML(d.short, 18)}
+                ${crestHTML(d.short, 20)}
                 <span class="t-name">${esc(d.name)}</span>
                 ${!d.cur ? `<span class="prev-tag">25/26</span>` : ""}
               </div>
@@ -1269,7 +1271,7 @@ def main() -> None:
     }
     bundle_json = json.dumps(bundle, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
     html_str = HTML_TEMPLATE.replace("__BUNDLE_JSON__", bundle_json)
-    components.html(html_str, height=1150, scrolling=False)
+    components.html(html_str, height=1520, scrolling=False)
 
 
 if __name__ == "__main__":
