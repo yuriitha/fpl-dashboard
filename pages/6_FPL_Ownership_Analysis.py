@@ -844,6 +844,57 @@ def load_fixtures_model_df() -> pd.DataFrame:
     return pd.DataFrame()
 
 
+@st.cache_data(ttl=300)
+def load_pl_bookmaker_odds() -> dict[tuple[str, str], tuple[tuple[float, float], tuple[float, float]]]:
+    cols = [
+        "country", "league", "match_result",
+        "home_team_code", "away_team_code",
+        "home_xg_odds", "away_xg_odds",
+        "home_cs_odds", "away_cs_odds",
+    ]
+    df_m = pd.DataFrame()
+    for src in (
+        f"{API_BASE}/team_strength_model",
+        os.path.join(LOCAL_STREAMLIT_DIR, "team_strength_model_v2.parquet"),
+    ):
+        if src.startswith("/") and not os.path.exists(src):
+            continue
+        try:
+            df_m = pd.read_parquet(src, columns=cols)
+            break
+        except Exception:
+            try:
+                df_m = pd.read_parquet(src)
+                break
+            except Exception:
+                continue
+    if df_m.empty or "home_xg_odds" not in df_m.columns or "away_xg_odds" not in df_m.columns:
+        return {}
+    pl = df_m[(df_m.get("country") == "England") & (df_m.get("league") == "Premier League")]
+    if pl.empty:
+        return {}
+    res_s = pl["match_result"].astype(str).str.strip().str.lower()
+    unplayed = pl[pl["match_result"].isna() | res_s.isin(("", "none", "nan"))]
+    out: dict[tuple[str, str], tuple[tuple[float, float], tuple[float, float]]] = {}
+    for _, r in unplayed.iterrows():
+        ch = _safe_str(r.get("home_team_code")).upper()
+        ca = _safe_str(r.get("away_team_code")).upper()
+        if not ch or not ca:
+            continue
+        hx = _safe_float(r.get("home_xg_odds"), 0.0)
+        ax = _safe_float(r.get("away_xg_odds"), 0.0)
+        if hx <= 0 or ax <= 0:
+            continue
+        h_xg_v = round(hx, 2)
+        a_xg_v = round(ax, 2)
+        hc_raw = r.get("home_cs_odds")
+        ac_raw = r.get("away_cs_odds")
+        h_cs_v = round(_safe_float(hc_raw), 1) if pd.notna(hc_raw) and _safe_float(hc_raw) > 0 else round(math.exp(-a_xg_v) * 100.0, 1)
+        a_cs_v = round(_safe_float(ac_raw), 1) if pd.notna(ac_raw) and _safe_float(ac_raw) > 0 else round(math.exp(-h_xg_v) * 100.0, 1)
+        out[(ch, ca)] = ((h_xg_v, h_cs_v), (a_xg_v, a_cs_v))
+    return out
+
+
 def build_fixtures_calendar_payload(df_fix: pd.DataFrame) -> dict:
     if df_fix is None or df_fix.empty or "event" not in df_fix.columns:
         return {"next_gw": 16, "max_gw": 38, "by_team": {}}
@@ -871,6 +922,7 @@ def build_fixtures_calendar_payload(df_fix: pd.DataFrame) -> dict:
             next_gw = int(ev)
             break
 
+    pair_to_odds = load_pl_bookmaker_odds()
     by_team: dict[str, list[dict]] = {}
     for _, r in df.iterrows():
         ev = int(r["event_num"])
@@ -880,25 +932,52 @@ def build_fixtures_calendar_payload(df_fix: pd.DataFrame) -> dict:
         if not h_code or not a_code:
             continue
 
+        m_h_xg = _safe_float(r.get("home_xg"), 0.0, 2)
+        m_a_xg = _safe_float(r.get("away_xg"), 0.0, 2)
+        m_h_cs = _safe_float(r.get("home_cs"), 0.0, 1)
+        m_a_cs = _safe_float(r.get("away_cs"), 0.0, 1)
+        m_h_xg_f = _safe_float(r.get("home_xg_fdr"), 1.0, 2)
+        m_a_xg_f = _safe_float(r.get("away_xg_fdr"), 1.0, 2)
+        m_h_cs_f = _safe_float(r.get("home_cs_fdr"), 1.0, 2)
+        m_a_cs_f = _safe_float(r.get("away_cs_fdr"), 1.0, 2)
+
+        odds_m = None if fin else pair_to_odds.get((h_code, a_code))
+        if odds_m is not None:
+            o_h_xg, o_h_cs = odds_m[0]
+            o_a_xg, o_a_cs = odds_m[1]
+            h_xg, h_cs = o_h_xg, o_h_cs
+            a_xg, a_cs = o_a_xg, o_a_cs
+            h_xg_f = round(m_h_xg_f * (o_h_xg / m_h_xg), 2) if m_h_xg > 0 else m_h_xg_f
+            h_cs_f = round(m_h_cs_f * (o_h_cs / m_h_cs), 2) if m_h_cs > 0 else m_h_cs_f
+            a_xg_f = round(m_a_xg_f * (o_a_xg / m_a_xg), 2) if m_a_xg > 0 else m_a_xg_f
+            a_cs_f = round(m_a_cs_f * (o_a_cs / m_a_cs), 2) if m_a_cs > 0 else m_a_cs_f
+            has_odds = True
+        else:
+            h_xg, h_cs, h_xg_f, h_cs_f = m_h_xg, m_h_cs, m_h_xg_f, m_h_cs_f
+            a_xg, a_cs, a_xg_f, a_cs_f = m_a_xg, m_a_cs, m_a_xg_f, m_a_cs_f
+            has_odds = False
+
         by_team.setdefault(h_code, []).append({
             "gw": ev,
             "opp": a_code,
             "ha": "H",
-            "xg": _safe_float(r.get("home_xg"), 0.0, 2),
-            "cs": _safe_float(r.get("home_cs"), 0.0, 1),
-            "xg_fdr": _safe_float(r.get("home_xg_fdr"), 1.0, 2),
-            "cs_fdr": _safe_float(r.get("home_cs_fdr"), 1.0, 2),
+            "xg": h_xg,
+            "cs": h_cs,
+            "xg_fdr": h_xg_f,
+            "cs_fdr": h_cs_f,
             "fin": fin,
+            "has_odds": has_odds,
         })
         by_team.setdefault(a_code, []).append({
             "gw": ev,
             "opp": h_code,
             "ha": "A",
-            "xg": _safe_float(r.get("away_xg"), 0.0, 2),
-            "cs": _safe_float(r.get("away_cs"), 0.0, 1),
-            "xg_fdr": _safe_float(r.get("away_xg_fdr"), 1.0, 2),
-            "cs_fdr": _safe_float(r.get("away_cs_fdr"), 1.0, 2),
+            "xg": a_xg,
+            "cs": a_cs,
+            "xg_fdr": a_xg_f,
+            "cs_fdr": a_cs_f,
             "fin": fin,
+            "has_odds": has_odds,
         })
 
     for code in by_team:

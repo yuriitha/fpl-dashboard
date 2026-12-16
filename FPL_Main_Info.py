@@ -22,7 +22,7 @@ if _ROOT_DIR not in sys.path:
 
 import sidebar_icons
 
-if 'FPL_Main_Info"]::after' not in getattr(sidebar_icons, "_SIDEBAR_ICONS_CSS", ""):
+if 'aria-current="page"]::after' not in getattr(sidebar_icons, "_SIDEBAR_ICONS_CSS", ""):
     importlib.reload(sidebar_icons)
 sidebar_icons.inject_sidebar_icons()
 
@@ -266,6 +266,57 @@ def load_fixtures_model() -> pd.DataFrame:
         return pd.DataFrame()
 
 
+@st.cache_data(ttl=300)
+def load_pl_bookmaker_odds() -> dict[tuple[str, str], tuple[tuple[float, float], tuple[float, float]]]:
+    cols = [
+        "country", "league", "match_result",
+        "home_team_code", "away_team_code",
+        "home_xg_odds", "away_xg_odds",
+        "home_cs_odds", "away_cs_odds",
+    ]
+    df_m = pd.DataFrame()
+    for src in (
+        f"{API_BASE}/team_strength_model",
+        os.path.join(LOCAL_STREAMLIT_DIR, "team_strength_model_v2.parquet"),
+    ):
+        if src.startswith("/") and not os.path.exists(src):
+            continue
+        try:
+            df_m = pd.read_parquet(src, columns=cols)
+            break
+        except Exception:
+            try:
+                df_m = pd.read_parquet(src)
+                break
+            except Exception:
+                continue
+    if df_m.empty or "home_xg_odds" not in df_m.columns or "away_xg_odds" not in df_m.columns:
+        return {}
+    pl = df_m[(df_m.get("country") == "England") & (df_m.get("league") == "Premier League")]
+    if pl.empty:
+        return {}
+    res_s = pl["match_result"].astype(str).str.strip().str.lower()
+    unplayed = pl[pl["match_result"].isna() | res_s.isin(("", "none", "nan"))]
+    out: dict[tuple[str, str], tuple[tuple[float, float], tuple[float, float]]] = {}
+    for _, r in unplayed.iterrows():
+        ch = _safe_str(r.get("home_team_code")).upper()
+        ca = _safe_str(r.get("away_team_code")).upper()
+        if not ch or not ca:
+            continue
+        hx = _safe_float(r.get("home_xg_odds"), 0.0)
+        ax = _safe_float(r.get("away_xg_odds"), 0.0)
+        if hx <= 0 or ax <= 0:
+            continue
+        h_xg_v = round(hx, 2)
+        a_xg_v = round(ax, 2)
+        hc_raw = r.get("home_cs_odds")
+        ac_raw = r.get("away_cs_odds")
+        h_cs_v = round(_safe_float(hc_raw), 1) if pd.notna(hc_raw) and _safe_float(hc_raw) > 0 else round(math.exp(-a_xg_v) * 100.0, 1)
+        a_cs_v = round(_safe_float(ac_raw), 1) if pd.notna(ac_raw) and _safe_float(ac_raw) > 0 else round(math.exp(-h_xg_v) * 100.0, 1)
+        out[(ch, ca)] = ((h_xg_v, h_cs_v), (a_xg_v, a_cs_v))
+    return out
+
+
 @st.cache_data(ttl=120)
 def load_my_team(entry_id: int) -> tuple[dict | None, str | None]:
     try:
@@ -306,16 +357,24 @@ def build_bundle(
     club_runs: dict[str, list[dict]] = {c: [] for c in PL_FOTMOB_IDS}
 
     if not fx_df.empty and "event" in fx_df.columns:
+        pair_to_odds = load_pl_bookmaker_odds()
         fx = fx_df.copy()
         fx["event_num"] = pd.to_numeric(fx["event"], errors="coerce")
         nxt_df = fx[fx["event_num"] == next_gw].sort_values("kickoff_time")
         for _, r in nxt_df.iterrows():
-            hs = _safe_str(r.get("team_h_short"))
-            as_ = _safe_str(r.get("team_a_short"))
-            h_xg = round(_safe_float(r.get("home_xg")), 2)
-            a_xg = round(_safe_float(r.get("away_xg")), 2)
-            h_cs = round(_safe_float(r.get("home_cs")), 1)
-            a_cs = round(_safe_float(r.get("away_cs")), 1)
+            hs = _safe_str(r.get("team_h_short")).upper()
+            as_ = _safe_str(r.get("team_a_short")).upper()
+            odds_m = pair_to_odds.get((hs, as_))
+            if odds_m is not None:
+                h_xg, h_cs = odds_m[0]
+                a_xg, a_cs = odds_m[1]
+                has_odds = True
+            else:
+                h_xg = round(_safe_float(r.get("home_xg")), 2)
+                a_xg = round(_safe_float(r.get("away_xg")), 2)
+                h_cs = round(_safe_float(r.get("home_cs")), 1)
+                a_cs = round(_safe_float(r.get("away_cs")), 1)
+                has_odds = False
             ko_raw = _safe_str(r.get("kickoff_time"))
             ko_str = ""
             if ko_raw:
@@ -325,7 +384,7 @@ def build_bundle(
                     ko_str = ko_raw[:16]
             gw_fixtures.append({
                 "h": hs, "a": as_, "h_xg": h_xg, "a_xg": a_xg,
-                "h_cs": h_cs, "a_cs": a_cs, "ko": ko_str,
+                "h_cs": h_cs, "a_cs": a_cs, "ko": ko_str, "has_odds": has_odds,
             })
             next_team_map[hs] = {"opp": f"{as_} (H)", "xg": h_xg, "cs": h_cs}
             next_team_map[as_] = {"opp": f"{hs} (A)", "xg": a_xg, "cs": a_cs}
@@ -333,12 +392,17 @@ def build_bundle(
         run_df = fx[(fx["event_num"] >= next_gw) & (fx["event_num"] <= next_gw + 5)].sort_values(["event_num", "kickoff_time"])
         for _, r in run_df.iterrows():
             ev = int(r["event_num"])
-            hs = _safe_str(r.get("team_h_short"))
-            as_ = _safe_str(r.get("team_a_short"))
-            h_xg = round(_safe_float(r.get("home_xg")), 2)
-            a_xg = round(_safe_float(r.get("away_xg")), 2)
-            h_cs = round(_safe_float(r.get("home_cs")), 1)
-            a_cs = round(_safe_float(r.get("away_cs")), 1)
+            hs = _safe_str(r.get("team_h_short")).upper()
+            as_ = _safe_str(r.get("team_a_short")).upper()
+            odds_m = pair_to_odds.get((hs, as_))
+            if odds_m is not None:
+                h_xg, h_cs = odds_m[0]
+                a_xg, a_cs = odds_m[1]
+            else:
+                h_xg = round(_safe_float(r.get("home_xg")), 2)
+                a_xg = round(_safe_float(r.get("away_xg")), 2)
+                h_cs = round(_safe_float(r.get("home_cs")), 1)
+                a_cs = round(_safe_float(r.get("away_cs")), 1)
             if hs in club_runs:
                 club_runs[hs].append({"gw": ev, "opp": as_, "home": 1, "xg": h_xg, "cs": h_cs})
             if as_ in club_runs:
@@ -1295,14 +1359,16 @@ HTML_TEMPLATE = r"""<!doctype html>
       }).join("");
 
       // GW Fixtures cards
+      const anyOdds = (DATA.gw_fixtures || []).some(f => f.has_odds);
       const fxHtml = (DATA.gw_fixtures || []).map(f => {
         const hCol = f.h_cs >= 38 ? "background:var(--green-soft);color:var(--green);" : (f.h_cs <= 15 ? "background:var(--red-soft);color:var(--red);" : "color:var(--muted);");
         const aCol = f.a_cs >= 38 ? "background:var(--green-soft);color:var(--green);" : (f.a_cs <= 15 ? "background:var(--red-soft);color:var(--red);" : "color:var(--muted);");
         const hName = (TEAMS[f.h] && TEAMS[f.h].name) || f.h;
         const aName = (TEAMS[f.a] && TEAMS[f.a].name) || f.a;
+        const oddsDot = f.has_odds ? '<span title="Bookmaker odds" style="display:inline-block;width:6px;height:6px;border-radius:999px;background:var(--primary);margin-right:4px;vertical-align:middle;"></span>' : "";
         return `
           <div class="fx-card">
-            <div class="fx-ko"><span>GW${DATA.next_gw}</span><span>${esc(f.ko)}</span></div>
+            <div class="fx-ko"><span>GW${DATA.next_gw}</span><span>${oddsDot}${esc(f.ko)}</span></div>
             <div class="fx-tm">
               <span class="fx-tm-l">${crestHTML(f.h, 20)} <span class="fx-full">${esc(hName)}</span><span class="fx-abbr">${esc(f.h)}</span></span>
               <span class="fx-tm-r tabular"><b class="${f.h_xg >= 2.0 ? "c-green" : ""}">${f.h_xg.toFixed(2)}</b><span class="cs-chip" style="${hCol}">${f.h_cs.toFixed(0)}%</span></span>
@@ -1506,8 +1572,8 @@ HTML_TEMPLATE = r"""<!doctype html>
 
         <section class="card sec-card">
           <div class="sec-hdr">
-            <span>GW${DATA.next_gw} Fixtures Preview · Model xG &amp; Clean Sheet %</span>
-            <span class="c-muted hide-sm">${(DATA.gw_fixtures || []).length} matches</span>
+            <span>GW${DATA.next_gw} Fixtures Preview · xG &amp; Clean Sheet %</span>
+            <span class="c-muted hide-sm" style="display:inline-flex;align-items:center;gap:8px;">${anyOdds ? '<span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:6px;height:6px;border-radius:999px;background:var(--primary);display:inline-block;"></span>Odds</span><span>·</span>' : ""}${(DATA.gw_fixtures || []).length} matches</span>
           </div>
           <div class="fx-grid">${fxHtml}</div>
         </section>

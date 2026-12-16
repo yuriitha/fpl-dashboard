@@ -271,6 +271,11 @@ _PL_FIRST_TEXT_AFTER_SELECTORS = (
     'a[data-testid="stSidebarNavLink"][href$="/FPL_Main_Info"]::after,'
     'a[data-testid="stSidebarNavLink"][href="/"]::after'
 )
+_PL_FIRST_TEXT_AFTER_ACTIVE_SELECTORS = (
+    '[data-testid="stSidebarNavItems"] > li:first-child a[data-testid="stSidebarNavLink"][aria-current="page"]::after,'
+    'a[data-testid="stSidebarNavLink"][href$="/FPL_Main_Info"][aria-current="page"]::after,'
+    'a[data-testid="stSidebarNavLink"][href="/"][aria-current="page"]::after'
+)
 
 
 def _slug_selectors(slug: str) -> str:
@@ -313,10 +318,12 @@ def _build_css() -> str:
         f"{_PL_FIRST_TEXT_SELECTORS} {{ display: none !important; }}",
         (
             f'{_PL_FIRST_TEXT_AFTER_SELECTORS} {{'
-            f' content: "FPL Main Hub"; font-size: 0.875rem; font-weight: inherit;'
+            f' content: "FPL Main Hub"; display: block; flex: 1 1 auto; min-width: 0;'
+            f' font-family: inherit; font-size: 0.875rem; font-weight: 400;'
             f' color: inherit; line-height: 1.4; white-space: nowrap;'
             f' overflow: hidden; text-overflow: ellipsis; }}'
         ),
+        f"{_PL_FIRST_TEXT_AFTER_ACTIVE_SELECTORS} {{ font-weight: 600 !important; }}",
     ]
 
     for slug, icon_key in _PAGE_ICONS:
