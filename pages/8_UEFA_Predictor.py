@@ -1473,6 +1473,153 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .cs-table { font-size: 8.8px; }
     .cs-table .badge { font-size: 7.8px; padding: 1px 3px; }
   }
+
+  /* Extra / Bonus Predictions */
+  .extra-q-card { display: flex; flex-direction: column; gap: 10px; }
+  .extra-q-item {
+    border: 1px solid var(--border);
+    background: var(--card-2);
+    border-radius: 10px;
+    padding: 9px 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .extra-q-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .extra-q-title {
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--text);
+  }
+  .extra-q-pts {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--muted);
+    margin-left: 5px;
+  }
+  .extra-q-badges {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .extra-q-rec {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11.2px;
+    font-weight: 800;
+    color: var(--green);
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(16, 185, 129, 0.35);
+  }
+  .extra-opts-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    gap: 7px;
+  }
+  .extra-opt {
+    border: 1px solid var(--border);
+    background: var(--card);
+    border-radius: 8px;
+    padding: 7px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .extra-opt.best {
+    border-color: var(--green);
+    box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.45);
+  }
+  .extra-opt.incompat { opacity: 0.72; }
+  .extra-opt-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 5px;
+  }
+  .extra-opt-lbl {
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--text);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .extra-opt-pts {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--muted);
+  }
+  .extra-opt-bot {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 5px;
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+  }
+  .extra-bar-bg {
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.22);
+    overflow: hidden;
+  }
+  .extra-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--primary);
+  }
+  .extra-opt.best .extra-bar-fill { background: var(--green); }
+  .extra-tag-compat {
+    font-size: 9.8px;
+    font-weight: 800;
+    padding: 1px 4.5px;
+    border-radius: 4px;
+    color: var(--primary);
+    background: rgba(2, 132, 199, 0.13);
+  }
+  .extra-tag-incompat {
+    font-size: 9.8px;
+    font-weight: 700;
+    padding: 1px 4.5px;
+    border-radius: 4px;
+    color: var(--muted);
+    background: rgba(148, 163, 184, 0.15);
+  }
+  .extra-note {
+    font-size: 11.4px;
+    line-height: 1.38;
+    color: var(--muted);
+    padding: 5px 8px;
+    border-radius: 7px;
+    background: rgba(148, 163, 184, 0.08);
+    border-left: 2.5px solid var(--primary);
+  }
+  .mi-extra-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 10.6px;
+    color: var(--muted);
+  }
+  .mi-extra-chip b { color: var(--green); }
+  @media (max-width: 640px) {
+    .extra-q-item { padding: 7px 8px; gap: 6px; }
+    .extra-q-title { font-size: 12px; }
+    .extra-opts-grid { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 5px; }
+    .extra-opt { padding: 5.5px 7px; }
+    .extra-opt-lbl { font-size: 12px; }
+    .extra-note { font-size: 10.6px; padding: 4px 6px; }
+  }
 </style>
 </head>
 <body>
@@ -2070,6 +2217,156 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       `;
     }
 
+    function getPrimaryExtraPick(m) {
+      const list = (m && Array.isArray(m.extra_predictions)) ? m.extra_predictions : [];
+      const ex = list.find(x => x && x.supported && x.best_option);
+      if (!ex) return null;
+      return {
+        ex,
+        label: ex.best_option,
+        ev: Number(ex.best_ev || 0),
+        edge: Number(ex.ev_edge || 0),
+      };
+    }
+
+    function renderExtraPredictions(am, cellKey, multView) {
+      const extras = (am && Array.isArray(am.extra_predictions)) ? am.extra_predictions : [];
+      if (!extras.length) return "";
+      const [ftH, ftA] = String(cellKey || "0-0").split("-").map(Number);
+
+      const itemsHtml = extras.map(ex => {
+        const opts = Array.isArray(ex.options) ? ex.options : [];
+        const maxPts = Number(ex.max_points || 0) * multView;
+        const factBadge = ex.winner_fact
+          ? `<span class="badge badge-fact">Факт: ${ex.winner_fact}</span>`
+          : "";
+
+        if (!ex.supported) {
+          return `
+            <div class="extra-q-item">
+              <div class="extra-q-head">
+                <div><span class="extra-q-title">${ex.name}</span><span class="extra-q-pts">(до ${maxPts} оч.)</span></div>
+                <div class="extra-q-badges">${factBadge}<span class="badge">Модель у розробці</span></div>
+              </div>
+            </div>
+          `;
+        }
+
+        const isHt = ex.type === "fixture_half_time_score";
+        let compatBest = null;
+        if (isHt && ex.ht_probs && Number.isFinite(ftH) && Number.isFinite(ftA)) {
+          let bestP = -1;
+          for (const [k, pPct] of Object.entries(ex.ht_probs)) {
+            const [h1, a1] = k.split("-").map(Number);
+            if (h1 <= ftH && a1 <= ftA && Number(pPct) > bestP) {
+              bestP = Number(pPct);
+              compatBest = {
+                label: k,
+                prob: bestP,
+                ev: (Number(ex.max_points || 5) * (bestP / 100)),
+              };
+            }
+          }
+        }
+
+        const bestUncondLabel = ex.best_option;
+        const topOpt = opts[0];
+        const uncondIncompat = isHt && topOpt && Number.isFinite(ftH) && Number.isFinite(ftA) && (topOpt.h > ftH || topOpt.a > ftA);
+
+        const scenarioNotes = [];
+        if (isHt && uncondIncompat && compatBest && compatBest.label !== bestUncondLabel) {
+          scenarioNotes.push(
+            `Обраний ФТ <b>${cellKey}</b> виключає безумовного лідера 1-го тайму <b>${bestUncondLabel}</b>. Сумісний із <b>${cellKey}</b> найкращий тайм: <b>${compatBest.label}</b> (${compatBest.prob.toFixed(1)}% · ${(compatBest.ev * multView).toFixed(2)} EV). Якщо граєте незалежний EV — лишайте <b>${bestUncondLabel}</b>.`
+          );
+        } else if (ex.type === "more_than_x_goals" && Number.isFinite(ftH) && Number.isFinite(ftA)) {
+          const thresh = Number(ex.threshold || 4);
+          const ftTot = ftH + ftA;
+          if (bestUncondLabel === "Yes" && ftTot < thresh) {
+            scenarioNotes.push(
+              `Рахунок <b>${cellKey}</b> має ${ftTot} голів (&lt;${thresh}), але в додатковому питанні все одно оптимально брати <b>Yes</b>: за це дають <b>${(opts.find(o=>o.label==="Yes")?.points || 5) * multView} оч.</b> проти <b>${(opts.find(o=>o.label==="No")?.points || 3) * multView}</b> і повна сума EV вища незалежно від точного рахунку.`
+            );
+          } else if (bestUncondLabel === "No" && ftTot >= thresh) {
+            scenarioNotes.push(
+              `Навіть при результативному <b>${cellKey}</b>, по всьому розподілу ймовірностей <b>No</b> має вище очікування EV (${(Number(ex.best_ev || 0) * multView).toFixed(2)}).`
+            );
+          }
+        } else if (ex.type === "first_team_score" && Number.isFinite(ftH) && Number.isFinite(ftA)) {
+          const homeOpt = opts.find(o => o.side === "home");
+          const awayOpt = opts.find(o => o.side === "away");
+          if (ftH === 0 && ftA === 0 && bestUncondLabel !== "None") {
+            scenarioNotes.push(`У разі фінальної ставки на <b>0-0</b> логічний сценарій — <b>None</b>, але математично за EV у незалежному бонусному питанні переважає <b>${bestUncondLabel}</b>.`);
+          } else if (ftH > 0 && ftA === 0 && awayOpt && bestUncondLabel === awayOpt.label) {
+            scenarioNotes.push(`Під обраний <b>${cellKey}</b> логічним є перший гол <b>${homeOpt ? homeOpt.label : "господарів"}</b>, проте безумовний EV вищий у <b>${bestUncondLabel}</b>.`);
+          } else if (ftA > 0 && ftH === 0 && homeOpt && bestUncondLabel === homeOpt.label) {
+            scenarioNotes.push(`Під обраний <b>${cellKey}</b> логічним є перший гол <b>${awayOpt ? awayOpt.label : "гостей"}</b>, проте безумовний EV вищий у <b>${bestUncondLabel}</b>.`);
+          }
+        } else if ((ex.type === "will_team_score_in_first_half" || ex.type === "will_team_score_in_second_half") && Number.isFinite(ftH) && Number.isFinite(ftA)) {
+          const sideGoals = ex.target_side === "away" ? ftA : ftH;
+          if (sideGoals === 0 && bestUncondLabel === "Yes") {
+            scenarioNotes.push(`Ваш рахунок <b>${cellKey}</b> передбачає 0 голів команди за матч, але в незалежному бонусному питанні EV на боці <b>Yes</b>.`);
+          }
+        }
+        if (ex.is_empirical) {
+          scenarioNotes.push(`Емпірична оцінка ймовірності за сумарним xG та перекосом сили сторін (враховано асиметрію очок 5 vs 3).`);
+        }
+
+        const optsHtml = opts.map(o => {
+          const isBest = o.label === bestUncondLabel;
+          const ptsShown = Number(o.points || 0) * multView;
+          const evShown = Number(o.ev || 0) * multView;
+          const probVal = Number(o.prob || 0);
+          let htBadge = "";
+          let compatCls = "";
+          if (isHt && Number.isFinite(ftH) && Number.isFinite(ftA)) {
+            if (o.h <= ftH && o.a <= ftA) {
+              compatCls = "compat";
+              htBadge = `<span class="extra-tag-compat" title="Сумісний із ФТ ${cellKey}">✓ ${cellKey}</span>`;
+            } else {
+              compatCls = "incompat";
+              htBadge = `<span class="extra-tag-incompat" title="Перевищує голи ФТ ${cellKey}">&gt;${cellKey}</span>`;
+            }
+          }
+          return `
+            <div class="extra-opt ${isBest ? "best" : ""} ${compatCls}">
+              <div class="extra-opt-top">
+                <span class="extra-opt-lbl">${o.label}${htBadge}</span>
+                <span class="extra-opt-pts">${ptsShown} оч.</span>
+              </div>
+              <div class="extra-bar-bg"><div class="extra-bar-fill" style="width:${Math.min(100, probVal)}%;"></div></div>
+              <div class="extra-opt-bot">
+                <span style="color:var(--muted);">P <b>${probVal.toFixed(1)}%</b></span>
+                <span style="color:${isBest ? "var(--green)" : "var(--text)"};font-weight:800;">EV ${evShown.toFixed(2)}</span>
+              </div>
+            </div>
+          `;
+        }).join("");
+
+        return `
+          <div class="extra-q-item">
+            <div class="extra-q-head">
+              <div><span class="extra-q-title">${ex.name}</span><span class="extra-q-pts">(до ${maxPts} оч.)</span></div>
+              <div class="extra-q-badges">
+                ${factBadge}
+                <span class="extra-q-rec">Оптимально: ${bestUncondLabel} · ${(Number(ex.best_ev || 0) * multView).toFixed(2)} EV</span>
+              </div>
+            </div>
+            <div class="extra-opts-grid">${optsHtml}</div>
+            ${scenarioNotes.length ? `<div class="extra-note">${scenarioNotes.join(" ")}</div>` : ""}
+          </div>
+        `;
+      }).join("");
+
+      return `
+        <div class="card detail-box extra-q-card">
+          <div class="pop-head">
+            <span class="pop-title">Додатковий прогноз матчу</span>
+            <span class="pop-sub">Незалежний розрахунок EV (з урахуванням рахунку <b>${cellKey}</b>)</span>
+          </div>
+          ${itemsHtml}
+        </div>
+      `;
+    }
+
     // ======================== MAIN RENDER ========================
     function render() {
       saveUiState();
@@ -2087,6 +2384,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       boosterRanking.slice(0, 3).forEach((it, rankIdx) => boosterRankMap.set(it.idx, rankIdx));
 
       const sortedMaster = getSortedItems(items);
+      const hasExtraCol = sortedMaster.some(({ m }) => getPrimaryExtraPick(m) !== null);
 
       if (state.activeMatchIdx >= items.length) state.activeMatchIdx = 0;
       const activeItem = items[state.activeMatchIdx];
@@ -2225,11 +2523,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   <th>EV</th>
                   <th><span class="desk-inline">P% / R%</span><span class="mob-inline">P/R</span></th>
                   <th><span class="desk-inline">Popular / Бонус</span><span class="mob-inline">Бонус</span></th>
+                  ${hasExtraCol ? `<th>Дод.<span class="desk-inline"> питання</span></th>` : ""}
                 </tr>
               </thead>
               <tbody>
                 ${sortedMaster.map(({ idx, m, a }) => {
                   const k = a.bestVisible;
+                  const exPick = getPrimaryExtraPick(m);
                   const timeStr = formatKyivTime(m);
                   const tParts = timeStr.split(" ");
                   const hw = Number(m.market_probs?.home_win ?? 0).toFixed(1);
@@ -2251,6 +2551,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                       <td style="font-weight:700;">${(m.ev_matrix[k] || 0).toFixed(2)}</td>
                       <td><div class="cs-stack"><span>${prV}%</span><span class="cs-sep"> / </span><span>${rkV}%</span></div></td>
                       <td><span class="desk-inline">${crowdBadgeHTML(m, a, k, false)}</span><span class="mob-inline">${crowdBadgeHTML(m, a, k, true)}</span></td>
+                      ${hasExtraCol ? `<td>${exPick ? `<b style="color:var(--green);">${exPick.label}</b> <span style="color:var(--muted);font-size:10.5px;">(${exPick.ev.toFixed(2)})</span>` : "—"}</td>` : ""}
                     </tr>
                   `;
                 }).join("")}
@@ -2351,6 +2652,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 const bRank = boosterRankMap.get(idx);
                 const actScore = getActualScore(m);
                 const actPts = actScore ? scoreActualPoints(k, actScore, a.pops) : null;
+                const exPick = getPrimaryExtraPick(m);
                 return `
                   <button type="button" class="match-item tabular ${isActive ? "active" : ""}" data-pick-match="${idx}">
                     <div class="mi-row1">
@@ -2367,7 +2669,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                     </div>
                     <div class="mi-row2">
                       <span><b style="color:var(--primary)">S-EV ${sev.toFixed(2)}</b> · EV <b style="color:var(--text)">${ev.toFixed(2)}</b> · R${Math.round(rk)}%</span>
-                      ${actScore ? `<span class="badge badge-fact">${actScore} (+${actPts})</span>` : ""}
+                      ${actScore ? `<span class="badge badge-fact">${actScore} (+${actPts})</span>` : (exPick ? `<span class="mi-extra-chip" title="${exPick.ex.name}">Дод: <b>${exPick.label}</b></span>` : "")}
                     </div>
                   </button>
                 `;
@@ -2504,6 +2806,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               })() : ""}
             </div>
 
+            <!-- Extra Match Question / Bonus Prediction -->
+            ${renderExtraPredictions(am, cellKey, multView)}
+
             <!-- UEFA Popular Picks vs Underdog Bonus -->
             <div class="card detail-box pop-box">
               <div class="pop-head">
@@ -2591,7 +2896,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const lines = items.map(({ idx, m, a }) => {
           const k = a.bestVisible;
           const bTag = idx === topB.idx ? " [BOOSTER 2x]" : "";
-          return `${m.home_team} vs ${m.away_team}: ${k} (S-EV ${(a.smartM[k] || 0).toFixed(2)}, EV ${(m.ev_matrix[k] || 0).toFixed(2)})${bTag}`;
+          const exPick = getPrimaryExtraPick(m);
+          const exTag = exPick ? ` | Дод.: ${exPick.label} (${exPick.ev.toFixed(2)} EV)` : "";
+          return `${m.home_team} vs ${m.away_team}: ${k} (S-EV ${(a.smartM[k] || 0).toFixed(2)}, EV ${(m.ev_matrix[k] || 0).toFixed(2)})${bTag}${exTag}`;
         });
         const text = `${ds.tournament} MD${ds.matchday} (${state.strategy === "smart" ? "Smart EV" : "Classic EV"}):\n` + lines.join("\n");
         if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
