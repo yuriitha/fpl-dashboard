@@ -1685,18 +1685,20 @@ HTML_TEMPLATE = r"""<!doctype html>
 
   /* ── Head-to-Head tab styles ─────────────────────────────────── */
   .h2h-vs-card {
-    padding: 10px 14px;
+    padding: 10px 16px;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 380px) auto minmax(0, 380px);
+    justify-content: center;
     align-items: center;
-    gap: 10px 16px;
+    gap: 8px 28px;
   }
-  .h2h-side { min-width: 0; display: flex; flex-direction: column; gap: 2px; justify-content: center; }
-  .h2h-side.right { text-align: right; align-items: flex-end; }
+  .h2h-side { min-width: 0; display: flex; flex-direction: column; gap: 2px; justify-content: center; text-align: right; align-items: flex-end; }
+  .h2h-side.right { text-align: left; align-items: flex-start; }
   .h2h-side-tag {
     font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em;
     display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; min-height: 18px;
   }
+  .h2h-side:not(.right) .h2h-side-tag { flex-direction: row-reverse; }
   .h2h-ft-pill {
     font-size: 9.5px; font-weight: 800; letter-spacing: 0.02em; text-transform: uppercase;
     padding: 1px 6px; border-radius: 999px;
@@ -1705,17 +1707,21 @@ HTML_TEMPLATE = r"""<!doctype html>
   }
   .h2h-dot-you { width: 8px; height: 8px; border-radius: 999px; background: var(--primary); display: inline-block; flex-shrink: 0; }
   .h2h-dot-riv { width: 8px; height: 8px; border-radius: 999px; background: var(--amber); display: inline-block; flex-shrink: 0; }
-  .h2h-side-name { font-size: 14.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; line-height: 1.25; }
+  .h2h-side-name { font-size: 15px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; line-height: 1.25; }
+  .h2h-side-info {
+    display: inline-flex; align-items: center; gap: 6px; max-width: 100%; overflow: hidden;
+  }
+  .h2h-side:not(.right) .h2h-side-info { justify-content: flex-end; }
   .h2h-side-sub {
     font-size: 11.5px; color: var(--muted); font-weight: 600;
-    display: flex; align-items: center; max-width: 100%; overflow: hidden; white-space: nowrap; line-height: 1.25;
+    display: flex; align-items: center; max-width: 100%; overflow: hidden; white-space: nowrap; line-height: 1.25; min-width: 0;
   }
-  .h2h-side.right .h2h-side-sub { justify-content: flex-end; }
   .h2h-mgr-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .h2h-side-stats {
-    font-size: 11.5px; color: var(--muted); font-weight: 600;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; line-height: 1.25;
+    font-size: 11.5px; color: var(--muted); font-weight: 600; flex-shrink: 0;
+    white-space: nowrap; line-height: 1.25;
   }
+  .h2h-info-sep { color: var(--muted); opacity: 0.65; flex-shrink: 0; }
   .h2h-vs-mid { display: flex; flex-direction: column; align-items: center; gap: 3px; flex-shrink: 0; }
   .h2h-vs-badge {
     font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em; color: var(--muted);
@@ -1919,15 +1925,21 @@ HTML_TEMPLATE = r"""<!doctype html>
   @media (max-width: 640px) {
     .h2h-vs-card {
       grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      justify-content: stretch;
       padding: 8px 9px;
       gap: 6px;
     }
+    .h2h-side { text-align: left; align-items: flex-start; }
     .h2h-side.right { text-align: right; align-items: flex-end; }
+    .h2h-side:not(.right) .h2h-side-tag { flex-direction: row; }
+    .h2h-side-info { display: flex; flex-direction: column; gap: 1px; width: 100%; align-items: flex-start; }
+    .h2h-side:not(.right) .h2h-side-info { justify-content: flex-start; }
+    .h2h-side.right .h2h-side-info { align-items: flex-end; }
     .h2h-side.right .h2h-side-sub { justify-content: flex-end; }
     .h2h-vs-mid { flex-direction: column; align-items: center; gap: 2px; }
     .h2h-side-name { font-size: 12px; }
     .h2h-side-sub { font-size: 10.2px; }
-    .h2h-side-stats { font-size: 10px; }
+    .h2h-side-stats { font-size: 10px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
     .h2h-ft-pill { font-size: 8.8px; padding: 0.5px 5px; }
     .h2h-vs-badge { font-size: 9.5px; padding: 1.5px 7px; }
     .h2h-pts-gap { font-size: 10.5px; }
@@ -4192,11 +4204,14 @@ HTML_TEMPLATE = r"""<!doctype html>
           <div class="h2h-side">
             <span class="h2h-side-tag c-primary"><span class="h2h-dot-you"></span>You ${ftPill(MY_TEAM)} ${fhWarnYou}</span>
             <div class="h2h-side-name">${esc(MY_TEAM.team_name)}</div>
-            <div class="h2h-side-sub">
-              ${flagHTML(MY_TEAM.region_code, MY_TEAM.region_name, isMob ? 12 : 14)}<span class="h2h-mgr-name">${esc(MY_TEAM.manager_name)}</span>
-            </div>
-            <div class="h2h-side-stats tabular">
-              <b>${fmtNum(MY_TEAM.overall_points)} pts</b> · OR ${rankStr(MY_TEAM)}
+            <div class="h2h-side-info">
+              <div class="h2h-side-sub">
+                ${flagHTML(MY_TEAM.region_code, MY_TEAM.region_name, isMob ? 12 : 14)}<span class="h2h-mgr-name">${esc(MY_TEAM.manager_name)}</span>
+              </div>
+              <span class="h2h-info-sep hide-sm">·</span>
+              <div class="h2h-side-stats tabular">
+                <b>${fmtNum(MY_TEAM.overall_points)} pts</b> · OR ${rankStr(MY_TEAM)}
+              </div>
             </div>
           </div>
           <div class="h2h-vs-mid">
@@ -4204,13 +4219,16 @@ HTML_TEMPLATE = r"""<!doctype html>
             <span class="h2h-pts-gap tabular ${ptsGap >= 0 ? "c-green" : "c-red"}">${ptsGap >= 0 ? "+" : "-"}${fmtNum(Math.abs(ptsGap))}<span class="hide-sm"> pts</span></span>
           </div>
           <div class="h2h-side right">
-            <span class="h2h-side-tag" style="color:var(--amber);">${fhWarnRiv} ${ftPill(RIVAL_TEAM)} <span class="h2h-dot-riv"></span>Rival</span>
+            <span class="h2h-side-tag" style="color:var(--amber);"><span class="h2h-dot-riv"></span>Rival ${ftPill(RIVAL_TEAM)} ${fhWarnRiv}</span>
             <div class="h2h-side-name">${esc(RIVAL_TEAM.team_name)}</div>
-            <div class="h2h-side-sub">
-              ${flagHTML(RIVAL_TEAM.region_code, RIVAL_TEAM.region_name, isMob ? 12 : 14)}<span class="h2h-mgr-name">${esc(RIVAL_TEAM.manager_name)}</span>
-            </div>
-            <div class="h2h-side-stats tabular">
-              <b>${fmtNum(RIVAL_TEAM.overall_points)} pts</b> · OR ${rankStr(RIVAL_TEAM)}
+            <div class="h2h-side-info">
+              <div class="h2h-side-sub">
+                ${flagHTML(RIVAL_TEAM.region_code, RIVAL_TEAM.region_name, isMob ? 12 : 14)}<span class="h2h-mgr-name">${esc(RIVAL_TEAM.manager_name)}</span>
+              </div>
+              <span class="h2h-info-sep hide-sm">·</span>
+              <div class="h2h-side-stats tabular">
+                <b>${fmtNum(RIVAL_TEAM.overall_points)} pts</b> · OR ${rankStr(RIVAL_TEAM)}
+              </div>
             </div>
           </div>
         </div>
