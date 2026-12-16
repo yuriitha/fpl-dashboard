@@ -357,15 +357,19 @@ def build_bundle(
             "t100k": round(_safe_float(r.get("top_100k")), 1),
             "in24": _safe_int(r.get("transfers_in_24")),
             "out24": _safe_int(r.get("transfers_out_24")),
+            "yc": _safe_int(r.get("fpl_yellow_cards"), 0),
             "other": bool(r.get("is_other_league", False)),
         })
 
     windows = (win_data or {}).get("windows") or _synthesize_fallback_windows(df)
+    cur_gw = _safe_int(meta.get("current_gameweek"), 15)
+    next_gw = _safe_int(meta.get("next_gameweek"), cur_gw + 1)
     return {
         "players": players_list,
         "teams": teams_meta,
         "windows": windows,
         "season_start": (win_data or {}).get("season_start") or "",
+        "next_gw": next_gw,
         "my_team": my_team_data,
         "my_team_error": my_team_err,
         "active_team_id": active_team_id,
@@ -1022,6 +1026,17 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     background: var(--primary);
     color: var(--primary-fg);
   }
+  .yc-risk {
+    display: inline-block;
+    width: 8.5px;
+    height: 11.5px;
+    border-radius: 2px;
+    background: #facc15;
+    border: 1px solid #ca8a04;
+    vertical-align: -1.5px;
+    flex-shrink: 0;
+    box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.18);
+  }
   .empty-box { padding: 30px 16px; text-align: center; color: var(--muted); font-size: 13px; }
   .tbl-more {
     padding: 8px 12px;
@@ -1232,6 +1247,18 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     function esc(s) {
       return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+    const NEXT_GW = Number(DATA.next_gw || 16);
+    function ycRiskInfo(yc) {
+      const n = Number(yc || 0);
+      if (n === 4 && NEXT_GW <= 19) return "4 yellow cards · 1 away from 1-match ban (through GW19)";
+      if (n === 9 && NEXT_GW <= 32) return "9 yellow cards · 1 away from 2-match ban (through GW32)";
+      if (n === 14) return "14 yellow cards · 1 away from 3-match ban";
+      return "";
+    }
+    function ycBadgeHTML(yc) {
+      const tip = ycRiskInfo(yc);
+      return tip ? `<span class="yc-risk" title="${esc(tip)}"></span>` : "";
     }
     function fmtNum(n) { return Math.round(Number(n || 0)).toLocaleString("en-US"); }
 
@@ -1779,7 +1806,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   <div class="p-name">
                     <span>${esc(d.name)}</span>
                     <span class="pos-badge" style="background:${posCol};">${esc(d.pos)}</span>
-                    ${youTag}${plTag}
+                    ${ycBadgeHTML(d.yc)}${youTag}${plTag}
                   </div>
                   <div class="p-sub">${esc(d.team)} · ${esc(d.ppos)} · £${d.cost.toFixed(1)}m</div>
                 </div>
@@ -2349,8 +2376,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             <div class="xg-tip-hdr">
               ${crestHTML(d.team, 22)}
               <div style="min-width:0;flex:1;">
-                <div class="xg-tip-name">${esc(d.full)}</div>
+                <div class="xg-tip-name">${esc(d.full)} ${ycBadgeHTML(d.yc)}</div>
                 <div class="xg-tip-sub">${esc(d.team)} · <span style="color:${posCol};font-weight:800;">${esc(d.pos)}</span> (${esc(d.ppos)}) · £${d.cost.toFixed(1)}m</div>
+                ${ycRiskInfo(d.yc) ? `<div style="font-size:10.3px;font-weight:700;color:var(--amber);margin-top:2px;">⚠ ${esc(ycRiskInfo(d.yc))}</div>` : ""}
               </div>
             </div>
             <div class="xg-tip-grid">

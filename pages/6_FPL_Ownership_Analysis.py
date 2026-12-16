@@ -823,6 +823,7 @@ def build_players_payload(df: pd.DataFrame) -> tuple[list[dict], bool]:
             "t100k_eo": _safe_float(r.get("top_100k_eo"), 0.0, 1),
             "t250k_eo": _safe_float(r.get("top_250k_eo"), 0.0, 1),
             "t500k_eo": _safe_float(r.get("top_500k_eo"), 0.0, 1),
+            "yc": _safe_int(r.get("fpl_yellow_cards"), 0),
         })
     return players, has_global_eo
 
@@ -1313,6 +1314,17 @@ HTML_TEMPLATE = r"""<!doctype html>
   .b-xi { background: var(--green-soft); color: var(--green); }
   .b-bench { background: var(--card-2); color: var(--muted); border: 1px solid var(--border); }
   .b-ml { background: var(--amber-soft); color: var(--amber); }
+  .yc-risk {
+    display: inline-block;
+    width: 8.5px;
+    height: 11.5px;
+    border-radius: 2px;
+    background: #facc15;
+    border: 1px solid #ca8a04;
+    vertical-align: -1.5px;
+    flex-shrink: 0;
+    box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.18);
+  }
 
   /* Ownership bar */
   .own-wrap {
@@ -2482,6 +2494,18 @@ HTML_TEMPLATE = r"""<!doctype html>
     function esc(s) {
       return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     }
+    const NEXT_GW = Number(DATA.next_gw || 16);
+    function ycRiskInfo(yc) {
+      const n = Number(yc || 0);
+      if (n === 4 && NEXT_GW <= 19) return "4 yellow cards · 1 away from 1-match ban (through GW19)";
+      if (n === 9 && NEXT_GW <= 32) return "9 yellow cards · 1 away from 2-match ban (through GW32)";
+      if (n === 14) return "14 yellow cards · 1 away from 3-match ban";
+      return "";
+    }
+    function ycBadgeHTML(yc) {
+      const tip = ycRiskInfo(yc);
+      return tip ? `<span class="yc-risk" title="${esc(tip)}"></span>` : "";
+    }
     function fmtNum(n) { return Math.round(Number(n || 0)).toLocaleString("en-US"); }
     function fmtCompactRank(n) {
       const v = Number(n || 0);
@@ -3128,6 +3152,7 @@ HTML_TEMPLATE = r"""<!doctype html>
                           <span class="my-team-item-l">
                             ${crestHTML(x.p.team, 15)}
                             <span class="my-team-item-name">${esc(x.p.name)}</span>
+                            ${ycBadgeHTML(x.p.yc)}
                             ${myBadgeHtml(x.p.id)}
                           </span>
                           <span class="my-team-item-r">
@@ -3260,7 +3285,7 @@ HTML_TEMPLATE = r"""<!doctype html>
                 <div class="p-cell">
                   ${crestHTML(p.team, 22)}
                   <div class="p-meta">
-                    <span class="p-name">${esc(p.name)} ${myBadgeHtml(p.id)} ${swapBtn}</span>
+                    <span class="p-name">${esc(p.name)} ${ycBadgeHTML(p.yc)} ${myBadgeHtml(p.id)} ${swapBtn}</span>
                     <span class="p-sub">${esc(p.team)} · ${esc(p.pos)} · £${p.cost.toFixed(1)}m</span>
                   </div>
                 </div>
@@ -3491,6 +3516,7 @@ HTML_TEMPLATE = r"""<!doctype html>
                       ${ownedSorted.length ? ownedSorted.map(x => `
                         <span class="club-chip">
                           <span>${esc(x.p.name)}</span>
+                          ${ycBadgeHTML(x.p.yc)}
                           <span class="c-muted" style="font-size:10.5px;">${x.p.pos}</span>
                           ${myBadgeHtml(x.p.id)}
                           <span class="tabular c-primary">${x.bp.toFixed(1)}%</span>
@@ -3504,6 +3530,7 @@ HTML_TEMPLATE = r"""<!doctype html>
                       ${missSorted.length ? missSorted.map(x => `
                         <span class="club-chip">
                           <span>${esc(x.p.name)}</span>
+                          ${ycBadgeHTML(x.p.yc)}
                           <span class="c-muted" style="font-size:10.5px;">${x.p.pos}</span>
                           <span class="tabular c-red">${x.bp.toFixed(1)}%</span>
                         </span>
@@ -3814,6 +3841,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         ? row.grpOwned.map(x => `
             <span class="club-chip">
               <span>${esc(x.p.name)}</span>
+              ${ycBadgeHTML(x.p.yc)}
               <span class="c-muted" style="font-size:10.5px;">${x.p.pos}</span>
               ${myBadgeHtml(x.p.id)}
               <span class="tabular c-primary">${x.bp.toFixed(1)}%</span>
@@ -3825,6 +3853,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         ? row.grpMissing.map(x => `
             <span class="club-chip">
               <span>${esc(x.p.name)}</span>
+              ${ycBadgeHTML(x.p.yc)}
               <span class="c-muted" style="font-size:10.5px;">${x.p.pos}</span>
               <span class="tabular c-red">${x.bp.toFixed(1)}%</span>
             </span>
@@ -4913,7 +4942,7 @@ HTML_TEMPLATE = r"""<!doctype html>
               <div class="p-cell">
                 ${crestHTML(p.team, isMob ? 15 : 17)}
                 <div class="p-meta">
-                  <div class="p-name">${esc(p.name)}</div>
+                  <div class="p-name">${esc(p.name)} ${ycBadgeHTML(p.yc)}</div>
                   <div class="p-sub">${esc(p.team)} · ${esc(p.pos)} · £${p.cost.toFixed(1)}m</div>
                 </div>
               </div>
@@ -4979,10 +5008,12 @@ HTML_TEMPLATE = r"""<!doctype html>
             ? t.calObj.val.toFixed(2)
             : (t.calObj.pAtk ? `${t.calObj.val.toFixed(1)}xG` : `${t.calObj.val.toFixed(0)}%`);
           const crestSz = isBench ? (isMob ? 17 : 20) : (isMob ? 19 : 26);
+          const ycTip = ycRiskInfo(t.p.yc);
           return `
-            <div class="h2h-ptile ${diffCls}" title="${esc(t.p.name)} · ${t.bp.toFixed(1)}% · ${calShort}">
+            <div class="h2h-ptile ${diffCls}" title="${esc(t.p.name)} · ${t.bp.toFixed(1)}% · ${calShort}${ycTip ? ` · ⚠ ${esc(ycTip)}` : ""}">
               <div class="h2h-ptile-top">
                 ${crestHTML(t.p.team, crestSz)}
+                ${ycBadgeHTML(t.p.yc)}
                 ${capTxt ? `<span class="h2h-pcap">${capTxt}</span>` : ""}
               </div>
               <div class="h2h-pname">${esc(t.p.name)}</div>
@@ -6378,8 +6409,11 @@ def main() -> None:
         st.error(f"Помилка завантаження даних FPL Ownership Analysis: {e}")
         st.stop()
 
+    cur_gw = _safe_int(meta.get("current_gameweek"), 15)
+    next_gw = _safe_int(meta.get("next_gameweek"), cur_gw + 1)
     bundle = {
         "tab": active_tab,
+        "next_gw": next_gw,
         "players": players_payload,
         "teams": teams_meta,
         "has_global_eo": has_global_eo,

@@ -772,6 +772,17 @@ HTML_TEMPLATE = r"""<!doctype html>
     color: var(--primary-fg);
     flex-shrink: 0;
   }
+  .yc-risk {
+    display: inline-block;
+    width: 8.5px;
+    height: 11.5px;
+    border-radius: 2px;
+    background: #facc15;
+    border: 1px solid #ca8a04;
+    vertical-align: -1.5px;
+    flex-shrink: 0;
+    box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.18);
+  }
   .h-pill {
     display: inline-block;
     padding: 1.5px 6px;
@@ -986,6 +997,18 @@ HTML_TEMPLATE = r"""<!doctype html>
 
     function esc(s) {
       return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+    const NEXT_GW = Number(DATA.next_gw || (Number(DATA.max_gw || 15) + 1));
+    function ycRiskInfo(yc) {
+      const n = Number(yc || 0);
+      if (n === 4 && NEXT_GW <= 19) return "4 yellow cards · 1 away from 1-match ban (through GW19)";
+      if (n === 9 && NEXT_GW <= 32) return "9 yellow cards · 1 away from 2-match ban (through GW32)";
+      if (n === 14) return "14 yellow cards · 1 away from 3-match ban";
+      return "";
+    }
+    function ycBadgeHTML(yc) {
+      const tip = ycRiskInfo(yc);
+      return tip ? `<span class="yc-risk" title="${esc(tip)}"></span>` : "";
     }
     function fmtNum(n) { return Math.round(Number(n || 0)).toLocaleString("en-US"); }
     function parseRgba(str) {
@@ -1527,6 +1550,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       const totalCols = 1 + cols.length;
       const bodyHtml = shown.length ? shown.map(d => {
         const badges = [
+          ycBadgeHTML(d.fpl_yc),
           d.isYou ? `<span class="you-tag">YOU</span>` : "",
           d.pk === 1 ? `<span class="badge-sp sp-pk" title="First-choice penalty taker">PK</span>` : "",
           d.ck === 1 ? `<span class="badge-sp sp-ck" title="Primary corners taker">CK</span>` : "",
@@ -2028,10 +2052,13 @@ def main() -> None:
     raw_upd = stats_data.get("generated_at") or meta.get("last_updated_players") or meta.get("last_updated")
     upd_str = _format_updated_ts(raw_upd)
 
+    cur_gw = _safe_int(meta.get("current_gameweek"), int(stats_data.get("max_gw") or 15))
+    next_gw = _safe_int(meta.get("next_gameweek"), cur_gw + 1)
     bundle = {
         "updated_at": upd_str,
         "pl_icon": PL_ICON_URI,
         "max_gw": int(stats_data.get("max_gw") or 15),
+        "next_gw": next_gw,
         "teams": teams_meta,
         "players": stats_data.get("players") or [],
         "gw_rows": stats_data.get("gw_rows") or {},

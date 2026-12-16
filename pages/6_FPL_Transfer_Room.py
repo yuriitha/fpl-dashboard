@@ -775,6 +775,7 @@ def build_players_payload(df: pd.DataFrame, spark_map: dict[int, list[list]]) ->
             "news": _safe_str(r.get("news")),
             "inj": _safe_str(r.get("injury_name")),
             "ret": _safe_str(r.get("expected_return")),
+            "yc": _safe_int(r.get("fpl_yellow_cards"), 0),
             "spark": spark_map.get(pid, []),
         })
     return players
@@ -1223,6 +1224,17 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .b-cap { background: var(--primary); color: var(--primary-fg); }
   .b-xi { background: rgba(16, 185, 129, 0.14); color: var(--green); }
   .b-bench { background: var(--card-2); color: var(--muted); border: 1px solid var(--border); }
+  .yc-risk {
+    display: inline-block;
+    width: 8.5px;
+    height: 11.5px;
+    border-radius: 2px;
+    background: #facc15;
+    border: 1px solid #ca8a04;
+    vertical-align: -1.5px;
+    flex-shrink: 0;
+    box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.18);
+  }
   table.tr-tbl tbody tr.p-row.owned-row { background: rgba(2, 132, 199, 0.055); }
   table.tr-tbl tbody tr.p-row.owned-row:hover { background: var(--card-2); }
 
@@ -1697,6 +1709,18 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     function esc(s) {
       return String(s ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
     }
+    const NEXT_GW = Number(DATA.next_gw || (Number(DATA.current_gw || 15) + 1));
+    function ycRiskInfo(yc) {
+      const n = Number(yc || 0);
+      if (n === 4 && NEXT_GW <= 19) return "4 yellow cards · 1 away from 1-match ban (through GW19)";
+      if (n === 9 && NEXT_GW <= 32) return "9 yellow cards · 1 away from 2-match ban (through GW32)";
+      if (n === 14) return "14 yellow cards · 1 away from 3-match ban";
+      return "";
+    }
+    function ycBadgeHTML(yc) {
+      const tip = ycRiskInfo(yc);
+      return tip ? `<span class="yc-risk" title="${esc(tip)}"></span>` : "";
+    }
     function fmtNum(n) {
       return Number(n || 0).toLocaleString("en-US");
     }
@@ -2082,7 +2106,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               <div class="p-cell">
                 ${crestHTML(p.team, 22)}
                 <div class="p-meta">
-                  <div class="p-name">${esc(p.name)} ${capBadge}${ownedBadges}${swappedBadge}${lockBadge}${calBadge}${injBadge}${swapBtn}</div>
+                  <div class="p-name">${esc(p.name)} ${ycBadgeHTML(p.yc)} ${capBadge}${ownedBadges}${swappedBadge}${lockBadge}${calBadge}${injBadge}${swapBtn}</div>
                   <div class="p-sub">${esc(p.team)} · ${esc(p.pos)} · <span class="tabular">£${p.cost.toFixed(1)}m</span></div>
                 </div>
               </div>
@@ -2351,6 +2375,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       const renderMoverItem = (x, isRise, deltaVal, showOldCost) => {
         const pid = Number(x.id || x.fpl_id || x.element || nameTeamIdMap[`${x.web_name}|${x.team}`] || 0);
+        const plObj = pid ? PMAP[pid] : null;
         const isOwned = Boolean(pid && ownedMap[pid]);
         const oBadges = isOwned ? ownedBadgeHtml(pid, ownedMap) : "";
         return `
@@ -2358,7 +2383,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           <div class="hist-left">
             ${crestHTML(x.team, 18)}
             <div class="hist-name-wrap">
-              <b>${esc(x.web_name)}</b> ${oBadges}
+              <b>${esc(x.web_name)}</b> ${plObj ? ycBadgeHTML(plObj.yc) : ""} ${oBadges}
               <span style="font-size:11px;color:var(--muted);margin-left:3px;">${esc(x.team)} · ${esc(x.pos)}</span>
             </div>
           </div>
@@ -2729,7 +2754,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             <div class="p-cell">
               ${crestHTML(p.team, 20)}
               <div class="p-meta">
-                <div class="p-name">${esc(p.name)} ${selIds.includes(p.id) ? `<span class="badge b-cap">Chart</span>` : ""}${oBadges}${lockBadge}${calBadge}${injBadge}</div>
+                <div class="p-name">${esc(p.name)} ${ycBadgeHTML(p.yc)} ${selIds.includes(p.id) ? `<span class="badge b-cap">Chart</span>` : ""}${oBadges}${lockBadge}${calBadge}${injBadge}</div>
                 <div class="p-sub">${esc(p.team)} · ${esc(p.pos)} · £${p.cost.toFixed(1)}m</div>
               </div>
             </div>
@@ -3447,9 +3472,12 @@ def main() -> None:
     price_history_data = load_price_history() if active_tab == "history" else None
     activity_data = build_activity_series(th_df, fine_df) if active_tab == "activity" else None
 
+    cur_gw = _safe_int(meta.get("current_gameweek"), 15)
+    next_gw = _safe_int(meta.get("next_gameweek"), cur_gw + 1)
     bundle = {
         "tab": active_tab,
         "current_gw": meta.get("current_gameweek"),
+        "next_gw": next_gw,
         "players": players_payload,
         "teams": teams_meta,
         "my_team": my_team_data,

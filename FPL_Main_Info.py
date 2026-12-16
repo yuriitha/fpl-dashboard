@@ -511,6 +511,7 @@ def build_bundle(
         fk = _safe_int(pm.get("fk"), 0)
         status = _safe_str(pm.get("status"), "a")
         chance = _safe_int(pm.get("chance"), 100)
+        fpl_yc = _safe_int(r.get("fpl_yellow_cards"), _safe_int(pm.get("fpl_yc"), 0))
         news = _safe_str(r.get("news"))
         inj = _safe_str(r.get("injury_name"))
         exp_ret = _safe_str(r.get("expected_return"))
@@ -518,7 +519,7 @@ def build_bundle(
         players_lite[str(pid)] = {
             "id": pid, "name": name, "team": team, "pos": pos, "cost": cost,
             "t100k": t100k, "sel": sel, "pct": pct, "rate": rate, "pp1": pp1,
-            "status": status, "chance": chance, "inj": inj, "exp_ret": exp_ret, "news": news,
+            "status": status, "chance": chance, "yc": fpl_yc, "inj": inj, "exp_ret": exp_ret, "news": news,
         }
 
         if pp1 >= 100.0:
@@ -529,7 +530,7 @@ def build_bundle(
         if abs(pct) >= 20.0 or t100k >= 5.0:
             price_rows.append({
                 "id": pid, "name": name, "team": team, "pos": pos,
-                "cost": cost, "pct": pct, "rate": rate,
+                "cost": cost, "pct": pct, "rate": rate, "yc": fpl_yc,
                 "pp1": pp1, "pp2": pp2, "pp3": pp3, "l2": l2, "l3": l3,
                 "t100k": t100k,
             })
@@ -537,7 +538,7 @@ def build_bundle(
         if t_in > 0 or t_out > 0:
             tx_rows.append({
                 "id": pid, "name": name, "team": team, "pos": pos,
-                "cost": cost, "in24": t_in, "out24": t_out, "net24": t_net, "t100k": t100k,
+                "cost": cost, "in24": t_in, "out24": t_out, "net24": t_net, "t100k": t100k, "yc": fpl_yc,
             })
 
         # Set pieces per club
@@ -555,7 +556,7 @@ def build_bundle(
         if is_flagged:
             flagged_all.append({
                 "id": pid, "name": name, "full": full, "team": team, "pos": pos, "cost": cost,
-                "t100k": t100k, "sel": sel, "status": status, "chance": chance,
+                "t100k": t100k, "sel": sel, "status": status, "chance": chance, "yc": fpl_yc,
                 "inj": inj, "exp_ret": exp_ret, "news": news,
             })
 
@@ -567,7 +568,7 @@ def build_bundle(
                 cap_score = xgi90 * nxt["xg"] * pk_mult
                 cap_cands.append({
                     "id": pid, "name": name, "team": team, "pos": pos, "cost": cost,
-                    "xgi": xgi90, "opp": nxt["opp"], "team_xg": nxt["xg"], "pk": pk,
+                    "xgi": xgi90, "opp": nxt["opp"], "team_xg": nxt["xg"], "pk": pk, "yc": fpl_yc,
                     "t100k": t100k, "pts": pts, "form": form, "score": round(cap_score, 3),
                 })
             avg6_xg = club_avg_xg.get(team, 0.0)
@@ -575,7 +576,7 @@ def build_bundle(
                 diff_score = xgi90 * avg6_xg
                 diff_cands.append({
                     "id": pid, "name": name, "team": team, "pos": pos, "cost": cost,
-                    "xgi": xgi90, "dc": dc90, "avg_xg": round(avg6_xg, 2), "pk": pk,
+                    "xgi": xgi90, "dc": dc90, "avg_xg": round(avg6_xg, 2), "pk": pk, "yc": fpl_yc,
                     "t100k": t100k, "form": form, "score": round(diff_score, 3),
                 })
 
@@ -931,6 +932,17 @@ HTML_TEMPLATE = r"""<!doctype html>
   .tag-up { background: var(--green-soft); color: var(--green); }
   .tag-dn { background: var(--red-soft); color: var(--red); }
   .tag-warn { background: var(--amber-soft); color: var(--amber); }
+  .yc-risk {
+    display: inline-block;
+    width: 8.5px;
+    height: 11.5px;
+    border-radius: 2px;
+    background: #facc15;
+    border: 1px solid #ca8a04;
+    vertical-align: -1.5px;
+    flex-shrink: 0;
+    box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.18);
+  }
 
   /* Progress Bar & Forecast Pill (matching Transfer Room) */
   .prog-wrap {
@@ -1347,6 +1359,18 @@ HTML_TEMPLATE = r"""<!doctype html>
       } catch (_) {}
     }
 
+    function ycRiskInfo(yc, nextGw = Number(DATA.next_gw || 16)) {
+      const n = Number(yc || 0);
+      if (n === 4 && nextGw <= 19) return "4 yellow cards · 1 away from 1-match ban (through GW19)";
+      if (n === 9 && nextGw <= 32) return "9 yellow cards · 1 away from 2-match ban (through GW32)";
+      if (n === 14) return "14 yellow cards · 1 away from 3-match ban";
+      return "";
+    }
+    function ycBadgeHTML(yc, nextGw = Number(DATA.next_gw || 16)) {
+      const tip = ycRiskInfo(yc, nextGw);
+      return tip ? `<span class="yc-risk" title="${esc(tip)}"></span>` : "";
+    }
+
     function crestHTML(code, size = 18) {
       const t = TEAMS[code];
       if (!t || !t.logo) return `<span class="team-dot" style="background:var(--primary);"></span>`;
@@ -1420,13 +1444,16 @@ HTML_TEMPLATE = r"""<!doctype html>
       // Evaluate Squad Alerts dynamically from PLAYERS_LITE + localStorage swaps
       const squadFlagged = [];
       const squadPriceRisk = [];
+      const squadYcRisk = [];
       MY_TEAM_SET.forEach(pid => {
         const pl = PLAYERS_LITE[String(pid)];
         if (!pl) return;
         if (pl.status !== "a" || pl.chance < 100 || pl.inj) squadFlagged.push(pl);
         if (Math.abs(pl.pct) >= 85.0) squadPriceRisk.push(pl);
+        if (ycRiskInfo(pl.yc)) squadYcRisk.push(pl);
       });
       squadPriceRisk.sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct));
+      squadYcRisk.sort((a, b) => Number(b.yc || 0) - Number(a.yc || 0));
 
       const bestAttFx = [...(DATA.gw_fixtures || [])].flatMap(f => [
         { team: f.h, opp: `${f.a} (H)`, xg: f.h_xg, cs: f.h_cs },
@@ -1440,7 +1467,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         const isYou = MY_TEAM_SET.has(p.id);
         return `
           <tr class="${isYou ? "is-you" : ""}">
-            <td class="l"><div class="p-cell">${crestHTML(p.team, 17)}<div><div class="p-name">${esc(p.name)} ${p.pk === 1 ? '<span class="tag tag-pk">PK</span>' : ""} ${isYou ? '<span class="tag tag-you">YOU</span>' : ""}</div><div class="p-sub">${esc(p.team)} · ${esc(p.pos)} · £${p.cost.toFixed(1)}m</div></div></div></td>
+            <td class="l"><div class="p-cell">${crestHTML(p.team, 17)}<div><div class="p-name">${esc(p.name)} ${ycBadgeHTML(p.yc)} ${p.pk === 1 ? '<span class="tag tag-pk">PK</span>' : ""} ${isYou ? '<span class="tag tag-you">YOU</span>' : ""}</div><div class="p-sub">${esc(p.team)} · ${esc(p.pos)} · £${p.cost.toFixed(1)}m</div></div></div></td>
             <td class="tabular">${esc(p.opp)}</td>
             <td class="tabular c-muted">${p.team_xg.toFixed(2)}</td>
             <td class="tabular c-primary" style="font-weight:800;">${p.xgi.toFixed(2)}</td>
@@ -1454,7 +1481,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         const isYou = MY_TEAM_SET.has(p.id);
         return `
           <tr class="${isYou ? "is-you" : ""}">
-            <td class="l"><div class="p-cell">${crestHTML(p.team, 17)}<div><div class="p-name">${esc(p.name)} ${p.pk === 1 ? '<span class="tag tag-pk">PK</span>' : ""} ${isYou ? '<span class="tag tag-you">YOU</span>' : ""}</div><div class="p-sub">${esc(p.team)} · ${esc(p.pos)} · £${p.cost.toFixed(1)}m</div></div></div></td>
+            <td class="l"><div class="p-cell">${crestHTML(p.team, 17)}<div><div class="p-name">${esc(p.name)} ${ycBadgeHTML(p.yc)} ${p.pk === 1 ? '<span class="tag tag-pk">PK</span>' : ""} ${isYou ? '<span class="tag tag-you">YOU</span>' : ""}</div><div class="p-sub">${esc(p.team)} · ${esc(p.pos)} · £${p.cost.toFixed(1)}m</div></div></div></td>
             <td class="tabular c-primary" style="font-weight:800;">${p.xgi.toFixed(2)}</td>
             <td class="tabular">${p.avg_xg.toFixed(2)}</td>
             <td class="tabular">${p.form.toFixed(1)}</td>
@@ -1509,7 +1536,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         const fc = forecastInfo(p);
         return `
           <tr class="${isYou ? "is-you" : ""}">
-            <td class="l"><div class="p-cell">${crestHTML(p.team, 17)}<div><div class="p-name">${esc(p.name)} ${isYou ? '<span class="tag tag-you">YOU</span>' : ""}</div><div class="p-sub">${esc(p.team)} · ${esc(p.pos)} · £${p.cost.toFixed(1)}m</div></div></div></td>
+            <td class="l"><div class="p-cell">${crestHTML(p.team, 17)}<div><div class="p-name">${esc(p.name)} ${ycBadgeHTML(p.yc)} ${isYou ? '<span class="tag tag-you">YOU</span>' : ""}</div><div class="p-sub">${esc(p.team)} · ${esc(p.pos)} · £${p.cost.toFixed(1)}m</div></div></div></td>
             <td class="ctr">
               <div class="prog-wrap">
                 <span class="prog-val tabular ${isPos ? "c-green" : "c-red"}">${fmtSignedPct(p.pct, 1)}</span>
@@ -1533,7 +1560,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         const posNet = p.net24 >= 0;
         return `
           <tr class="${isYou ? "is-you" : ""}">
-            <td class="l"><div class="p-cell">${crestHTML(p.team, 17)}<div><div class="p-name">${esc(p.name)} ${isYou ? '<span class="tag tag-you">YOU</span>' : ""}</div><div class="p-sub">${esc(p.team)} · ${esc(p.pos)} · £${p.cost.toFixed(1)}m</div></div></div></td>
+            <td class="l"><div class="p-cell">${crestHTML(p.team, 17)}<div><div class="p-name">${esc(p.name)} ${ycBadgeHTML(p.yc)} ${isYou ? '<span class="tag tag-you">YOU</span>' : ""}</div><div class="p-sub">${esc(p.team)} · ${esc(p.pos)} · £${p.cost.toFixed(1)}m</div></div></div></td>
             <td class="tabular c-green hide-sm">${fmtK(p.in24).replace(/^[+−]/, "")}</td>
             <td class="tabular c-red hide-sm">${fmtK(p.out24).replace(/^[+−]/, "")}</td>
             <td class="tabular" style="font-weight:800;color:${posNet ? "var(--green)" : "var(--red)"};">${fmtK(p.net24)}</td>
@@ -1642,7 +1669,7 @@ HTML_TEMPLATE = r"""<!doctype html>
                     <div class="p-cell" style="min-width:0;">
                       ${crestHTML(p.team, 20)}
                       <div style="min-width:0;">
-                        <div class="p-name">${esc(p.name)} ${isYou ? '<span class="tag tag-you">YOU</span>' : ""}</div>
+                        <div class="p-name">${esc(p.name)} ${ycBadgeHTML(p.yc)} ${isYou ? '<span class="tag tag-you">YOU</span>' : ""}</div>
                         <div class="p-sub">${esc(p.team)} · ${esc(p.pos)} · £${p.cost.toFixed(1)}m</div>
                       </div>
                     </div>
@@ -1707,7 +1734,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         `;
       }
 
-      const showSquadStrip = MY_TEAM && (squadFlagged.length > 0 || squadPriceRisk.length > 0);
+      const showSquadStrip = MY_TEAM && (squadFlagged.length > 0 || squadPriceRisk.length > 0 || squadYcRisk.length > 0);
 
       app.innerHTML = `
         ${MY_TEAM_ERR ? `<div class="banner-warn">Team ID error: ${esc(MY_TEAM_ERR)}</div>` : ""}
@@ -1762,7 +1789,8 @@ HTML_TEMPLATE = r"""<!doctype html>
           <div class="alert-strip">
             <span><b>Squad Alerts (${esc(MY_TEAM.team_name || "Your Team")}):</b></span>
             <div class="alert-chips">
-              ${squadFlagged.map(p => `<span class="alert-chip">${crestHTML(p.team, 14)} ${esc(p.name)} <span class="c-amber">${p.chance}%</span></span>`).join("")}
+              ${squadFlagged.map(p => `<span class="alert-chip">${crestHTML(p.team, 14)} ${esc(p.name)} ${ycBadgeHTML(p.yc)} <span class="c-amber">${p.chance}%</span></span>`).join("")}
+              ${squadYcRisk.filter(p => !squadFlagged.some(f => f.id === p.id)).map(p => `<span class="alert-chip">${crestHTML(p.team, 14)} ${esc(p.name)} ${ycBadgeHTML(p.yc)} <span class="c-amber">${p.yc} YC</span></span>`).join("")}
               ${squadPriceRisk.map(p => `<span class="alert-chip">${crestHTML(p.team, 14)} ${esc(p.name)} <span style="color:${p.pct >= 0 ? "var(--green)" : "var(--red)"};">${p.pct > 0 ? "+" : ""}${p.pct.toFixed(0)}%</span></span>`).join("")}
             </div>
           </div>
