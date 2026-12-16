@@ -313,9 +313,15 @@ def _inject_page_chrome_css() -> None:
         }
         .st-key-oa_ctrl_bar [data-testid="stFormSubmitButton"] button,
         .st-key-oa_ctrl_bar [data-testid="stButton"] button {
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            text-align: center !important;
+            line-height: 1 !important;
             border-radius: 8px !important;
-            padding: 7px 14px !important;
+            padding: 0 14px !important;
             min-height: 38px !important;
+            height: 38px !important;
             font-size: 13px !important;
             font-weight: 700 !important;
             box-shadow: none !important;
@@ -351,6 +357,10 @@ def _inject_page_chrome_css() -> None:
             font-size: 13px !important;
             font-weight: 700 !important;
             margin: 0 !important;
+            line-height: 1 !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
         }
         @media (max-width: 640px) {
             .st-key-oa_nav_bar {
@@ -383,6 +393,7 @@ def _inject_page_chrome_css() -> None:
             }
             .st-key-oa_tabs_row button p {
                 font-size: 11px !important;
+                line-height: 1 !important;
             }
             .tr-upd-meta {
                 justify-content: flex-start;
@@ -434,15 +445,20 @@ def _inject_page_chrome_css() -> None:
             }
             .st-key-oa_ctrl_bar [data-testid="stFormSubmitButton"] button,
             .st-key-oa_ctrl_bar [data-testid="stButton"] button {
+                display: inline-flex !important;
+                align-items: center !important;
+                justify-content: center !important;
                 min-height: 32px !important;
                 height: 32px !important;
                 padding: 0 9px !important;
                 width: auto !important;
                 white-space: nowrap !important;
                 font-size: 11.2px !important;
+                line-height: 1 !important;
             }
             .st-key-oa_ctrl_bar button p {
                 font-size: 11.2px !important;
+                line-height: 1 !important;
                 white-space: nowrap !important;
             }
         }
@@ -778,6 +794,11 @@ HTML_TEMPLATE = r"""<!doctype html>
     margin-right: 2px;
   }
   .pill-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    line-height: 1.2;
     border: 1px solid var(--border);
     background: var(--card-2);
     color: var(--muted);
@@ -798,8 +819,19 @@ HTML_TEMPLATE = r"""<!doctype html>
   .pill-btn.green.active { background: var(--green); border-color: var(--green); color: #fff; }
   .pill-btn.red.active { background: var(--red); border-color: var(--red); color: #fff; }
   .pill-btn.ml-pill { max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+  .bench-toolbar {
+    justify-content: flex-start;
+    gap: 6px;
+  }
+  .bench-mode-seg { margin-left: auto; }
+  .club-search-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
   .seg {
     display: inline-flex;
+    align-items: center;
     background: var(--card-2);
     border: 1px solid var(--border);
     border-radius: 8px;
@@ -807,6 +839,11 @@ HTML_TEMPLATE = r"""<!doctype html>
     gap: 2px;
   }
   .seg button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    line-height: 1.2;
     border: none;
     background: transparent;
     color: var(--muted);
@@ -1233,6 +1270,9 @@ HTML_TEMPLATE = r"""<!doctype html>
     .seg button { padding: 3px 8px; font-size: 10.8px; }
     .inp, .sel { padding: 4px 8px; font-size: 11.5px; }
     .section-hdr { padding: 7px 9px; font-size: 10.5px; }
+    .ctrl-group.mob-full { width: 100%; }
+    .club-search-row { width: 100%; }
+    .club-search-row .inp-search { flex: 1 1 0; width: auto; min-width: 0; }
     .inp-search { width: 100%; min-width: 0; }
     .p-cell { min-width: 112px; gap: 6px; }
     .own-wrap { min-width: 66px; }
@@ -1693,7 +1733,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         : "";
 
       const teamPrompt = (!hasTeam && !MY_TEAM_ERR)
-        ? `<div class="banner banner-info"><span>Enter your FPL Manager ID above to compare your squad against <b>${esc(meta.label)}</b>, or explore benchmark &amp; mini-league ownership below.</span></div>`
+        ? `<div class="banner banner-info"><span>Enter your FPL Manager ID above to compare with <b>${esc(meta.label)}</b>, or explore ownership below.</span></div>`
         : "";
 
       const swapCnt = swappedOrigSet.size;
@@ -1746,17 +1786,13 @@ HTML_TEMPLATE = r"""<!doctype html>
         ${teamHeader}
         ${fhBanner}
         ${teamPrompt}
-        <div class="card toolbar">
-          <div class="ctrl-group">
-            <span class="bench-lbl">Benchmark</span>
-            ${benchButtons}
-            ${mlPill}
-          </div>
-          <div class="ctrl-group">
-            <div class="seg" title="Compare 15-player Squad% vs Effective Ownership (start + captaincy EO%)">
-              <button type="button" class="${ui.mode === "squad" ? "active" : ""}" data-mode="squad">Squad %</button>
-              <button type="button" class="${ui.mode === "eo" ? "active" : ""}" data-mode="eo">EO %</button>
-            </div>
+        <div class="card toolbar bench-toolbar">
+          <span class="bench-lbl">Benchmark</span>
+          ${benchButtons}
+          ${mlPill}
+          <div class="seg bench-mode-seg" title="Compare 15-player Squad% vs Effective Ownership (start + captaincy EO%)">
+            <button type="button" class="${ui.mode === "squad" ? "active" : ""}" data-mode="squad">Squad %</button>
+            <button type="button" class="${ui.mode === "eo" ? "active" : ""}" data-mode="eo">EO %</button>
           </div>
         </div>
         ${eoNote}
@@ -1912,15 +1948,17 @@ HTML_TEMPLATE = r"""<!doctype html>
             <button type="button" class="pill-btn red ${ui.filter === "threats" ? "active" : ""}" data-filter="threats" ${!hasTeam ? "disabled" : ""}>Threats</button>
             <button type="button" class="pill-btn green ${ui.filter === "diffs" ? "active" : ""}" data-filter="diffs" ${!hasTeam ? "disabled" : ""}>Differentials</button>
           </div>
-          <div class="ctrl-group">
+          <div class="ctrl-group mob-full">
             <div class="ctrl-group mob-grid-5">
               ${["ALL","GK","DEF","MID","FW"].map(pos => `<button type="button" class="pill-btn ${ui.pos === pos ? "active" : ""}" data-pos="${pos}">${pos === "ALL" ? "All Pos" : pos}</button>`).join("")}
             </div>
-            <select id="sel-club" class="sel">
-              <option value="ALL">All Clubs</option>
-              ${clubOpts}
-            </select>
-            <input type="text" class="inp inp-search" id="inp-search" placeholder="Search player or club..." value="${esc(ui.search)}" />
+            <div class="club-search-row">
+              <select id="sel-club" class="sel">
+                <option value="ALL">All Clubs</option>
+                ${clubOpts}
+              </select>
+              <input type="text" class="inp inp-search" id="inp-search" placeholder="Search player or club..." value="${esc(ui.search)}" />
+            </div>
           </div>
         </div>
 
