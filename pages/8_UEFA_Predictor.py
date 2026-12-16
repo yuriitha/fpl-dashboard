@@ -1884,18 +1884,40 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     function calcCrraUtility(distObj, gamma = 0.82, mult = 1) {
       if (!distObj) return null;
-      const tiers = [0, 2, 3, 5, 6, 10, 15];
       let sumProb = 0;
       let u = 0;
-      for (let i = 0; i < tiers.length; i++) {
-        const pts = tiers[i];
-        const p = (distObj[String(pts)] || 0) / 100;
-        if (p > 0) {
+      for (const [k, v] of Object.entries(distObj)) {
+        const pts = Number(k);
+        const p = (Number(v) || 0) / 100;
+        if (Number.isFinite(pts) && p > 0) {
           sumProb += p;
           u += p * Math.pow(1 + mult * pts, gamma);
         }
       }
       return sumProb > 0 ? u : null;
+    }
+
+    function convolveDistWithExtras(distObj, extras) {
+      if (!distObj || !Array.isArray(extras) || !extras.length) return distObj;
+      let cur = { ...distObj };
+      extras.forEach(ex => {
+        if (!ex || !ex.supported || !ex.best_option || !Array.isArray(ex.options)) return;
+        const bestOpt = ex.options.find(o => o.label === ex.best_option);
+        if (!bestOpt || bestOpt.prob == null || !bestOpt.points) return;
+        const pWin = Math.max(0, Math.min(1, Number(bestOpt.prob) / 100));
+        const pLose = 1 - pWin;
+        const ptsWin = Number(bestOpt.points);
+        const nxt = {};
+        for (const [k, v] of Object.entries(cur)) {
+          const basePts = Number(k);
+          const basePct = Number(v) || 0;
+          if (basePct <= 0) continue;
+          if (pLose > 0) nxt[String(basePts)] = (nxt[String(basePts)] || 0) + basePct * pLose;
+          if (pWin > 0) nxt[String(basePts + ptsWin)] = (nxt[String(basePts + ptsWin)] || 0) + basePct * pWin;
+        }
+        cur = nxt;
+      });
+      return cur;
     }
 
     function calcSmartEV(ev, prob, risk, distObj = null, beatCrowd = null) {
@@ -2038,15 +2060,20 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const diffPool = keys.filter(k => !pops.has(k) && k !== bestVisible && k !== safe);
       const diff = (diffPool.length ? diffPool : keys).reduce((a, b) => (isSmart ? smartM[b] > smartM[a] : (evM[b] || 0) > (evM[a] || 0)) ? b : a);
 
+      const extraEv = (m.extra_predictions || []).reduce(
+        (acc, ex) => acc + (ex && ex.supported && ex.best_ev ? Number(ex.best_ev) : 0),
+        0
+      );
+      const combinedDist = convolveDistWithExtras(pdM[bestVisible] || null, m.extra_predictions);
       const capScore = calcCapScore(
-        evM[bestVisible] || 0,
+        (evM[bestVisible] || 0) + extraEv,
         prM[bestVisible] || 0,
         rkM[bestVisible] ?? 50,
-        pdM[bestVisible] || null,
+        combinedDist,
         hasCrowdEdge ? (bcM[bestVisible] ?? 50) : null
       );
 
-      return { smartM, bcM, pops, popDetails, optSmart, optEV, bestVisible, safe, diff, capScore, plateauSet, plateauAlts, plateauCount: plateauList.length, plateauGap };
+      return { smartM, bcM, pops, popDetails, optSmart, optEV, bestVisible, safe, diff, capScore, extraEv, plateauSet, plateauAlts, plateauCount: plateauList.length, plateauGap };
     }
 
     function crestHTML(url, shortCode, large = false) {
@@ -2401,7 +2428,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const k = a.bestVisible;
         const mult = idx === top1BoosterIdx ? 2 : 1;
         totalSev += (a.smartM[k] || 0) * mult;
-        totalEv += (m.ev_matrix[k] || 0) * mult;
+        totalEv += ((m.ev_matrix[k] || 0) + (a.extraEv || 0)) * mult;
         sumSafety += 100 - (m.risk_matrix[k] ?? 50);
         if (a.bcM && a.bcM[k] != null) {
           sumBeatPop += Number(a.bcM[k]);
@@ -2568,6 +2595,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               const k = b.a.bestVisible;
               const sev = b.a.smartM[k] || 0;
               const ev = b.m.ev_matrix[k] || 0;
+              const totEv = ev + (b.a.extraEv || 0);
               const prob = b.m.prob_matrix[k] || 0;
               const risk = b.m.risk_matrix[k] ?? 0;
               const isSel = b.idx === state.activeMatchIdx;
@@ -2587,7 +2615,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   </div>
                   <div class="booster-metrics">
                     <span class="badge badge-sev">S-EV ${sev.toFixed(2)}</span>
-                    <span class="booster-stat-inline">EV <b style="color:var(--text)">${ev.toFixed(2)}</b> · P <b>${prob}%</b> · Над. <b style="color:var(--green)">${(100 - risk).toFixed(1)}%</b></span>
+                    <span class="booster-stat-inline" title="${b.a.extraEv > 0 ? `Рахунок ${ev.toFixed(2)} + Дод. ${b.a.extraEv.toFixed(2)}` : ""}">EV <b style="color:var(--text)">${totEv.toFixed(2)}</b> · P <b>${prob}%</b> · Над. <b style="color:var(--green)">${(100 - risk).toFixed(1)}%</b></span>
                     ${crowdBadgeHTML(b.m, b.a, k, true)}
                   </div>
                 </button>
