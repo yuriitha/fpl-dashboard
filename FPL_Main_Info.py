@@ -105,6 +105,19 @@ def _inject_page_chrome_css() -> None:
             border: none !important;
             background: transparent !important;
         }
+        .st-key-ov_tid_bridge,
+        [data-testid="stElementContainer"]:has(input[aria-label="fpl_tid_bridge"]),
+        [data-testid="stTextInput"]:has(input[aria-label="fpl_tid_bridge"]) {
+            position: fixed !important;
+            left: -9999px !important;
+            width: 1px !important;
+            height: 1px !important;
+            overflow: hidden !important;
+            opacity: 0 !important;
+            pointer-events: none !important;
+            margin: 0 !important;
+            padding: 0 !important;
+        }
     </style>
     """,
         unsafe_allow_html=True,
@@ -892,6 +905,15 @@ HTML_TEMPLATE = r"""<!doctype html>
   .c-red { color: var(--red); }
   .c-muted { color: var(--muted); }
   .empty-box { padding: 20px 12px; text-align: center; color: var(--muted); font-size: 12.2px; }
+  .banner-warn {
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: var(--amber-soft);
+    border: 1px solid rgba(217, 119, 6, 0.35);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+  }
 
   @media (max-width: 960px) {
     .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -920,6 +942,7 @@ HTML_TEMPLATE = r"""<!doctype html>
     const TEAMS = DATA.teams || {};
     const PLAYERS_LITE = DATA.players_lite || {};
     const MY_TEAM = DATA.my_team || null;
+    const MY_TEAM_ERR = DATA.my_team_err || null;
 
     function buildMyTeamSet() {
       const s = new Set();
@@ -931,7 +954,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         if (raw) savedSwaps = JSON.parse(raw) || {};
       } catch (_) {}
       MY_TEAM.picks.forEach(p => {
-        const origId = Number(p.id);
+        const origId = Number(p.element || p.id);
         const effId = savedSwaps[String(origId)] ? Number(savedSwaps[String(origId)]) : origId;
         if (effId > 0) s.add(effId);
       });
@@ -1266,6 +1289,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       const showSquadStrip = MY_TEAM && (squadFlagged.length > 0 || squadPriceRisk.length > 0);
 
       app.innerHTML = `
+        ${MY_TEAM_ERR ? `<div class="banner-warn">Team ID error: ${esc(MY_TEAM_ERR)}</div>` : ""}
         <section class="card nav-bar">
           <div class="nav-left">
             <span class="pl-emblem" style="-webkit-mask-image:url('${DATA.pl_icon}');mask-image:url('${DATA.pl_icon}');"></span>
@@ -1446,6 +1470,20 @@ HTML_TEMPLATE = r"""<!doctype html>
         const raw = clearFlag ? "" : (tidInp ? tidInp.value.trim() : "");
         if (!clearFlag && raw && !/^\d+$/.test(raw)) { if (tidInp) tidInp.focus(); return; }
         try {
+          const doc = window.parent.document;
+          const bridge = doc && doc.querySelector('input[aria-label="fpl_tid_bridge"]');
+          if (bridge) {
+            const nextVal = raw ? String(parseInt(raw, 10)) : "__CLEAR__";
+            const desc = Object.getOwnPropertyDescriptor(window.parent.HTMLInputElement.prototype, "value");
+            if (desc && desc.set) desc.set.call(bridge, nextVal);
+            else bridge.value = nextVal;
+            bridge.dispatchEvent(new window.parent.Event("input", { bubbles: true }));
+            bridge.dispatchEvent(new window.parent.Event("change", { bubbles: true }));
+            bridge.dispatchEvent(new window.parent.KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true }));
+            return;
+          }
+        } catch (_) {}
+        try {
           const url = new URL(window.parent.location.href);
           url.searchParams.set("team_id", raw ? String(parseInt(raw, 10)) : "clear");
           window.parent.location.href = url.toString();
@@ -1490,6 +1528,26 @@ def main() -> None:
         st.session_state["tr_team_id_input"] = st.session_state["tr_team_id"]
     elif "tr_team_id" not in st.session_state:
         st.session_state["tr_team_id"] = ""
+
+    def _on_tid_bridge() -> None:
+        val = str(st.session_state.get("ov_tid_bridge", "") or "").strip()
+        if val == "__CLEAR__":
+            st.session_state["tr_team_id"] = ""
+            st.session_state["oa_team_id_input"] = ""
+            st.session_state["tr_team_id_input"] = ""
+        elif val.isdigit() and int(val) > 0:
+            clean = str(int(val))
+            st.session_state["tr_team_id"] = clean
+            st.session_state["oa_team_id_input"] = clean
+            st.session_state["tr_team_id_input"] = clean
+
+    st.session_state["ov_tid_bridge"] = _safe_str(st.session_state.get("tr_team_id", ""))
+    st.text_input(
+        "fpl_tid_bridge",
+        key="ov_tid_bridge",
+        on_change=_on_tid_bridge,
+        label_visibility="collapsed",
+    )
 
     active_tid = _safe_str(st.session_state.get("tr_team_id", ""))
     my_team_data = None

@@ -108,6 +108,19 @@ def _inject_page_chrome_css() -> None:
             border: none !important;
             background: transparent !important;
         }
+        .st-key-pm_tid_bridge,
+        [data-testid="stElementContainer"]:has(input[aria-label="fpl_tid_bridge"]),
+        [data-testid="stTextInput"]:has(input[aria-label="fpl_tid_bridge"]) {
+            position: fixed !important;
+            left: -9999px !important;
+            width: 1px !important;
+            height: 1px !important;
+            overflow: hidden !important;
+            opacity: 0 !important;
+            pointer-events: none !important;
+            margin: 0 !important;
+            padding: 0 !important;
+        }
     </style>
     """,
         unsafe_allow_html=True,
@@ -2108,6 +2121,20 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const raw = tidInp.value.trim();
         if (raw && !/^\d+$/.test(raw)) { tidInp.focus(); return; }
         try {
+          const doc = window.parent.document;
+          const bridge = doc && doc.querySelector('input[aria-label="fpl_tid_bridge"]');
+          if (bridge) {
+            const nextVal = raw ? String(parseInt(raw, 10)) : "__CLEAR__";
+            const desc = Object.getOwnPropertyDescriptor(window.parent.HTMLInputElement.prototype, "value");
+            if (desc && desc.set) desc.set.call(bridge, nextVal);
+            else bridge.value = nextVal;
+            bridge.dispatchEvent(new window.parent.Event("input", { bubbles: true }));
+            bridge.dispatchEvent(new window.parent.Event("change", { bubbles: true }));
+            bridge.dispatchEvent(new window.parent.KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true }));
+            return;
+          }
+        } catch (_) {}
+        try {
           const url = new URL(window.parent.location.href);
           url.searchParams.set("team_id", raw ? String(parseInt(raw, 10)) : "clear");
           window.parent.location.href = url.toString();
@@ -2535,6 +2562,28 @@ def main() -> None:
         st.session_state["xgi_team_err"] = None
     elif "tr_team_id" not in st.session_state:
         st.session_state["tr_team_id"] = ""
+
+    def _on_tid_bridge() -> None:
+        val = str(st.session_state.get("pm_tid_bridge", "") or "").strip()
+        if val == "__CLEAR__":
+            st.session_state["tr_team_id"] = ""
+            st.session_state["oa_team_id_input"] = ""
+            st.session_state["tr_team_id_input"] = ""
+            st.session_state["xgi_team_err"] = None
+        elif val.isdigit() and int(val) > 0:
+            clean = str(int(val))
+            st.session_state["tr_team_id"] = clean
+            st.session_state["oa_team_id_input"] = clean
+            st.session_state["tr_team_id_input"] = clean
+            st.session_state["xgi_team_err"] = None
+
+    st.session_state["pm_tid_bridge"] = str(st.session_state.get("tr_team_id", "") or "").strip()
+    st.text_input(
+        "fpl_tid_bridge",
+        key="pm_tid_bridge",
+        on_change=_on_tid_bridge,
+        label_visibility="collapsed",
+    )
 
     active_tid = str(st.session_state.get("tr_team_id", "") or "").strip()
     my_team_data = None
