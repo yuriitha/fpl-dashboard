@@ -687,7 +687,7 @@ def build_activity_series(hourly_df: pd.DataFrame, fine_df: pd.DataFrame) -> dic
                     ]
             hourly_out = {"ts": ts_labels, "series": h_series}
 
-    # 2) Deduplicated ~15-minute true FPL API updates (up to 72h, skipping unchanged cache hits)
+    # 2) Exact 15-minute marks (:00, :15, :30, :45) up to 72h
     fine_out = {"ts": [], "series": {}}
     if not fine_df.empty:
         fdf = fine_df[["ts", "id", "tin", "tout"]].copy()
@@ -695,8 +695,11 @@ def build_activity_series(hourly_df: pd.DataFrame, fine_df: pd.DataFrame) -> dic
         fdf = fdf.dropna(subset=["ts", "id"]).sort_values(["id", "ts"])
         if not fdf.empty:
             t_max = fdf["ts"].max()
-            fdf = fdf[fdf["ts"] >= t_max - pd.Timedelta(hours=72)]
-            ts_totals = fdf.groupby("ts")["tin"].sum().sort_index()
+            fdf = fdf[fdf["ts"] >= t_max - pd.Timedelta(hours=72)].copy()
+            fdf["ts_15"] = fdf["ts"].dt.floor("15min")
+            # Keep the earliest snapshot inside each 15-minute slot so :00/:15/:30/:45 align to exact boundaries
+            fdf = fdf.sort_values(["id", "ts"]).drop_duplicates(subset=["id", "ts_15"], keep="first")
+            ts_totals = fdf.groupby("ts_15")["tin"].sum().sort_index()
             if len(ts_totals) >= 2:
                 keep_mask = [True] + [
                     bool(ts_totals.iloc[i] > ts_totals.iloc[i - 1])
@@ -704,16 +707,16 @@ def build_activity_series(hourly_df: pd.DataFrame, fine_df: pd.DataFrame) -> dic
                 ]
                 kept_ts = list(ts_totals.index[keep_mask])
                 if len(kept_ts) >= 2:
-                    fdf = fdf[fdf["ts"].isin(kept_ts)].sort_values(["id", "ts"]).copy()
+                    fdf = fdf[fdf["ts_15"].isin(kept_ts)].sort_values(["id", "ts_15"]).copy()
                     fdf["in_15"] = fdf.groupby("id")["tin"].diff().fillna(0).clip(lower=0).astype(int)
                     fdf["out_15"] = fdf.groupby("id")["tout"].diff().fillna(0).clip(lower=0).astype(int)
-                    # Drop baseline timestamp so index 0 is the first real ~15m update
+                    # Drop baseline timestamp so index 0 is the first 15m interval
                     base_ts = kept_ts[0]
                     update_ts = kept_ts[1:]
                     ts_idx_15 = {t: i for i, t in enumerate(update_ts)}
                     f_labels = [pd.Timestamp(t).strftime("%Y-%m-%dT%H:%M") for t in update_ts]
-                    fdf = fdf[fdf["ts"] > base_ts].copy()
-                    fdf["ts_i"] = fdf["ts"].map(ts_idx_15).astype(int)
+                    fdf = fdf[fdf["ts_15"] > base_ts].copy()
+                    fdf["ts_i"] = fdf["ts_15"].map(ts_idx_15).astype(int)
 
                     f_series: dict[str, list[list[int]]] = {}
                     for pid, grp in fdf.groupby("id"):
