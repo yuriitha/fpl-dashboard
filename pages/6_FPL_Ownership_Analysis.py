@@ -1331,6 +1331,130 @@ HTML_TEMPLATE = r"""<!doctype html>
   }
   .swap-restore:hover { background: var(--card-2); }
 
+  /* Collapsible My Team drawer (Club Exposure & Fixture Exposure) */
+  .my-team-drawer { overflow: hidden; }
+  .my-team-hdr {
+    padding: 8px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: pointer;
+    user-select: none;
+    background: var(--card-2);
+    font-size: 11.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+  .my-team-hdr:hover { color: var(--text); }
+  .my-team-hdr-l, .my-team-hdr-r {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .my-team-title { color: var(--text); font-weight: 800; }
+  .my-team-chev { font-size: 11px; color: var(--muted); line-height: 1; }
+  .my-team-body {
+    padding: 10px 12px;
+    border-top: 1px solid var(--border);
+    background: var(--card);
+  }
+  .my-team-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    align-items: start;
+  }
+  @media (max-width: 960px) {
+    .my-team-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .my-team-col-hdr {
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    margin-bottom: 5px;
+    padding: 0 2px;
+  }
+  .my-team-pos-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .my-team-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 5px 7px;
+    border-radius: 8px;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    width: 100%;
+    text-align: left;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 12px;
+    transition: border-color 0.12s ease, background 0.12s ease;
+  }
+  .my-team-item:hover { border-color: var(--primary); }
+  .my-team-item.is-swapped {
+    border-color: rgba(245, 158, 11, 0.55);
+    background: var(--amber-soft);
+  }
+  .my-team-item-l {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .my-team-item-name {
+    font-weight: 700;
+    font-size: 11.8px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .my-team-item-r {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    font-size: 10.8px;
+    font-weight: 700;
+    color: var(--muted);
+  }
+  .my-team-swap-ico {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    color: var(--primary);
+  }
+  .my-team-item.is-swapped .my-team-swap-ico { color: var(--amber); }
+  .my-team-swap-ico svg { width: 11px; height: 11px; display: block; }
+  @media (max-width: 640px) {
+    .my-team-hdr { padding: 7px 9px; font-size: 10.5px; }
+    .my-team-body { padding: 8px 9px; }
+    .my-team-grid { grid-template-columns: 1fr; gap: 7px; }
+    .my-team-pos-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 4px;
+    }
+    .my-team-item { padding: 4.5px 6px; }
+    .my-team-item-name { font-size: 11px; }
+    .my-team-item-r { font-size: 9.8px; gap: 3px; }
+  }
+
   /* Club Exposure table */
   table.club-tbl {
     width: 100%;
@@ -2043,6 +2167,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       clubSortAsc: false,
       expandedClub: null,
       lastMlKey: MINILEAGUE ? `${MINILEAGUE.league_id}:${MINILEAGUE.gw}` : "",
+      squadDrawerOpen: false,
       fixGroup: "atk",     // atk | def
       fixMetric: "abs",    // abs | fdr
       fixStartGw: DEF_FIX_START,
@@ -2615,6 +2740,85 @@ HTML_TEMPLATE = r"""<!doctype html>
       `;
     }
 
+    function renderMyTeamDrawerHtml(meta) {
+      if (!hasTeam) return "";
+      const swapCnt = swappedOrigSet.size;
+      const chev = ui.squadDrawerOpen ? "▴" : "▾";
+      const clearBtn = swapCnt > 0
+        ? `<button type="button" class="pill-btn" data-drawer-clear="1" style="padding:2px 8px;font-size:10.5px;text-transform:none;letter-spacing:0;">Clear Transfers (${swapCnt})</button>`
+        : "";
+      const swapBadge = swapCnt > 0
+        ? `<span class="badge b-cap" style="text-transform:none;letter-spacing:0;">${swapCnt} ${swapCnt === 1 ? "swap" : "swaps"}</span>`
+        : "";
+
+      let bodyHtml = "";
+      if (ui.squadDrawerOpen) {
+        const posOrder = ["GK", "DEF", "MID", "FW"];
+        const groups = { GK: [], DEF: [], MID: [], FW: [] };
+        Object.entries(squadPickMap).forEach(([idStr, pk]) => {
+          const p = PMAP[Number(idStr)];
+          if (!p || !groups[p.pos]) return;
+          groups[p.pos].push({
+            p,
+            posOrd: Number(pk.position || 99),
+            origId: origIdByCurId[p.id] || p.id,
+            bp: benchPctFor(p, meta),
+          });
+        });
+        posOrder.forEach(k => groups[k].sort((a, b) => a.posOrd - b.posOrd));
+
+        const swapIconSvg = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5.5h9.5l-2.5-2.5"/><path d="M13 10.5H3.5L6 13"/></svg>`;
+
+        bodyHtml = `
+          <div class="my-team-body">
+            <div class="my-team-grid">
+              ${posOrder.map(pos => `
+                <div>
+                  <div class="my-team-col-hdr">${pos} (${groups[pos].length})</div>
+                  <div class="my-team-pos-list">
+                    ${groups[pos].map(x => {
+                      const isSwapped = (x.origId !== x.p.id);
+                      return `
+                        <button type="button" class="my-team-item ${isSwapped ? "is-swapped" : ""}" data-swap-orig="${x.origId}" data-swap-cur="${x.p.id}" title="Click to replace ${esc(x.p.name)}">
+                          <span class="my-team-item-l">
+                            ${crestHTML(x.p.team, 15)}
+                            <span class="my-team-item-name">${esc(x.p.name)}</span>
+                            ${myBadgeHtml(x.p.id)}
+                          </span>
+                          <span class="my-team-item-r">
+                            <span class="tabular">${x.bp.toFixed(0)}%</span>
+                            <span class="my-team-swap-ico">${swapIconSvg}</span>
+                          </span>
+                        </button>
+                      `;
+                    }).join("")}
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="card my-team-drawer">
+          <div class="my-team-hdr" id="my-team-toggle" role="button" tabindex="0" aria-expanded="${ui.squadDrawerOpen ? "true" : "false"}">
+            <span class="my-team-hdr-l">
+              <span class="my-team-title">My Team</span>
+              <span>(15)</span>
+              ${swapBadge}
+              <span class="hide-sm" style="font-weight:600;text-transform:none;letter-spacing:0;">· Click to edit squad &amp; simulate transfers</span>
+            </span>
+            <span class="my-team-hdr-r">
+              ${clearBtn}
+              <span class="my-team-chev">${chev}</span>
+            </span>
+          </div>
+          ${bodyHtml}
+        </div>
+      `;
+    }
+
     function myBadgeHtml(pid) {
       if (!hasTeam) return "";
       const sq = squadPickMap[pid];
@@ -3066,6 +3270,7 @@ HTML_TEMPLATE = r"""<!doctype html>
 
       return `
         ${renderToolbarHtml(meta)}
+        ${renderMyTeamDrawerHtml(meta)}
         <div class="card tbl-card desk-only">
           <div class="section-hdr">
             <span>Club Exposure · Total, Attack (MID + FWD) &amp; Defense (DEF + GK)</span>
@@ -3617,6 +3822,7 @@ HTML_TEMPLATE = r"""<!doctype html>
 
       return `
         ${renderToolbarHtml(meta)}
+        ${renderMyTeamDrawerHtml(meta)}
         ${renderFixControlsHtml(ctx)}
 
         <div class="fix-main-grid">
@@ -4932,7 +5138,30 @@ HTML_TEMPLATE = r"""<!doctype html>
           render();
         });
       });
-      document.querySelectorAll(".swap-btn[data-swap-orig]").forEach(btn => {
+      const myTeamToggle = document.getElementById("my-team-toggle");
+      if (myTeamToggle) {
+        myTeamToggle.addEventListener("click", () => {
+          ui.squadDrawerOpen = !ui.squadDrawerOpen;
+          render();
+        });
+        myTeamToggle.addEventListener("keydown", ev => {
+          if (ev.key === "Enter" || ev.key === " ") {
+            ev.preventDefault();
+            ui.squadDrawerOpen = !ui.squadDrawerOpen;
+            render();
+          }
+        });
+      }
+      document.querySelectorAll("[data-drawer-clear]").forEach(btn => {
+        btn.addEventListener("click", ev => {
+          ev.stopPropagation();
+          if (MY_TEAM) {
+            clearSquadSwaps(MY_TEAM);
+            render();
+          }
+        });
+      });
+      document.querySelectorAll("[data-swap-orig]").forEach(btn => {
         btn.addEventListener("click", ev => {
           ev.stopPropagation();
           const origId = parseInt(btn.dataset.swapOrig, 10);
