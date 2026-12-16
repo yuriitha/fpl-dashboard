@@ -1058,16 +1058,110 @@ HTML_TEMPLATE = r"""<!doctype html>
   .run-opp { font-size: 10.6px; font-weight: 800; letter-spacing: 0.01em; }
   .run-val { font-size: 9.6px; font-weight: 700; opacity: 0.85; }
 
-  /* Set Piece Chips */
+  /* Bottom Card Grids (Injuries & Set Pieces) */
+  .inj-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 9px;
+    padding: 11px 12px;
+  }
+  .inj-card {
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 9px 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .inj-card.is-you {
+    background: var(--primary-soft);
+    border-color: var(--primary);
+  }
+  .inj-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .inj-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+  .inj-own {
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--muted);
+  }
+  .inj-mid {
+    font-size: 11.4px;
+    font-weight: 700;
+    color: var(--text);
+    line-height: 1.3;
+  }
+  .inj-news {
+    font-size: 10.6px;
+    color: var(--muted);
+    line-height: 1.3;
+  }
+
+  .sp-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 9px;
+    padding: 11px 12px;
+  }
+  .sp-card {
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 9px 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .sp-hdr {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding-bottom: 5px;
+    border-bottom: 1px solid var(--border);
+    font-size: 12.6px;
+    font-weight: 800;
+    color: var(--text);
+  }
+  .sp-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .sp-k {
+    font-size: 9.4px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    min-width: 24px;
+    padding-top: 2.5px;
+    flex-shrink: 0;
+  }
   .sp-wrap { display: flex; flex-wrap: wrap; gap: 4px; }
   .sp-chip {
     font-size: 10.6px;
     font-weight: 700;
     padding: 1.5px 6px;
     border-radius: 5px;
-    background: var(--card-2);
+    background: var(--card);
     border: 1px solid var(--border);
     color: var(--text);
+  }
+  .sp-chip-pk1 {
+    background: var(--primary-soft);
+    border-color: rgba(2, 132, 199, 0.35);
+    color: var(--primary);
+    font-weight: 800;
   }
 
   .c-primary { color: var(--primary); }
@@ -1086,12 +1180,20 @@ HTML_TEMPLATE = r"""<!doctype html>
     font-weight: 600;
   }
 
+  @media (max-width: 1200px) {
+    .inj-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 1120px) {
+    .sp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
   @media (max-width: 960px) {
     .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .grid-2 { grid-template-columns: 1fr; }
     .fx-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 640px) {
+    .inj-grid, .sp-grid { grid-template-columns: 1fr; gap: 6px; padding: 8px; }
+    .inj-card, .sp-card { padding: 7.5px 9px; gap: 4px; }
     .hide-sm { display: none !important; }
     .nav-bar { padding: 7px 10px; gap: 6px; }
     .nav-title { font-size: 14.5px; }
@@ -1539,54 +1641,51 @@ HTML_TEMPLATE = r"""<!doctype html>
           return isYou || p.t100k >= 1.0 || p.sel >= 3.0;
         }).slice(0, 24);
         bottomBodyHtml = injList.length ? `
-          <div style="overflow-x:auto;">
-            <table class="mini-tbl">
-              <thead><tr>
-                <th class="l">Player</th>
-                <th>Chance</th>
-                <th class="l">Injury / Return</th>
-                <th class="l hide-sm">FPL News</th>
-                <th>100K%</th>
-              </tr></thead>
-              <tbody>
-                ${injList.map(p => {
-                  const isYou = MY_TEAM_SET.has(p.id);
-                  const chCls = p.chance === 0 ? "tag-dn" : (p.chance < 75 ? "tag-warn" : "tag-up");
-                  return `
-                    <tr class="${isYou ? "is-you" : ""}">
-                      <td class="l"><div class="p-cell">${crestHTML(p.team, 17)}<div><div class="p-name">${esc(p.name)} ${isYou ? '<span class="tag tag-you">YOU</span>' : ""}</div><div class="p-sub">${esc(p.team)} · ${esc(p.pos)} · £${p.cost.toFixed(1)}m</div></div></div></td>
-                      <td class="tabular"><span class="tag ${chCls}">${p.chance}%</span></td>
-                      <td class="l">${esc(p.inj || "Flagged")}${p.exp_ret ? ` <span class="c-muted">(${esc(p.exp_ret)})</span>` : ""}</td>
-                      <td class="l hide-sm c-muted" style="max-width:340px;white-space:normal;">${esc(p.news || "—")}</td>
-                      <td class="tabular">${p.t100k.toFixed(1)}%</td>
-                    </tr>
-                  `;
-                }).join("")}
-              </tbody>
-            </table>
+          <div class="inj-grid">
+            ${injList.map(p => {
+              const isYou = MY_TEAM_SET.has(p.id);
+              const chCls = p.chance === 0 ? "tag-dn" : (p.chance < 75 ? "tag-warn" : "tag-up");
+              const injTxt = p.inj || "Flagged";
+              const newsTxt = (p.news && p.news !== injTxt) ? p.news : "";
+              return `
+                <div class="inj-card ${isYou ? "is-you" : ""}">
+                  <div class="inj-top">
+                    <div class="p-cell" style="min-width:0;">
+                      ${crestHTML(p.team, 20)}
+                      <div style="min-width:0;">
+                        <div class="p-name">${esc(p.name)} ${isYou ? '<span class="tag tag-you">YOU</span>' : ""}</div>
+                        <div class="p-sub">${esc(p.team)} · ${esc(p.pos)} · £${p.cost.toFixed(1)}m</div>
+                      </div>
+                    </div>
+                    <div class="inj-right">
+                      <span class="tag ${chCls}">${p.chance}%</span>
+                      <span class="inj-own tabular ${p.t100k >= 5.0 ? "c-primary" : ""}">${p.t100k.toFixed(1)}%</span>
+                    </div>
+                  </div>
+                  <div class="inj-mid">${esc(injTxt)}${p.exp_ret ? ` <span class="c-muted" style="font-weight:600;">(${esc(p.exp_ret)})</span>` : ""}</div>
+                  ${newsTxt ? `<div class="inj-news">${esc(newsTxt)}</div>` : ""}
+                </div>
+              `;
+            }).join("")}
           </div>
         ` : `<div class="empty-box">${ui.injScope === "you" ? (MY_TEAM ? "No flagged players in your squad!" : "Enter your Team ID above to check squad injuries.") : "No relevant flagged players."}</div>`;
       } else {
+        const renderSpChips = (arr, isPk = false) => arr.length
+          ? arr.map(n => {
+              const isPrimaryPk = isPk && !String(n).endsWith("*");
+              return `<span class="sp-chip ${isPrimaryPk ? "sp-chip-pk1" : ""}">${esc(n)}</span>`;
+            }).join("")
+          : '<span class="c-muted" style="font-size:11px;">—</span>';
         bottomBodyHtml = `
-          <div style="overflow-x:auto;">
-            <table class="mini-tbl">
-              <thead><tr>
-                <th class="l">Club</th>
-                <th class="l">Penalties (#1 / *Backup)</th>
-                <th class="l">Corners</th>
-                <th class="l">Direct Free Kicks</th>
-              </tr></thead>
-              <tbody>
-                ${(DATA.set_pieces || []).map(sp => `
-                  <tr>
-                    <td class="l"><div class="p-cell">${crestHTML(sp.team, 17)}<span class="p-name">${esc(TEAMS[sp.team]?.name || sp.team)}</span></div></td>
-                    <td class="l"><div class="sp-wrap">${sp.pk.length ? sp.pk.map(n => `<span class="sp-chip">${esc(n)}</span>`).join("") : '<span class="c-muted">—</span>'}</div></td>
-                    <td class="l"><div class="sp-wrap">${sp.ck.length ? sp.ck.map(n => `<span class="sp-chip">${esc(n)}</span>`).join("") : '<span class="c-muted">—</span>'}</div></td>
-                    <td class="l"><div class="sp-wrap">${sp.fk.length ? sp.fk.map(n => `<span class="sp-chip">${esc(n)}</span>`).join("") : '<span class="c-muted">—</span>'}</div></td>
-                  </tr>
-                `).join("")}
-              </tbody>
-            </table>
+          <div class="sp-grid">
+            ${(DATA.set_pieces || []).map(sp => `
+              <div class="sp-card">
+                <div class="sp-hdr">${crestHTML(sp.team, 20)}<span>${esc(TEAMS[sp.team]?.name || sp.team)}</span></div>
+                <div class="sp-row"><span class="sp-k">PK</span><div class="sp-wrap">${renderSpChips(sp.pk || [], true)}</div></div>
+                <div class="sp-row"><span class="sp-k">CK</span><div class="sp-wrap">${renderSpChips(sp.ck || [], false)}</div></div>
+                <div class="sp-row"><span class="sp-k">FK</span><div class="sp-wrap">${renderSpChips(sp.fk || [], false)}</div></div>
+              </div>
+            `).join("")}
           </div>
         `;
       }
