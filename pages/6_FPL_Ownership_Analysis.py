@@ -1381,9 +1381,12 @@ HTML_TEMPLATE = r"""<!doctype html>
     table.tr-tbl th:first-child, table.tr-tbl td:first-child { padding-left: 6px; white-space: normal; }
     table.tr-tbl th:last-child, table.tr-tbl td:last-child { padding-right: 6px; }
     table.club-tbl { table-layout: auto; }
-    table.club-tbl th:first-child, table.club-tbl td:first-child { width: auto; white-space: nowrap; }
-    table.club-tbl th, table.club-tbl td { padding: 5px 6px; font-size: 11.8px; }
-    table.club-tbl .p-cell { min-width: 70px; gap: 6px; }
+    table.club-tbl th:first-child, table.club-tbl td:first-child { width: auto; white-space: nowrap; padding-left: 5px; }
+    table.club-tbl th, table.club-tbl td { padding: 4px 2.5px; font-size: 10.6px; }
+    table.club-tbl tr.grp-head th { padding: 4px 2.5px; font-size: 9.5px; }
+    table.club-tbl .p-cell { min-width: 44px; gap: 3px; }
+    table.club-tbl .crest-ico { width: 14px !important; height: 14px !important; }
+    table.club-tbl .p-name { font-size: 10.6px; }
     .swap-btn { opacity: 0.72; width: 16px; height: 16px; border-radius: 4px; }
     .swap-btn svg { width: 10px; height: 10px; }
     .club-det-cols { grid-template-columns: 1fr; }
@@ -1441,7 +1444,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       { key: "all", eoKey: null, label: "All", short: "All" },
     ];
 
-    const STORE_KEY = "fpl_ownership_analysis_ui_v2";
+    const STORE_KEY = "fpl_ownership_analysis_ui_v3";
     const ui = {
       isLight: true,
       themeSig: "",
@@ -1455,7 +1458,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       sortAsc: false,
       limit: 80,
       expandedId: null,
-      clubScope: "total",  // mobile club view: total | atk | def
+      clubScope: "both",   // mobile club view: both (Atk & Def) | total
       clubSortCol: "tot_delta",
       clubSortAsc: false,
       expandedClub: null,
@@ -1642,6 +1645,13 @@ HTML_TEMPLATE = r"""<!doctype html>
       if (!mt) return {};
       const keys = swapKeys(mt);
       try {
+        const srvNonce = Number(DATA.clear_swaps_nonce || 0);
+        const seenNonce = Number(localStorage.getItem(keys.nonce) || "0");
+        if (srvNonce > seenNonce) {
+          localStorage.removeItem(keys.store);
+          localStorage.setItem(keys.nonce, String(srvNonce));
+          return {};
+        }
         const raw = localStorage.getItem(keys.store);
         return raw ? (JSON.parse(raw) || {}) : {};
       } catch (_) {
@@ -2251,30 +2261,49 @@ HTML_TEMPLATE = r"""<!doctype html>
         return html;
       }).join("");
 
-      // Mobile view (shows 1 selected scope at a time cleanly)
-      const sk = ui.clubScope === "atk" ? "atk" : (ui.clubScope === "def" ? "def" : "tot");
-      const youKey = "you_" + sk, benchKey = "bench_" + sk, delKey = sk + "_delta";
+      // Mobile view: default combined Attack + Defense ("both") or Total ("total")
+      const mobBoth = ui.clubScope !== "total";
+      const benchHdrMob = meta.isMl ? "ML" : meta.short;
       const mobRowsHtml = rows.map(c => {
-        const yv = c[youKey], bv = c[benchKey], dv = c[delKey];
-        let html = `
+        let html = "";
+        if (mobBoth) {
+          html = `
           <tr class="p-row" data-club="${esc(c.code)}">
             <td>
               <div class="p-cell">
-                ${crestHTML(c.code, 17)}
+                ${crestHTML(c.code, 14)}
                 <span class="p-name">${esc(c.code)}</span>
               </div>
             </td>
-            <td class="num tabular" style="font-weight:800;">${fmtYou(yv)}</td>
-            <td class="num tabular">${bv.toFixed(2)}</td>
-            <td class="num tabular" style="${clubHeatStyle(dv)}">${hasTeam ? fmtSignedDec(dv, 2) : "—"}</td>
+            <td class="ctr tabular grp-sep" style="font-weight:800;">${fmtYou(c.you_atk)}</td>
+            <td class="ctr tabular">${c.bench_atk.toFixed(2)}</td>
+            <td class="ctr tabular" style="${clubHeatStyle(c.atk_delta)}">${hasTeam ? fmtSignedDec(c.atk_delta, 2) : "—"}</td>
+            <td class="ctr tabular grp-sep" style="font-weight:800;">${fmtYou(c.you_def)}</td>
+            <td class="ctr tabular">${c.bench_def.toFixed(2)}</td>
+            <td class="ctr tabular" style="${clubHeatStyle(c.def_delta)}">${hasTeam ? fmtSignedDec(c.def_delta, 2) : "—"}</td>
           </tr>
         `;
+        } else {
+          html = `
+          <tr class="p-row" data-club="${esc(c.code)}">
+            <td>
+              <div class="p-cell">
+                ${crestHTML(c.code, 16)}
+                <span class="p-name">${esc(c.code)}</span>
+              </div>
+            </td>
+            <td class="ctr tabular" style="font-weight:800;">${fmtYou(c.you_tot)}</td>
+            <td class="ctr tabular">${c.bench_tot.toFixed(2)}</td>
+            <td class="ctr tabular" style="${clubHeatStyle(c.tot_delta)}">${hasTeam ? fmtSignedDec(c.tot_delta, 2) : "—"}</td>
+          </tr>
+        `;
+        }
         if (ui.expandedClub === c.code) {
           const ownedSorted = [...c.ownedList].sort((a, b) => b.bp - a.bp);
           const missSorted = [...c.missingList].sort((a, b) => b.bp - a.bp).slice(0, 6);
           html += `
             <tr class="det-row">
-              <td colspan="4">
+              <td colspan="${mobBoth ? 7 : 4}">
                 <div class="club-det-cols">
                   <div class="club-det-box">
                     <div class="club-det-hdr">Your ${esc(c.name)} Picks</div>
@@ -2302,6 +2331,30 @@ HTML_TEMPLATE = r"""<!doctype html>
       const sumAtkBench = rows.reduce((a, c) => a + c.bench_atk, 0);
       const sumDefYou = rows.reduce((a, c) => a + c.you_def, 0);
       const sumDefBench = rows.reduce((a, c) => a + c.bench_def, 0);
+
+      const mobTableHeadHtml = mobBoth ? `
+                <tr class="grp-head">
+                  <th>Club</th>
+                  <th class="ctr grp-sep" colspan="3">Attack (${hasTeam ? `${fmtYou(sumAtkYou)} vs ` : ""}${sumAtkBench.toFixed(1)})</th>
+                  <th class="ctr grp-sep" colspan="3">Defense (${hasTeam ? `${fmtYou(sumDefYou)} vs ` : ""}${sumDefBench.toFixed(1)})</th>
+                </tr>
+                <tr>
+                  ${cth("name", "Club")}
+                  ${cth("you_atk", "You", "ctr grp-sep")}
+                  ${cth("bench_atk", benchHdrMob, "ctr")}
+                  ${cth("atk_delta", "Δ", "ctr")}
+                  ${cth("you_def", "You", "ctr grp-sep")}
+                  ${cth("bench_def", benchHdrMob, "ctr")}
+                  ${cth("def_delta", "Δ", "ctr")}
+                </tr>
+      ` : `
+                <tr>
+                  ${cth("name", "Club")}
+                  ${cth("you_tot", "You", "ctr")}
+                  ${cth("bench_tot", benchHdrMob, "ctr")}
+                  ${cth("tot_delta", "Diff Δ", "ctr")}
+                </tr>
+      `;
 
       return `
         ${renderToolbarHtml(meta)}
@@ -2339,23 +2392,15 @@ HTML_TEMPLATE = r"""<!doctype html>
 
         <div class="card tbl-card mob-only">
           <div class="section-hdr">
-            <span>Club Exposure (${unitLabel})</span>
+            <span>Club Exposure</span>
             <div class="seg">
-              <button type="button" class="${ui.clubScope === "total" ? "active" : ""}" data-cscope="total">Total</button>
-              <button type="button" class="${ui.clubScope === "atk" ? "active" : ""}" data-cscope="atk">Attack</button>
-              <button type="button" class="${ui.clubScope === "def" ? "active" : ""}" data-cscope="def">Defense</button>
+              <button type="button" class="${mobBoth ? "active" : ""}" data-cscope="both">Atk &amp; Def</button>
+              <button type="button" class="${!mobBoth ? "active" : ""}" data-cscope="total">Total</button>
             </div>
           </div>
           <div class="tbl-wrap">
             <table class="tr-tbl club-tbl">
-              <thead>
-                <tr>
-                  ${cth("name", "Club")}
-                  ${cth(youKey, "You", "num")}
-                  ${cth(benchKey, meta.short, "num")}
-                  ${cth(delKey, "Diff Δ", "num")}
-                </tr>
-              </thead>
+              <thead>${mobTableHeadHtml}</thead>
               <tbody>${mobRowsHtml}</tbody>
             </table>
           </div>
@@ -2458,8 +2503,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       document.querySelectorAll("[data-cscope]").forEach(btn => {
         btn.addEventListener("click", () => {
           ui.clubScope = btn.dataset.cscope;
-          const sk = ui.clubScope === "atk" ? "atk_delta" : (ui.clubScope === "def" ? "def_delta" : "tot_delta");
-          ui.clubSortCol = sk;
+          ui.clubSortCol = ui.clubScope === "total" ? "tot_delta" : "atk_delta";
           ui.clubSortAsc = false;
           saveUi();
           render();
@@ -2717,7 +2761,7 @@ def main() -> None:
 
     with st.container(key="oa_ctrl_bar"):
         with st.form("oa_team_form", clear_on_submit=False):
-            t_col1, t_col2, t_col3 = st.columns([2.4, 0.9, 0.7], vertical_alignment="center")
+            t_col1, t_col2, t_col3 = st.columns([2.1, 0.85, 1.05], vertical_alignment="center")
             with t_col1:
                 st.text_input(
                     "FPL Manager ID",
@@ -2728,7 +2772,7 @@ def main() -> None:
             with t_col2:
                 load_team_clicked = st.form_submit_button("Load Team", type="primary", width="stretch")
             with t_col3:
-                clear_team_clicked = st.form_submit_button("Clear", width="stretch")
+                clear_team_clicked = st.form_submit_button("Clear Transfers", width="stretch")
 
         # Mini-league selector + manual ID form
         leagues_list = (my_team_data or {}).get("leagues") or []
@@ -2768,7 +2812,7 @@ def main() -> None:
 
         with l_form_col:
             with st.form("oa_league_form", clear_on_submit=False):
-                lf1, lf2, lf3 = st.columns([1.6, 0.9, 0.7], vertical_alignment="center")
+                lf1, lf2, lf3 = st.columns([1.5, 0.85, 0.85], vertical_alignment="center")
                 with lf1:
                     st.text_input(
                         "Mini-League ID",
@@ -2779,14 +2823,10 @@ def main() -> None:
                 with lf2:
                     load_lg_clicked = st.form_submit_button("Load League", type="secondary", width="stretch")
                 with lf3:
-                    clear_lg_clicked = st.form_submit_button("Clear", width="stretch")
+                    clear_lg_clicked = st.form_submit_button("Clear League", width="stretch")
 
     if clear_team_clicked:
-        st.session_state["tr_team_id"] = ""
-        st.session_state["oa_team_err"] = None
-        st.session_state["oa_clear_team_pending"] = True
-        if "team_id" in st.query_params:
-            del st.query_params["team_id"]
+        st.session_state["tr_clear_swaps_nonce"] = int(st.session_state.get("tr_clear_swaps_nonce", 0)) + 1
         st.rerun()
     elif load_team_clicked:
         cleaned = str(st.session_state.get("oa_team_id_input", "") or "").strip()
@@ -2854,6 +2894,7 @@ def main() -> None:
         "has_global_eo": has_global_eo,
         "my_team": my_team_data,
         "my_team_error": my_team_err,
+        "clear_swaps_nonce": int(st.session_state.get("tr_clear_swaps_nonce", 0)),
         "minileague": minileague_data,
         "minileague_error": minileague_err,
     }
