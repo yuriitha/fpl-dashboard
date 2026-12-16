@@ -11,7 +11,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 st.set_page_config(
-    page_title="FPL Overview",
+    page_title="FPL Main Hub",
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -1293,7 +1293,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         <section class="card nav-bar">
           <div class="nav-left">
             <span class="pl-emblem" style="-webkit-mask-image:url('${DATA.pl_icon}');mask-image:url('${DATA.pl_icon}');"></span>
-            <span class="nav-title">FPL Overview</span>
+            <span class="nav-title">FPL Main Hub</span>
             <span class="nav-pill tabular">GW${DATA.next_gw} Hub</span>
           </div>
           <div class="nav-right">

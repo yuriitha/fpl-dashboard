@@ -27,6 +27,7 @@ sidebar_icons.inject_sidebar_icons()
 
 API_BASE = os.getenv("FANTASY_API_BASE", "http://198.244.151.163:8000")
 LOCAL_STREAMLIT_DIR = "/opt/streamlit"
+PL_ICON_URI = f"data:image/png;base64,{sidebar_icons._PL_MASK_B64}"
 
 PL_FOTMOB_IDS = {
     "ARS": 9825,
@@ -82,13 +83,13 @@ def _inject_page_chrome_css() -> None:
     <style>
         :root {
             --tr-card: #ffffff;
-            --tr-card-2: #f1f4f9;
-            --tr-border: rgba(49, 51, 63, 0.16);
-            --tr-text: #1e293b;
-            --tr-muted: #555867;
+            --tr-card-2: #f8fafc;
+            --tr-border: rgba(15, 23, 42, 0.11);
+            --tr-text: #0f172a;
+            --tr-muted: #64748b;
             --tr-primary: #0284c7;
             --tr-primary-fg: #ffffff;
-            --tr-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+            --tr-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
         }
         html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
             overscroll-behavior: none !important;
@@ -138,28 +139,94 @@ def _inject_page_chrome_css() -> None:
             margin-top: -0.35rem !important;
         }
 
-        /* Nav bar matching league_dashboard.py & FPL Transfer Room */
+        /* Unified FPL header bar matching Main Hub / Player Matrix / Player Stats / Team Stats */
+        .fpl-unified-nav {
+            max-width: 1560px;
+            margin: 0 auto 8px auto;
+            background: var(--tr-card);
+            border: 1px solid var(--tr-border);
+            border-radius: 12px;
+            box-shadow: var(--tr-shadow);
+            padding: 8px 14px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 6px 14px;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+            font-variant-numeric: tabular-nums;
+        }
+        .fpl-nav-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .fpl-pl-emblem {
+            width: 24px;
+            height: 24px;
+            display: inline-block;
+            background-color: var(--tr-text);
+            -webkit-mask-size: contain;
+            mask-size: contain;
+            -webkit-mask-repeat: no-repeat;
+            mask-repeat: no-repeat;
+            -webkit-mask-position: center;
+            mask-position: center;
+            flex-shrink: 0;
+        }
+        .fpl-nav-title {
+            font-size: 16.5px;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            color: var(--tr-text);
+            line-height: 1.2;
+        }
+        .fpl-nav-pill {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 999px;
+            background: var(--tr-card-2);
+            border: 1px solid var(--tr-border);
+            color: var(--tr-muted);
+            line-height: 1.3;
+        }
+        .fpl-upd-meta {
+            font-size: 11.5px;
+            color: var(--tr-muted);
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        .fpl-upd-meta b {
+            color: var(--tr-text);
+            font-weight: 700;
+        }
+
+        /* Unified Tabs Bar (.card.tabs-bar + .main-tabs pill track) */
         .st-key-oa_nav_bar {
             background: var(--tr-card) !important;
             border: 1px solid var(--tr-border) !important;
             border-radius: 12px !important;
             box-shadow: var(--tr-shadow) !important;
-            padding: 8px 12px !important;
+            padding: 7px 12px !important;
             max-width: 1560px !important;
-            margin: 0 auto 4px auto !important;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+            margin: 0 auto 6px auto !important;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif !important;
         }
         .st-key-oa_nav_bar [data-testid="stVerticalBlock"] {
             gap: 0 !important;
         }
-        .st-key-oa_nav_bar [data-testid="stHorizontalBlock"] {
-            align-items: center !important;
-            gap: 8px !important;
-        }
         .st-key-oa_tabs_row [data-testid="stHorizontalBlock"] {
-            display: flex !important;
-            flex-wrap: wrap !important;
-            gap: 6px !important;
+            display: inline-flex !important;
+            width: auto !important;
+            flex-wrap: nowrap !important;
+            align-items: center !important;
+            background: var(--tr-card-2) !important;
+            border: 1px solid var(--tr-border) !important;
+            border-radius: 10px !important;
+            padding: 3px !important;
+            gap: 3px !important;
         }
         .st-key-oa_tabs_row [data-testid="stColumn"] {
             width: auto !important;
@@ -170,16 +237,18 @@ def _inject_page_chrome_css() -> None:
             display: inline-flex !important;
             align-items: center !important;
             justify-content: center !important;
-            border-radius: 8px !important;
+            text-align: center !important;
+            border: none !important;
+            border-radius: 7.5px !important;
             padding: 0 14px !important;
-            min-height: 34px !important;
-            height: 34px !important;
+            min-height: 30px !important;
+            height: 30px !important;
             line-height: 1.3 !important;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
-            font-size: 13px !important;
-            font-weight: 700 !important;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif !important;
+            font-size: 12.6px !important;
+            font-weight: 800 !important;
             white-space: nowrap !important;
-            transition: all 0.15s ease !important;
+            transition: all 0.14s ease !important;
             box-shadow: none !important;
         }
         .st-key-oa_tabs_row button > div,
@@ -194,21 +263,22 @@ def _inject_page_chrome_css() -> None:
         }
         .st-key-oa_tabs_row button[kind="secondary"],
         .st-key-oa_tabs_row [data-testid="stBaseButton-secondary"] {
-            border: 1px solid var(--tr-border) !important;
-            background: var(--tr-card-2) !important;
+            border: none !important;
+            background: transparent !important;
             color: var(--tr-muted) !important;
         }
         .st-key-oa_tabs_row button[kind="secondary"]:hover,
         .st-key-oa_tabs_row [data-testid="stBaseButton-secondary"]:hover {
             color: var(--tr-text) !important;
-            border-color: var(--tr-primary) !important;
-            background: var(--tr-card-2) !important;
+            border: none !important;
+            background: transparent !important;
         }
         .st-key-oa_tabs_row button[kind="primary"],
         .st-key-oa_tabs_row [data-testid="stBaseButton-primary"] {
             background: var(--tr-primary) !important;
             color: var(--tr-primary-fg) !important;
-            border: 1px solid var(--tr-primary) !important;
+            border: none !important;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14) !important;
         }
         .st-key-oa_tabs_row button[kind="primary"] p,
         .st-key-oa_tabs_row button[kind="primary"] span,
@@ -217,9 +287,9 @@ def _inject_page_chrome_css() -> None:
             color: var(--tr-primary-fg) !important;
         }
         .st-key-oa_tabs_row button p {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
-            font-size: 13px !important;
-            font-weight: 700 !important;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif !important;
+            font-size: 12.6px !important;
+            font-weight: 800 !important;
             margin: 0 !important;
             padding: 0 !important;
             line-height: 1.3 !important;
@@ -237,36 +307,16 @@ def _inject_page_chrome_css() -> None:
             padding: 0 !important;
             line-height: 1.4 !important;
         }
-        .tr-upd-meta {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
-            font-size: 12px !important;
-            font-weight: 400 !important;
-            color: var(--tr-muted);
-            white-space: nowrap;
-            text-align: right;
-            display: flex;
-            align-items: center;
-            justify-content: flex-end;
-            gap: 4px;
-            width: 100%;
-            min-height: 34px !important;
-            line-height: 1.4 !important;
-        }
-        .tr-upd-meta b {
-            color: var(--tr-text);
-            font-size: 12px !important;
-            font-weight: 700 !important;
-        }
 
         /* Control card bar (Manager ID + Mini-League selector) */
         .st-key-oa_ctrl_bar {
             max-width: 1560px !important;
-            margin: 0 auto 4px auto !important;
+            margin: 0 auto 6px auto !important;
             background: var(--tr-card) !important;
             border: 1px solid var(--tr-border) !important;
             border-radius: 12px !important;
             box-shadow: var(--tr-shadow) !important;
-            padding: 10px 12px !important;
+            padding: 8px 12px !important;
         }
         .st-key-oa_ctrl_bar [data-testid="stVerticalBlock"] {
             gap: 8px !important;
@@ -294,8 +344,8 @@ def _inject_page_chrome_css() -> None:
             border-radius: 8px !important;
             box-shadow: none !important;
             outline: none !important;
-            min-height: 38px !important;
-            height: 38px !important;
+            min-height: 34px !important;
+            height: 34px !important;
             color: var(--tr-text) !important;
         }
         .st-key-oa_ctrl_bar [data-testid="stTextInputRootElement"] > div,
@@ -365,9 +415,9 @@ def _inject_page_chrome_css() -> None:
             line-height: 1.3 !important;
             border-radius: 8px !important;
             padding: 0 14px !important;
-            min-height: 38px !important;
-            height: 38px !important;
-            font-size: 13px !important;
+            min-height: 34px !important;
+            height: 34px !important;
+            font-size: 12.5px !important;
             font-weight: 700 !important;
             box-shadow: none !important;
             transition: all 0.15s ease !important;
@@ -409,7 +459,7 @@ def _inject_page_chrome_css() -> None:
             overflow: visible !important;
         }
         .st-key-oa_ctrl_bar button p {
-            font-size: 13px !important;
+            font-size: 12.5px !important;
             font-weight: 700 !important;
             margin: 0 !important;
             padding: 0 !important;
@@ -420,14 +470,35 @@ def _inject_page_chrome_css() -> None:
             justify-content: center !important;
         }
         @media (max-width: 640px) {
+            .fpl-unified-nav {
+                padding: 7px 10px;
+                gap: 4px 8px;
+                margin-bottom: 5px;
+            }
+            .fpl-pl-emblem {
+                width: 20px;
+                height: 20px;
+            }
+            .fpl-nav-title {
+                font-size: 14.2px;
+            }
+            .fpl-nav-pill {
+                font-size: 10px;
+                padding: 1.5px 7px;
+            }
+            .fpl-upd-meta {
+                font-size: 10.2px;
+            }
             .st-key-oa_nav_bar {
                 padding: 5px 7px !important;
-                margin-bottom: 3px !important;
+                margin-bottom: 5px !important;
             }
             .st-key-oa_tabs_row [data-testid="stHorizontalBlock"] {
                 display: grid !important;
                 grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-                gap: 4px !important;
+                width: 100% !important;
+                gap: 3px !important;
+                padding: 3px !important;
             }
             .st-key-oa_tabs_row [data-testid="stColumn"],
             .st-key-oa_tabs_row [data-testid="stVerticalBlock"],
@@ -447,21 +518,13 @@ def _inject_page_chrome_css() -> None:
                 min-height: 28px !important;
                 height: 28px !important;
                 font-size: 10.8px !important;
+                font-weight: 800 !important;
                 line-height: 1.3 !important;
             }
             .st-key-oa_tabs_row button p {
                 font-size: 10.8px !important;
+                font-weight: 800 !important;
                 line-height: 1.3 !important;
-            }
-            .tr-upd-meta {
-                justify-content: flex-start;
-                text-align: left;
-                font-size: 9.8px !important;
-                min-height: 0 !important;
-                padding-top: 2px;
-            }
-            .tr-upd-meta b {
-                font-size: 9.8px !important;
             }
             .st-key-oa_ctrl_bar {
                 padding: 6px 7px !important;
@@ -857,25 +920,25 @@ HTML_TEMPLATE = r"""<!doctype html>
   :root {
     --bg: #ffffff;
     --card: #ffffff;
-    --card-2: #f1f4f9;
-    --border: rgba(49, 51, 63, 0.15);
-    --text: #1e293b;
-    --muted: #555867;
+    --card-2: #f8fafc;
+    --border: rgba(15, 23, 42, 0.11);
+    --text: #0f172a;
+    --muted: #64748b;
     --primary: #0284c7;
     --primary-fg: #ffffff;
     --green: #059669;
     --green-soft: rgba(5, 150, 105, 0.13);
-    --amber: #b45309;
-    --amber-soft: rgba(180, 83, 9, 0.13);
-    --red: #be123c;
-    --red-soft: rgba(190, 18, 60, 0.13);
-    --shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+    --amber: #d97706;
+    --amber-soft: rgba(217, 119, 6, 0.13);
+    --red: #dc2626;
+    --red-soft: rgba(220, 38, 38, 0.12);
+    --shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
     background: var(--bg);
     color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
     font-size: 13px;
     line-height: 1.4;
     font-variant-numeric: tabular-nums;
@@ -919,8 +982,10 @@ HTML_TEMPLATE = r"""<!doctype html>
   .kpi-card.clickable:hover { border-color: var(--primary); transform: translateY(-1px); }
   .kpi-card.active-kpi { border-color: var(--primary); background: var(--card-2); }
   .kpi-lbl {
-    font-size: 11.5px;
-    font-weight: 600;
+    font-size: 10.4px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
     color: var(--muted);
     display: flex;
     align-items: center;
@@ -930,12 +995,13 @@ HTML_TEMPLATE = r"""<!doctype html>
     font-size: 20px;
     font-weight: 800;
     letter-spacing: -0.02em;
+    line-height: 1.15;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .kpi-sub {
-    font-size: 11px;
+    font-size: 11.2px;
     color: var(--muted);
     white-space: nowrap;
     overflow: hidden;
@@ -979,9 +1045,10 @@ HTML_TEMPLATE = r"""<!doctype html>
     border: 1px solid var(--border);
     background: var(--card-2);
     color: var(--muted);
-    padding: 5px 11px;
+    height: 29px;
+    padding: 0 11px;
     border-radius: 8px;
-    font-size: 12px;
+    font-size: 11.6px;
     font-weight: 700;
     cursor: pointer;
     transition: all 0.14s ease;
@@ -992,6 +1059,7 @@ HTML_TEMPLATE = r"""<!doctype html>
     background: var(--primary);
     color: var(--primary-fg);
     border-color: var(--primary);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
   }
   .pill-btn.green.active { background: var(--green); border-color: var(--green); color: #fff; }
   .pill-btn.red.active { background: var(--red); border-color: var(--red); color: #fff; }
@@ -1008,10 +1076,11 @@ HTML_TEMPLATE = r"""<!doctype html>
   }
   .seg {
     display: inline-flex;
-    align-items: center;
+    align-items: stretch;
+    height: 29px;
     background: var(--card-2);
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: 9px;
     padding: 2px;
     gap: 2px;
   }
@@ -1024,9 +1093,9 @@ HTML_TEMPLATE = r"""<!doctype html>
     border: none;
     background: transparent;
     color: var(--muted);
-    padding: 4px 10px;
-    border-radius: 6px;
-    font-size: 12px;
+    padding: 0 10px;
+    border-radius: 6.5px;
+    font-size: 11.6px;
     font-weight: 700;
     cursor: pointer;
     white-space: nowrap;
@@ -1034,6 +1103,7 @@ HTML_TEMPLATE = r"""<!doctype html>
   .seg button.active {
     background: var(--primary);
     color: var(--primary-fg);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
   }
   .inp, .sel {
     border: 1px solid var(--border);
@@ -1082,12 +1152,13 @@ HTML_TEMPLATE = r"""<!doctype html>
   }
   table.tr-tbl th {
     text-align: left;
-    padding: 9px 10px;
-    font-size: 11px;
-    font-weight: 700;
+    padding: 8px 10px;
+    font-size: 10.6px;
+    font-weight: 800;
     text-transform: uppercase;
-    letter-spacing: 0.03em;
+    letter-spacing: 0.04em;
     color: var(--muted);
+    background: var(--card-2);
     border-bottom: 1px solid var(--border);
     white-space: nowrap;
     user-select: none;
@@ -1586,8 +1657,8 @@ HTML_TEMPLATE = r"""<!doctype html>
     border: 1px solid var(--border);
   }
   .section-hdr {
-    padding: 9px 12px;
-    font-size: 11.5px;
+    padding: 8px 12px;
+    font-size: 11.4px;
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -1631,7 +1702,8 @@ HTML_TEMPLATE = r"""<!doctype html>
     .toolbar { padding: 7px 8px; gap: 5px; }
     .ctrl-group { gap: 4px; }
     .bench-lbl { display: none; }
-    .pill-btn { padding: 3.5px 7px; font-size: 10.8px; border-radius: 7px; }
+    .pill-btn { height: auto; padding: 3.5px 7px; font-size: 10.8px; border-radius: 7px; }
+    .seg { height: auto; }
     .seg button { padding: 3px 8px; font-size: 10.8px; }
     .inp, .sel { padding: 4px 8px; font-size: 11.5px; }
     .section-hdr { padding: 7px 9px; font-size: 10.5px; }
@@ -2399,27 +2471,31 @@ HTML_TEMPLATE = r"""<!doctype html>
       ui.isLight = info.isLight;
 
       const cardCol = info.isLight ? "#ffffff" : "#161b26";
-      const borderCol = info.isLight ? "rgba(49, 51, 63, 0.16)" : "rgba(250, 250, 250, 0.16)";
-      const mutedCol = info.isLight ? "#555867" : "#94a3b8";
+      const card2Col = info.isLight ? "#f8fafc" : "#1e2536";
+      const textCol = info.isLight ? "#0f172a" : "#f1f5f9";
+      const borderCol = info.isLight ? "rgba(15, 23, 42, 0.11)" : "rgba(255, 255, 255, 0.11)";
+      const mutedCol = info.isLight ? "#64748b" : "#94a3b8";
       const priCol = info.isLight ? "#0284c7" : "#38bdf8";
       const priFg = info.isLight ? "#ffffff" : "#082f49";
+      const shadowCol = info.isLight ? "0 1px 3px rgba(15, 23, 42, 0.05)" : "0 1px 3px rgba(0, 0, 0, 0.25)";
 
       const r = document.documentElement.style;
       r.setProperty("--bg", info.bgStr);
-      r.setProperty("--text", info.textStr);
-      r.setProperty("--card-2", info.secStr);
+      r.setProperty("--text", textCol);
+      r.setProperty("--card-2", card2Col);
       r.setProperty("--card", cardCol);
       r.setProperty("--border", borderCol);
       r.setProperty("--muted", mutedCol);
       r.setProperty("--primary", priCol);
       r.setProperty("--primary-fg", priFg);
+      r.setProperty("--shadow", shadowCol);
       if (info.isLight) {
         r.setProperty("--green", "#059669");
         r.setProperty("--green-soft", "rgba(5, 150, 105, 0.13)");
-        r.setProperty("--amber", "#b45309");
-        r.setProperty("--amber-soft", "rgba(180, 83, 9, 0.13)");
-        r.setProperty("--red", "#be123c");
-        r.setProperty("--red-soft", "rgba(190, 18, 60, 0.13)");
+        r.setProperty("--amber", "#d97706");
+        r.setProperty("--amber-soft", "rgba(217, 119, 6, 0.13)");
+        r.setProperty("--red", "#dc2626");
+        r.setProperty("--red-soft", "rgba(220, 38, 38, 0.12)");
       } else {
         r.setProperty("--green", "#10b981");
         r.setProperty("--green-soft", "rgba(16, 185, 129, 0.16)");
@@ -2432,12 +2508,13 @@ HTML_TEMPLATE = r"""<!doctype html>
       try {
         const pr = window.parent.document.documentElement.style;
         pr.setProperty("--tr-card", cardCol);
-        pr.setProperty("--tr-card-2", info.secStr);
+        pr.setProperty("--tr-card-2", card2Col);
         pr.setProperty("--tr-border", borderCol);
-        pr.setProperty("--tr-text", info.textStr);
+        pr.setProperty("--tr-text", textCol);
         pr.setProperty("--tr-muted", mutedCol);
         pr.setProperty("--tr-primary", priCol);
         pr.setProperty("--tr-primary-fg", priFg);
+        pr.setProperty("--tr-shadow", shadowCol);
       } catch (_) {}
 
       if (shouldRerender && changed) render();
@@ -5929,27 +6006,36 @@ def main() -> None:
         st.session_state["oa_active_tab"] = qp_tab
     active_tab = st.session_state["oa_active_tab"]
 
+    gw_num = meta.get("current_gameweek")
+    gw_pill_html = f'<span class="fpl-nav-pill tabular">GW{int(gw_num)}</span>' if gw_num else ""
+    upd_html = f'<div class="fpl-upd-meta">Updated: <b>{updated_str}</b></div>' if updated_str else ""
+    st.markdown(
+        f"""
+        <div class="fpl-unified-nav">
+          <div class="fpl-nav-left">
+            <span class="fpl-pl-emblem" style="-webkit-mask-image:url('{PL_ICON_URI}');mask-image:url('{PL_ICON_URI}');"></span>
+            <span class="fpl-nav-title">FPL Ownership Analysis</span>
+            {gw_pill_html}
+          </div>
+          {upd_html}
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
     with st.container(key="oa_nav_bar"):
-        c_nav, c_upd = st.columns([4.4, 1.2], vertical_alignment="center")
-        with c_nav:
-            with st.container(key="oa_tabs_row"):
-                t_cols = st.columns(len(TABS))
-                for col, (t_key, t_lbl) in zip(t_cols, TABS):
-                    with col:
-                        if st.button(
-                            t_lbl,
-                            key=f"oa_tab_btn_{t_key}",
-                            type="primary" if active_tab == t_key else "secondary",
-                        ):
-                            st.session_state["oa_active_tab"] = t_key
-                            st.query_params["tab"] = t_key
-                            st.rerun()
-        with c_upd:
-            if updated_str:
-                st.markdown(
-                    f'<div class="tr-upd-meta">Updated: <b>{updated_str}</b></div>',
-                    unsafe_allow_html=True,
-                )
+        with st.container(key="oa_tabs_row"):
+            t_cols = st.columns(len(TABS))
+            for col, (t_key, t_lbl) in zip(t_cols, TABS):
+                with col:
+                    if st.button(
+                        t_lbl,
+                        key=f"oa_tab_btn_{t_key}",
+                        type="primary" if active_tab == t_key else "secondary",
+                    ):
+                        st.session_state["oa_active_tab"] = t_key
+                        st.query_params["tab"] = t_key
+                        st.rerun()
 
     if st.query_params.get("tab") != active_tab:
         st.query_params["tab"] = active_tab
