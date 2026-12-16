@@ -1803,7 +1803,7 @@ HTML_TEMPLATE = r"""<!doctype html>
   .h2h-pitch-row {
     display: flex;
     justify-content: center;
-    gap: 5px;
+    gap: 10px;
     flex-wrap: nowrap;
     position: relative;
     z-index: 1;
@@ -1824,20 +1824,34 @@ HTML_TEMPLATE = r"""<!doctype html>
     box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
     position: relative;
   }
+  .h2h-pitch .h2h-ptile {
+    max-width: 138px;
+    min-height: 92px;
+    padding: 10px 8px 11px;
+    gap: 5px;
+    justify-content: center;
+    border-radius: 10px;
+  }
   .h2h-ptile.is-diff-you { border-color: var(--primary); background: rgba(2, 132, 199, 0.10); }
   .h2h-ptile.is-diff-riv { border-color: var(--amber); background: rgba(217, 119, 6, 0.11); }
   .h2h-ptile-top { position: relative; display: flex; align-items: center; justify-content: center; min-height: 20px; }
+  .h2h-pitch .h2h-ptile-top { min-height: 26px; }
   .h2h-pcap {
     position: absolute; top: -3px; right: -11px;
     font-size: 8.5px; font-weight: 800; padding: 0 3.5px; border-radius: 999px;
     background: var(--primary); color: var(--primary-fg); line-height: 1.35;
+  }
+  .h2h-pitch .h2h-pcap {
+    font-size: 9.5px; padding: 0.5px 4.5px; top: -4px; right: -13px;
   }
   .h2h-ptile.is-diff-riv .h2h-pcap { background: var(--amber); }
   .h2h-pname {
     font-size: 10.6px; font-weight: 800; white-space: nowrap;
     overflow: hidden; text-overflow: ellipsis; max-width: 100%; line-height: 1.15;
   }
+  .h2h-pitch .h2h-pname { font-size: 12.2px; }
   .h2h-pmeta { font-size: 9.2px; font-weight: 700; color: var(--muted); white-space: nowrap; line-height: 1.15; }
+  .h2h-pitch .h2h-pmeta { font-size: 10.6px; }
   .h2h-bench-strip {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1881,9 +1895,14 @@ HTML_TEMPLATE = r"""<!doctype html>
     table.h2h-tbl .own-track { width: 38px; height: 4px; }
     table.h2h-tbl .fix-cal-pill { font-size: 9.6px; padding: 1.5px 4px; }
     .h2h-pitch { min-height: 430px; padding: 20px 6px; gap: 14px; }
+    .h2h-pitch-row { gap: 5px; }
     .h2h-ptile { padding: 6px 4px 7px; gap: 3px; }
+    .h2h-pitch .h2h-ptile { max-width: 96px; min-height: 76px; padding: 7px 4px 8px; gap: 3px; }
+    .h2h-pitch .h2h-ptile-top { min-height: 20px; }
     .h2h-pname { font-size: 9.8px; }
+    .h2h-pitch .h2h-pname { font-size: 10.2px; }
     .h2h-pmeta { font-size: 8.6px; }
+    .h2h-pitch .h2h-pmeta { font-size: 8.8px; }
     .mob-inline { display: inline !important; }
   }
   .mob-inline { display: none; }
@@ -3980,7 +3999,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         posOrder.forEach(k => xiGroups[k].sort((a, b) => a.posNum - b.posNum));
         benchList.sort((a, b) => a.posNum - b.posNum);
 
-        const renderTile = t => {
+        const renderTile = (t, isBench = false) => {
           const diffCls = t.isDiff ? (isRivalSide ? "is-diff-riv" : "is-diff-you") : "";
           const capTxt = (t.lv && t.lv.is_captain)
             ? (Number(t.lv.multiplier) >= 3 ? "TC" : "C")
@@ -3988,10 +4007,11 @@ HTML_TEMPLATE = r"""<!doctype html>
           const calShort = ctx.isFdr
             ? t.calObj.val.toFixed(2)
             : (t.calObj.pAtk ? `${t.calObj.val.toFixed(1)}xG` : `${t.calObj.val.toFixed(0)}%`);
+          const crestSz = isBench ? (isMob ? 17 : 20) : (isMob ? 19 : 26);
           return `
             <div class="h2h-ptile ${diffCls}" title="${esc(t.p.name)} · ${t.bp.toFixed(1)}% · ${calShort}">
               <div class="h2h-ptile-top">
-                ${crestHTML(t.p.team, isMob ? 17 : 20)}
+                ${crestHTML(t.p.team, crestSz)}
                 ${capTxt ? `<span class="h2h-pcap">${capTxt}</span>` : ""}
               </div>
               <div class="h2h-pname">${esc(t.p.name)}</div>
@@ -4002,7 +4022,7 @@ HTML_TEMPLATE = r"""<!doctype html>
 
         const rowsHtml = posOrder.map(k => `
           <div class="h2h-pitch-row">
-            ${xiGroups[k].map(renderTile).join("")}
+            ${xiGroups[k].map(t => renderTile(t, false)).join("")}
           </div>
         `).join("");
 
@@ -4013,7 +4033,7 @@ HTML_TEMPLATE = r"""<!doctype html>
               <span class="tabular c-muted" style="font-size:11px;">${fmtNum(teamObj.overall_points)} pts</span>
             </div>
             <div class="h2h-pitch">${rowsHtml}</div>
-            <div class="h2h-bench-strip">${benchList.map(renderTile).join("")}</div>
+            <div class="h2h-bench-strip">${benchList.map(t => renderTile(t, true)).join("")}</div>
           </div>
         `;
       };
