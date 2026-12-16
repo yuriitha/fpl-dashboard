@@ -238,17 +238,32 @@ def _inject_page_chrome_css() -> None:
             align-items: center !important;
             gap: 8px !important;
         }
+        .st-key-tr_myteam_bar [data-testid="stTextInputRootElement"],
+        .st-key-tr_myteam_bar [data-testid="stTextInputRootElement"] > div,
         .st-key-tr_myteam_bar [data-baseweb="input"],
         .st-key-tr_myteam_bar [data-baseweb="base-input"] {
             background: var(--tr-card-2) !important;
             border: 1px solid var(--tr-border) !important;
             border-radius: 8px !important;
+            box-shadow: none !important;
+            outline: none !important;
+        }
+        .st-key-tr_myteam_bar [data-testid="stTextInputRootElement"]:focus-within,
+        .st-key-tr_myteam_bar [data-baseweb="input"]:focus-within {
+            border-color: var(--tr-primary) !important;
+            box-shadow: 0 0 0 1px var(--tr-primary) !important;
+        }
+        .st-key-tr_myteam_bar [data-testid="stTextInputRootElement"] > div:focus-within,
+        .st-key-tr_myteam_bar [data-baseweb="base-input"]:focus-within {
+            border-color: transparent !important;
+            box-shadow: none !important;
         }
         .st-key-tr_myteam_bar input {
             background: transparent !important;
             color: var(--tr-text) !important;
             font-weight: 600 !important;
             font-size: 13px !important;
+            caret-color: var(--tr-primary) !important;
         }
         .st-key-tr_myteam_bar input::placeholder {
             color: var(--tr-muted) !important;
@@ -263,21 +278,25 @@ def _inject_page_chrome_css() -> None:
             box-shadow: none !important;
             transition: all 0.15s ease !important;
         }
-        .st-key-tr_myteam_bar [data-testid="stFormSubmitButton"] button[kind*="primary"] {
+        .st-key-tr_myteam_bar [data-testid="stFormSubmitButton"] button[kind*="primary"],
+        .st-key-tr_myteam_bar [data-testid="stBaseButton-primaryFormSubmit"] {
             background: var(--tr-primary) !important;
             color: var(--tr-primary-fg) !important;
             border: 1px solid var(--tr-primary) !important;
         }
-        .st-key-tr_myteam_bar [data-testid="stFormSubmitButton"] button[kind*="primary"] p {
+        .st-key-tr_myteam_bar [data-testid="stFormSubmitButton"] button[kind*="primary"] p,
+        .st-key-tr_myteam_bar [data-testid="stBaseButton-primaryFormSubmit"] p {
             color: var(--tr-primary-fg) !important;
             font-weight: 700 !important;
         }
-        .st-key-tr_myteam_bar [data-testid="stFormSubmitButton"] button[kind*="secondary"] {
+        .st-key-tr_myteam_bar [data-testid="stFormSubmitButton"] button[kind*="secondary"],
+        .st-key-tr_myteam_bar [data-testid="stBaseButton-secondaryFormSubmit"] {
             background: var(--tr-card-2) !important;
             color: var(--tr-muted) !important;
             border: 1px solid var(--tr-border) !important;
         }
-        .st-key-tr_myteam_bar [data-testid="stFormSubmitButton"] button[kind*="secondary"]:hover {
+        .st-key-tr_myteam_bar [data-testid="stFormSubmitButton"] button[kind*="secondary"]:hover,
+        .st-key-tr_myteam_bar [data-testid="stBaseButton-secondaryFormSubmit"]:hover {
             color: var(--tr-text) !important;
             border-color: var(--tr-primary) !important;
         }
@@ -2455,7 +2474,9 @@ def main() -> None:
         if "tr_team_id" not in st.session_state:
             qp_tid = str(st.query_params.get("team_id", "") or "").strip()
             st.session_state["tr_team_id"] = qp_tid if (qp_tid.isdigit() and int(qp_tid) > 0) else ""
-        if "tr_team_id_input" not in st.session_state:
+        if st.session_state.pop("tr_clear_pending", False):
+            st.session_state["tr_team_id_input"] = ""
+        elif "tr_team_id_input" not in st.session_state:
             st.session_state["tr_team_id_input"] = st.session_state["tr_team_id"]
 
         with st.container(key="tr_myteam_bar"):
@@ -2475,7 +2496,7 @@ def main() -> None:
 
         if clear_clicked:
             st.session_state["tr_team_id"] = ""
-            st.session_state["tr_team_id_input"] = ""
+            st.session_state["tr_clear_pending"] = True
             st.session_state["tr_team_err"] = None
             if "team_id" in st.query_params:
                 del st.query_params["team_id"]
