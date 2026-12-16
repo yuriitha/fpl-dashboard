@@ -1733,13 +1733,21 @@ HTML_TEMPLATE = r"""<!doctype html>
     display: grid;
     grid-template-columns: minmax(0, 1.0fr) minmax(0, 1.08fr);
     gap: 10px;
-    align-items: start;
+    align-items: stretch;
   }
   @media (max-width: 1023px) {
     .h2h-cal-grid { grid-template-columns: 1fr; }
   }
   .h2h-left-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
   .h2h-gw-card { display: flex; flex-direction: column; }
+  .h2h-pts-card { flex: 1 1 auto; }
+  .h2h-club-card { display: flex; flex-direction: column; }
+  .h2h-club-card .tbl-wrap { flex: 1 1 auto; display: flex; flex-direction: column; }
+  @media (min-width: 1024px) {
+    table.h2h-club-tbl { height: 100%; }
+    table.h2h-club-tbl thead tr { height: 28px; }
+    table.h2h-club-tbl tbody td { padding-top: 6px; padding-bottom: 6px; }
+  }
   .h2h-gw-body { padding: 10px 12px; }
   .h2h-gw-svg { width: 100%; height: auto; display: block; overflow: visible; }
   .h2h-sub-hdr {
@@ -3993,7 +4001,7 @@ HTML_TEMPLATE = r"""<!doctype html>
             <svg class="h2h-gw-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="GW-by-GW Points and Chips">
               ${gridHtml}
               <line x1="${PL}" y1="${PT + PH}" x2="${PL + PW}" y2="${PT + PH}" stroke="var(--border)" stroke-width="1" shape-rendering="crispEdges" />
-              ${useNumX ? `<text x="${PL - 6}" y="${PT + PH + 16}" text-anchor="end" font-size="${isMob ? 8.5 : 9.5}" font-weight="700" fill="var(--muted)">GW</text>` : ""}
+              ${useNumX ? `<text x="${PL - 12}" y="${PT + PH + 16}" text-anchor="end" font-size="${isMob ? 8.5 : 9.5}" font-weight="700" fill="var(--muted)">GW</text>` : ""}
               ${barsHtml}
               <line id="h2h-pts-vline" x1="0" y1="${PT}" x2="0" y2="${PT + PH}" stroke="var(--primary)" stroke-opacity="0.45" stroke-width="1.2" stroke-dasharray="3 2" visibility="hidden" pointer-events="none" />
               ${hitsHtml}
@@ -4117,7 +4125,7 @@ HTML_TEMPLATE = r"""<!doctype html>
             <polygon points="${areaCoords}" fill="rgba(217, 119, 6, 0.16)" clip-path="url(#h2hGapNegClip)" />
             <line x1="${PL}" y1="${zeroY.toFixed(1)}" x2="${PL + PW}" y2="${zeroY.toFixed(1)}" stroke="var(--muted)" stroke-width="1.3" stroke-dasharray="4 3" stroke-opacity="0.7" shape-rendering="crispEdges" />
             <line x1="${PL}" y1="${PT + PH}" x2="${PL + PW}" y2="${PT + PH}" stroke="var(--border)" stroke-width="1" shape-rendering="crispEdges" />
-            ${useNumX ? `<text x="${PL - 6}" y="${PT + PH + 16}" text-anchor="end" font-size="${isMob ? 8.5 : 9.5}" font-weight="700" fill="var(--muted)">GW</text>` : ""}
+            ${useNumX ? `<text x="${PL - 12}" y="${PT + PH + 16}" text-anchor="end" font-size="${isMob ? 8.5 : 9.5}" font-weight="700" fill="var(--muted)">GW</text>` : ""}
             ${xLabelsHtml}
             ${gapPts.length >= 2 ? `<polyline fill="none" stroke="var(--text)" stroke-opacity="0.78" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" points="${lineCoords.join(" ")}" />` : ""}
             <line id="h2h-pts-vline" x1="0" y1="${PT}" x2="0" y2="${PT + PH}" stroke="var(--primary)" stroke-opacity="0.45" stroke-width="1.2" stroke-dasharray="3 2" visibility="hidden" pointer-events="none" />
@@ -4713,7 +4721,7 @@ HTML_TEMPLATE = r"""<!doctype html>
               </div>
             </div>
 
-            <div class="card tbl-card h2h-gw-card">
+            <div class="card tbl-card h2h-gw-card h2h-pts-card">
               <div class="section-hdr">
                 <span>${ui.h2hPtsMode === "gap" ? "Points Gap (You − Rival) &amp; Chips" : "GW Points &amp; Chips"}</span>
                 <div class="ctrl-group" style="gap:8px;">
@@ -4746,7 +4754,7 @@ HTML_TEMPLATE = r"""<!doctype html>
             </div>
           </div>
 
-          <div class="card tbl-card">
+          <div class="card tbl-card h2h-club-card">
             <div class="section-hdr">
               <span>Club Calendar H2H · 20 Clubs</span>
               ${isMob ? `
