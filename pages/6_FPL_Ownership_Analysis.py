@@ -3686,6 +3686,39 @@ def _on_league_select() -> None:
             del st.query_params["league_id"]
 
 
+def _fetch_latest_scraped_at() -> str:
+    try:
+        r = requests.get(f"{API_BASE}/fpl_metadata", timeout=5)
+        if r.ok:
+            return str((r.json() or {}).get("scraped_at") or "")
+    except Exception:
+        pass
+    local_p = os.path.join(LOCAL_STREAMLIT_DIR, "fpl_metadata.json")
+    if os.path.exists(local_p):
+        try:
+            with open(local_p, "r", encoding="utf-8") as f:
+                return str((json.load(f) or {}).get("scraped_at") or "")
+        except Exception:
+            pass
+    return ""
+
+
+@st.fragment(run_every=60)
+def _watch_data_updates(rendered_ts: str) -> None:
+    latest_ts = _fetch_latest_scraped_at()
+    if (
+        latest_ts
+        and rendered_ts
+        and latest_ts != rendered_ts
+        and st.session_state.get("_oa_last_refresh_ts") != latest_ts
+    ):
+        st.session_state["_oa_last_refresh_ts"] = latest_ts
+        load_fpl_metadata.clear()
+        load_players_df.clear()
+        load_fixtures_model_df.clear()
+        st.rerun(scope="app")
+
+
 def main() -> None:
     _inject_page_chrome_css()
 
@@ -3897,6 +3930,7 @@ def main() -> None:
     }
     html = HTML_TEMPLATE.replace("__DATA_JSON__", json.dumps(bundle, ensure_ascii=False))
     components.html(html, height=1300, scrolling=False)
+    _watch_data_updates(str(meta.get("scraped_at") or ""))
 
 
 if __name__ == "__main__":
