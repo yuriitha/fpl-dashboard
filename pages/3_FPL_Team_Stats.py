@@ -612,19 +612,44 @@ HTML_TEMPLATE = r"""<!doctype html>
       return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     }
     function parseRgba(str) {
-      const m = String(str || "").match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
-      return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+      const m = String(str || "").match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([0-9.]+))?\)/i);
+      if (!m) return null;
+      return [parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3], 10), m[4] !== undefined ? parseFloat(m[4]) : 1];
     }
     function syncParentTheme(forceRender) {
       try {
-        const doc = window.parent.document;
-        const stApp = doc.querySelector(".stApp") || doc.body;
-        const cs = window.parent.getComputedStyle(stApp);
-        const bg = cs.backgroundColor || "rgb(255,255,255)";
-        const text = cs.color || "rgb(15,23,42)";
-        const rgb = parseRgba(bg);
-        const isLight = rgb ? ((rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114) > 135) : true;
-        const sig = `${isLight}|${bg}|${text}`;
+        const doc = window.parent && window.parent.document;
+        let bgRgb = null, textRgb = null, bg = "", text = "";
+        if (doc) {
+          for (const el of [
+            doc.querySelector('[data-testid="stMain"]'),
+            doc.querySelector('[data-testid="stApp"]'),
+            doc.querySelector('[data-testid="stAppViewContainer"]'),
+            doc.querySelector(".stApp"),
+            doc.body,
+          ]) {
+            if (!el) continue;
+            const cs = window.parent.getComputedStyle(el);
+            const parsed = parseRgba(cs.backgroundColor);
+            if (!bgRgb && parsed && parsed[3] > 0.05) {
+              bgRgb = parsed;
+              bg = cs.backgroundColor;
+            }
+            const tParsed = parseRgba(cs.color);
+            if (!textRgb && tParsed && tParsed[3] > 0.05) {
+              textRgb = tParsed;
+              text = cs.color;
+            }
+          }
+        }
+        let isLight;
+        if (bgRgb) {
+          const lum = (0.299 * bgRgb[0] + 0.587 * bgRgb[1] + 0.114 * bgRgb[2]) / 255;
+          isLight = lum > 0.55;
+        } else {
+          isLight = !(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        }
+        const sig = `${isLight}|${bg || "mm"}|${text}`;
         if (sig === ui.themeSig) return;
         ui.themeSig = sig;
         ui.isLight = isLight;
@@ -637,9 +662,11 @@ HTML_TEMPLATE = r"""<!doctype html>
           root.style.setProperty("--muted", "#64748b");
           root.style.setProperty("--border", "rgba(15, 23, 42, 0.11)");
           root.style.setProperty("--primary", "#0284c7");
+          root.style.setProperty("--primary-fg", "#ffffff");
           root.style.setProperty("--primary-soft", "rgba(2, 132, 199, 0.12)");
           root.style.setProperty("--green", "#059669");
           root.style.setProperty("--red", "#dc2626");
+          root.style.setProperty("--shadow", "0 1px 3px rgba(15, 23, 42, 0.05)");
         } else {
           root.style.setProperty("--bg", "#0e1117");
           root.style.setProperty("--card", "#161b26");
@@ -648,9 +675,11 @@ HTML_TEMPLATE = r"""<!doctype html>
           root.style.setProperty("--muted", "#94a3b8");
           root.style.setProperty("--border", "rgba(255, 255, 255, 0.11)");
           root.style.setProperty("--primary", "#38bdf8");
+          root.style.setProperty("--primary-fg", "#082f49");
           root.style.setProperty("--primary-soft", "rgba(56, 189, 248, 0.14)");
           root.style.setProperty("--green", "#34d399");
           root.style.setProperty("--red", "#f87171");
+          root.style.setProperty("--shadow", "0 1px 3px rgba(0, 0, 0, 0.25)");
         }
         if (forceRender) render();
       } catch (_) {}
@@ -1250,7 +1279,15 @@ HTML_TEMPLATE = r"""<!doctype html>
       const pObs = new MutationObserver(() => syncParentTheme(true));
       pObs.observe(window.parent.document.documentElement, { attributes: true, attributeFilter: ["class", "style"] });
       pObs.observe(window.parent.document.body, { attributes: true, attributeFilter: ["class", "style"] });
+      const stApp = window.parent.document.querySelector('[data-testid="stApp"]');
+      if (stApp) pObs.observe(stApp, { attributes: true, attributeFilter: ["class", "style"] });
+      const stView = window.parent.document.querySelector('[data-testid="stAppViewContainer"]');
+      if (stView) pObs.observe(stView, { attributes: true, attributeFilter: ["class", "style"] });
+      if (window.matchMedia) {
+        window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => syncParentTheme(true));
+      }
     } catch (_) {}
+    setInterval(() => syncParentTheme(true), 600);
     window.addEventListener("resize", () => { render(); });
     render();
   </script>
