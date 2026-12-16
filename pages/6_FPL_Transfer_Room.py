@@ -329,13 +329,22 @@ def _inject_page_chrome_css() -> None:
                 gap: 5px !important;
             }
             .st-key-tr_tabs_row [data-testid="stColumn"],
+            .st-key-tr_tabs_row [data-testid="stVerticalBlock"],
+            .st-key-tr_tabs_row [data-testid="stElementContainer"],
+            .st-key-tr_tabs_row [data-testid="stButton"],
             .st-key-tr_tabs_row button {
                 width: 100% !important;
+                max-width: 100% !important;
+                min-width: 0 !important;
             }
             .st-key-tr_tabs_row button {
+                display: flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                text-align: center !important;
                 padding: 0 6px !important;
-                min-height: 29px !important;
-                height: 29px !important;
+                min-height: 30px !important;
+                height: 30px !important;
                 font-size: 11.2px !important;
             }
             .st-key-tr_tabs_row button p {
@@ -1079,10 +1088,31 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: nowrap;
+    gap: 8px;
     padding: 6px 9px;
     border-radius: 8px;
     background: var(--card-2);
     font-size: 12.5px;
+  }
+  .hist-left {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+  }
+  .hist-name-wrap {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .hist-right {
+    flex-shrink: 0;
+    white-space: nowrap;
+    font-weight: 700;
   }
 
   /* Transfer Activity chart */
@@ -1122,7 +1152,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .act-svg {
     width: 100%;
     height: auto;
-    min-height: 330px;
     display: block;
   }
   .chart-tip {
@@ -1159,7 +1188,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .prog-wrap { min-width: 78px; }
     .prog-track { width: 74px; }
     .p-cell { min-width: 130px; gap: 7px; }
-    .act-svg { min-height: 270px; }
+    .hist-item { padding: 6px 8px; font-size: 11.8px; }
+    .hist-right { font-size: 11.3px; }
   }
 </style>
 </head>
@@ -1390,13 +1420,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const lastC = coords[coords.length - 1];
       const firstC = coords[0];
       const dCls = delta > 0.05 ? "c-green" : (delta < -0.05 ? "c-red" : "c-muted");
-      const timeRange = (pts[0].t && pts[pts.length - 1].t) ? `${esc(pts[0].t)} → ${esc(pts[pts.length - 1].t)}` : `${pts.length} pts`;
+      const timeRange = (pts[0].t && pts[pts.length - 1].t) ? `${esc(pts[0].t)} → ${esc(pts[pts.length - 1].t)}` : "";
       return `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
           <b>${esc(p.name)} (${esc(p.team)})</b>
           <span class="tabular ${dCls}" style="font-weight:800;">${fmtSignedPct(delta, 1)}</span>
         </div>
-        <div style="font-size:10.5px;color:var(--muted);margin-bottom:5px;">${timeRange} (${pts.length} pts)</div>
+        ${timeRange ? `<div style="font-size:10.5px;color:var(--muted);margin-bottom:5px;">${timeRange}</div>` : ""}
         <svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="display:block;margin-bottom:5px;background:var(--card-2);border-radius:6px;">
           <polyline fill="none" stroke="${col}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" points="${poly}" />
           <circle cx="${firstC[0].toFixed(1)}" cy="${firstC[1].toFixed(1)}" r="2.3" fill="var(--muted)" />
@@ -1443,15 +1473,32 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     function nextPriceWindowText() {
-      const now = new Date();
-      const target = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 1, 30, 0));
-      if (now.getTime() >= target.getTime()) {
-        target.setUTCDate(target.getUTCDate() + 1);
+      try {
+        const parts = new Intl.DateTimeFormat("en-GB", {
+          timeZone: "Europe/Kyiv",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hour12: false,
+        }).formatToParts(new Date());
+        const getP = t => parseInt((parts.find(x => x.type === t) || {}).value || "0", 10);
+        const hh = getP("hour") % 24, mm = getP("minute"), ss = getP("second");
+        const kyivSec = hh * 3600 + mm * 60 + ss;
+        const targetSec = 2 * 3600; // 02:00 Kyiv time
+        let diffSec = targetSec - kyivSec;
+        if (diffSec <= 0) diffSec += 86400;
+        const hrs = Math.floor(diffSec / 3600);
+        const mins = Math.floor((diffSec % 3600) / 60);
+        return `${hrs}h ${String(mins).padStart(2, "0")}m`;
+      } catch (_) {
+        const now = new Date();
+        const target = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0));
+        if (now.getTime() >= target.getTime()) target.setUTCDate(target.getUTCDate() + 1);
+        const diffMs = target.getTime() - now.getTime();
+        const hrs = Math.floor(diffMs / 3600000);
+        const mins = Math.floor((diffMs % 3600000) / 60000);
+        return `${hrs}h ${String(mins).padStart(2, "0")}m`;
       }
-      const diffMs = target.getTime() - now.getTime();
-      const hrs = Math.floor(diffMs / 3600000);
-      const mins = Math.floor((diffMs % 3600000) / 60000);
-      return `${hrs}h ${String(mins).padStart(2, "0")}m`;
     }
 
     function isTonight(p) {
@@ -1600,12 +1647,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             <div class="kpi-sub">Near or below -100% threshold</div>
           </div>
           <div class="card kpi-card clickable ${ui.dir === "locked" ? "active-kpi" : ""}" data-kpi-dir="locked">
-            <div class="kpi-lbl"><span>Price Locked</span><span>LOCK</span></div>
+            <div class="kpi-lbl"><span>Price Locked</span></div>
             <div class="kpi-val c-amber tabular">${lockedCount}</div>
             <div class="kpi-sub">Protected until flag clears</div>
           </div>
           <div class="card kpi-card">
-            <div class="kpi-lbl"><span>Next Price Change</span><span>UTC 01:30</span></div>
+            <div class="kpi-lbl"><span>Next Price Change</span></div>
             <div class="kpi-val c-primary tabular" id="countdown-val">${nextPriceWindowText()}</div>
             <div class="kpi-sub">${PLAYERS.length} players tracked · GW${DATA.current_gw || "-"}</div>
           </div>
@@ -1733,16 +1780,18 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       const renderMoverItem = (x, isRise, deltaVal, showOldCost) => `
         <div class="hist-item">
-          <div style="display:flex;align-items:center;gap:8px;">
+          <div class="hist-left">
             ${crestHTML(x.team, 18)}
-            <div>
+            <div class="hist-name-wrap">
               <b>${esc(x.web_name)}</b>
-              <span style="font-size:11px;color:var(--muted);margin-left:4px;">${esc(x.team)} · ${esc(x.pos)}</span>
+              <span style="font-size:11px;color:var(--muted);margin-left:3px;">${esc(x.team)} · ${esc(x.pos)}</span>
             </div>
           </div>
-          <div class="tabular" style="font-weight:700;">
-            ${showOldCost ? `<span style="color:var(--muted);">£${Number(x.old_cost).toFixed(1)}m → </span>` : ""}
-            <span class="${isRise ? "c-green" : "c-red"}">£${Number(showOldCost ? x.new_cost : x.now_cost).toFixed(1)}m (${isRise ? "+" : ""}£${Number(deltaVal).toFixed(1)}m)</span>
+          <div class="tabular hist-right">
+            ${showOldCost
+              ? `<span style="color:var(--muted);">£${Number(x.old_cost).toFixed(1)}→</span><span class="${isRise ? "c-green" : "c-red"}">${Number(x.new_cost).toFixed(1)} (${isRise ? "+" : ""}${Number(deltaVal).toFixed(1)})</span>`
+              : `<span class="${isRise ? "c-green" : "c-red"}">£${Number(x.now_cost).toFixed(1)} (${isRise ? "+" : ""}${Number(deltaVal).toFixed(1)})</span>`
+            }
           </div>
         </div>
       `;
@@ -1919,11 +1968,16 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const len = seriesList[0].pts.length;
       if (len === 0) return `<div class="empty-box">No transfer points in this window.</div>`;
 
-      const W = 920, H = 400;
-      const pad = { l: 58, r: 16, t: 18, b: 32 };
+      const appEl = document.getElementById("app");
+      const rawW = (appEl && appEl.clientWidth) ? appEl.clientWidth : (window.innerWidth || 920);
+      const W = Math.max(300, Math.min(1480, Math.round(rawW - 30)));
+      const isMobChart = W <= 560;
+      const H = isMobChart ? 290 : 380;
+      const pad = { l: isMobChart ? 42 : 52, r: 12, t: 18, b: 30 };
       const cw = W - pad.l - pad.r;
       const ch = H - pad.t - pad.b;
       const single = seriesList.length === 1;
+      ui.lastChartW = W;
 
       let minY = 0, maxY = 10;
       if (single) {
@@ -1955,20 +2009,22 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const yZero = yOf(0);
 
       const gridTicks = 5;
+      const fontSz = isMobChart ? 10.5 : 11.5;
       let gridHtml = "";
       for (let g = 0; g <= gridTicks; g++) {
         const val = minY + (g / gridTicks) * (maxY - minY);
         const y = yOf(val);
         gridHtml += `<line x1="${pad.l}" y1="${y.toFixed(1)}" x2="${W - pad.r}" y2="${y.toFixed(1)}" stroke="var(--border)" stroke-dasharray="3,3" />`;
         const lbl = Math.abs(val) >= 1000 ? `${(val / 1000).toFixed(1)}k` : Math.round(val);
-        gridHtml += `<text x="${pad.l - 7}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-weight="600">${lbl}</text>`;
+        gridHtml += `<text x="${pad.l - 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="var(--text)" fill-opacity="0.72" font-size="${fontSz}" font-weight="600">${lbl}</text>`;
       }
       gridHtml += `<line x1="${pad.l}" y1="${yZero.toFixed(1)}" x2="${W - pad.r}" y2="${yZero.toFixed(1)}" stroke="var(--muted)" stroke-opacity="0.45" />`;
 
-      const xStep = Math.max(1, Math.floor(len / 6));
+      const xDesired = isMobChart ? 3 : 6;
+      const xStep = Math.max(1, Math.floor(len / xDesired));
       for (let i = 0; i < len; i += xStep) {
         const x = xOf(i);
-        gridHtml += `<text x="${x.toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-weight="600">${fmtAxisLabel(seriesList[0].pts[i].label)}</text>`;
+        gridHtml += `<text x="${x.toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="var(--text)" fill-opacity="0.72" font-size="${fontSz}" font-weight="600">${fmtAxisLabel(seriesList[0].pts[i].label)}</text>`;
       }
 
       let bodyHtml = "";
@@ -2031,8 +2087,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           <div>${legendHtml}</div>
           <div style="color:var(--muted);">Hover chart for exact interval numbers</div>
         </div>
-        <div class="svg-wrap" id="act-svg-wrap">
-          <svg class="act-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+        <div class="svg-wrap" id="act-svg-wrap" data-w="${W}" data-padl="${pad.l}" data-padr="${pad.r}">
+          <svg class="act-svg" viewBox="0 0 ${W} ${H}">
             ${gridHtml}
             ${bodyHtml}
             ${hoverHtml}
@@ -2381,7 +2437,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const selIds = ui.actPlayers.filter(id => PMAP[id]);
         const sList = selIds.map(pid => ({ pid, player: PMAP[pid], pts: expandPlayerWindow(pid) }));
         const len = sList[0] ? sList[0].pts.length : 0;
-        const padL = 58, padR = 16, W = 920;
+        const padL = parseFloat(wrap.dataset.padl || "52");
+        const padR = parseFloat(wrap.dataset.padr || "12");
+        const W = parseFloat(wrap.dataset.w || "920");
         const cw = W - padL - padR;
         const isFlow = ui.actMode === "hourly" || ui.actMode === "fine15";
         const uLbl = ui.actMode === "fine15" ? "15m" : "hr";
@@ -2450,6 +2508,19 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const cd = document.getElementById("countdown-val");
       if (cd) cd.textContent = nextPriceWindowText();
     }, 30000);
+
+    let resizeTimer = null;
+    window.addEventListener("resize", () => {
+      if (TAB === "activity") {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+          const curW = (document.getElementById("app") && document.getElementById("app").clientWidth) || window.innerWidth;
+          if (!ui.lastChartW || Math.abs((curW - 30) - ui.lastChartW) > 18) render();
+        }, 120);
+      } else {
+        updateFrameHeight();
+      }
+    });
 
     render();
   </script>
