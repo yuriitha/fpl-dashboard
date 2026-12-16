@@ -68,16 +68,6 @@ def _inject_page_chrome_css() -> None:
     st.markdown(
         """
     <style>
-        :root {
-            --tr-card: #ffffff;
-            --tr-card-2: #f1f4f9;
-            --tr-border: rgba(49, 51, 63, 0.16);
-            --tr-text: #1e293b;
-            --tr-muted: #555867;
-            --tr-primary: #0284c7;
-            --tr-primary-fg: #ffffff;
-            --tr-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
-        }
         html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
             overscroll-behavior: none !important;
         }
@@ -117,146 +107,6 @@ def _inject_page_chrome_css() -> None:
             width: 100% !important;
             border: none !important;
             background: transparent !important;
-        }
-        div[data-testid="stElementContainer"]:has(iframe[title="st.iframe"]) {
-            margin-top: -0.35rem !important;
-        }
-
-        /* Slim unified top bar (Title + compact Team ID + Updated) */
-        .st-key-xgi_nav_bar {
-            max-width: 1560px !important;
-            margin: 0 auto 4px auto !important;
-            background: var(--tr-card) !important;
-            border: 1px solid var(--tr-border) !important;
-            border-radius: 12px !important;
-            box-shadow: var(--tr-shadow) !important;
-            padding: 7px 12px !important;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
-        }
-        .st-key-xgi_nav_bar [data-testid="stVerticalBlock"] { gap: 0 !important; }
-        .st-key-xgi_nav_bar [data-testid="stForm"] {
-            border: none !important; padding: 0 !important;
-            background: transparent !important; box-shadow: none !important;
-        }
-        .st-key-xgi_nav_bar [data-testid="stHorizontalBlock"] {
-            align-items: center !important; gap: 6px !important;
-        }
-        .st-key-xgi_nav_bar [data-testid="stElementContainer"] { margin: 0 !important; }
-        .st-key-xgi_nav_bar [data-testid="stMarkdownContainer"],
-        .st-key-xgi_nav_bar [data-testid="stMarkdownContainer"] p {
-            margin: 0 !important; padding: 0 !important; line-height: 1.35 !important;
-        }
-        .st-key-xgi_nav_bar [data-testid="InputInstructions"] { display: none !important; }
-        .xgi-nav-left {
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            min-height: 30px;
-        }
-        .xgi-pl-emblem {
-            width: 22px;
-            height: 22px;
-            display: inline-block;
-            background-color: var(--tr-text);
-            -webkit-mask-size: contain;
-            mask-size: contain;
-            -webkit-mask-repeat: no-repeat;
-            mask-repeat: no-repeat;
-            -webkit-mask-position: center;
-            mask-position: center;
-            flex-shrink: 0;
-        }
-        .xgi-nav-title {
-            font-size: 15.5px;
-            font-weight: 800;
-            letter-spacing: -0.015em;
-            color: var(--tr-text);
-            white-space: nowrap;
-        }
-        .tr-upd-meta {
-            font-size: 12px !important;
-            font-weight: 400 !important;
-            color: var(--tr-muted);
-            white-space: nowrap;
-            text-align: right;
-            display: flex;
-            align-items: center;
-            justify-content: flex-end;
-            gap: 4px;
-            width: 100%;
-            min-height: 30px !important;
-        }
-        .tr-upd-meta b { color: var(--tr-text); font-weight: 700 !important; font-size: 12px !important; }
-        .st-key-xgi_nav_bar [data-testid="stTextInputRootElement"] {
-            background: var(--tr-card-2) !important;
-            background-color: var(--tr-card-2) !important;
-            border: 1px solid var(--tr-border) !important;
-            border-radius: 7px !important;
-            box-shadow: none !important; outline: none !important;
-            min-height: 29px !important; height: 29px !important;
-            color: var(--tr-text) !important;
-        }
-        .st-key-xgi_nav_bar [data-testid="stTextInputRootElement"] > div,
-        .st-key-xgi_nav_bar [data-baseweb="input"],
-        .st-key-xgi_nav_bar [data-baseweb="base-input"] {
-            background: transparent !important; border: none !important;
-            box-shadow: none !important; outline: none !important; min-height: 0 !important;
-            padding-top: 0 !important; padding-bottom: 0 !important;
-        }
-        .st-key-xgi_nav_bar [data-testid="stTextInputRootElement"]:focus-within {
-            border-color: var(--tr-primary) !important;
-            box-shadow: 0 0 0 1px var(--tr-primary) !important;
-        }
-        .st-key-xgi_nav_bar input {
-            background: transparent !important; color: var(--tr-text) !important;
-            font-weight: 600 !important; font-size: 12px !important; caret-color: var(--tr-primary) !important;
-            padding: 2px 8px !important;
-        }
-        .st-key-xgi_nav_bar input::placeholder { color: var(--tr-muted) !important; opacity: 0.78 !important; font-size: 11.5px !important; }
-        .st-key-xgi_nav_bar [data-testid="stFormSubmitButton"] button {
-            display: inline-flex !important; align-items: center !important; justify-content: center !important;
-            border-radius: 7px !important; padding: 0 10px !important;
-            min-height: 29px !important; height: 29px !important;
-            font-size: 12px !important; font-weight: 700 !important; box-shadow: none !important;
-            background: var(--tr-card-2) !important; color: var(--tr-text) !important;
-            border: 1px solid var(--tr-border) !important;
-        }
-        .st-key-xgi_nav_bar [data-testid="stFormSubmitButton"] button:hover {
-            border-color: var(--tr-primary) !important; color: var(--tr-primary) !important;
-        }
-        .st-key-xgi_nav_bar button > div,
-        .st-key-xgi_nav_bar button [data-testid="stMarkdownContainer"],
-        .st-key-xgi_nav_bar button p {
-            display: flex !important; align-items: center !important; justify-content: center !important;
-            margin: 0 !important; padding: 0 !important; line-height: 1.2 !important;
-            font-size: 12px !important; font-weight: 700 !important;
-        }
-        @media (max-width: 640px) {
-            .st-key-xgi_nav_bar { padding: 6px 9px !important; }
-            .st-key-xgi_nav_bar > [data-testid="stVerticalBlock"] > [data-testid="stHorizontalBlock"] {
-                display: flex !important; flex-wrap: wrap !important; gap: 5px 8px !important;
-            }
-            .st-key-xgi_nav_bar > [data-testid="stVerticalBlock"] > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(1) {
-                order: 1 !important; flex: 1 1 auto !important; min-width: 0 !important; width: auto !important;
-            }
-            .st-key-xgi_nav_bar > [data-testid="stVerticalBlock"] > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(3) {
-                order: 2 !important; flex: 0 0 auto !important; width: auto !important; min-width: 0 !important;
-            }
-            .st-key-xgi_nav_bar > [data-testid="stVerticalBlock"] > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(2) {
-                order: 3 !important; flex: 1 1 100% !important; min-width: 100% !important;
-            }
-            .xgi-nav-title { font-size: 13.8px; }
-            .xgi-pl-emblem { width: 19px; height: 19px; }
-            .tr-upd-meta, .tr-upd-meta b { font-size: 10.5px !important; min-height: 24px !important; }
-            .st-key-xgi_nav_bar [data-testid="stForm"] [data-testid="stHorizontalBlock"] {
-                display: grid !important; grid-template-columns: 1fr auto auto !important; gap: 5px !important;
-            }
-            .st-key-xgi_nav_bar [data-testid="stForm"] [data-testid="stColumn"] {
-                min-width: 0 !important; width: auto !important;
-            }
-            .st-key-xgi_nav_bar [data-testid="stTextInputRootElement"] { min-height: 28px !important; height: 28px !important; }
-            .st-key-xgi_nav_bar [data-testid="stFormSubmitButton"] button,
-            .st-key-xgi_nav_bar button p { min-height: 28px !important; height: 28px !important; font-size: 11.2px !important; padding: 0 9px !important; }
         }
     </style>
     """,
@@ -467,6 +317,7 @@ def build_bundle(
     meta: dict,
     my_team_data: dict | None,
     my_team_err: str | None,
+    active_team_id: str,
     clear_swaps_nonce: int,
 ) -> dict:
     players_list: list[dict] = []
@@ -504,6 +355,7 @@ def build_bundle(
         "season_start": (win_data or {}).get("season_start") or "",
         "my_team": my_team_data,
         "my_team_error": my_team_err,
+        "active_team_id": active_team_id,
         "clear_swaps_nonce": clear_swaps_nonce,
         "updated_at": _format_updated_ts(meta.get("scraped_at")) or "—",
         "pl_icon": PL_ICON_URI,
@@ -712,7 +564,47 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     outline: none;
   }
   .inp:focus, .sel:focus { border-color: var(--primary); }
-  .inp-search { width: 185px; }
+  .inp-search { width: 170px; }
+  .tid-inline {
+    display: inline-flex;
+    align-items: center;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 2px;
+    gap: 2px;
+    height: 28px;
+  }
+  .tid-inline:focus-within { border-color: var(--primary); }
+  .tid-inline input {
+    border: none;
+    background: transparent;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 11.6px;
+    font-weight: 700;
+    width: 72px;
+    padding: 0 6px;
+    outline: none;
+    font-variant-numeric: tabular-nums;
+  }
+  .tid-inline input::placeholder { color: var(--muted); opacity: 0.8; font-weight: 600; }
+  .tid-btn {
+    border: none;
+    background: var(--card);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 6px;
+    cursor: pointer;
+    height: 22px;
+    line-height: 1;
+    border: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  .tid-btn:hover { border-color: var(--primary); color: var(--primary); }
 
   /* Collapsible More Filters */
   .more-box {
@@ -1020,6 +912,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .pill-btn { padding: 3.5px 7px; font-size: 10.8px; }
     .inp-search { width: 100%; flex: 1 1 130px; min-width: 0; font-size: 11.2px; padding: 4px 7px; }
     .sel { font-size: 11.2px; padding: 4px 6px; }
+    .tid-inline { height: 26px; }
+    .tid-inline input { width: 64px; font-size: 11px; padding: 0 5px; }
+    .tid-btn { height: 20px; padding: 1px 6px; font-size: 10.4px; }
     .chart-legend { padding: 6px 8px 0; font-size: 10px; }
     .chart-body { padding: 2px 4px 6px; }
     .xg-tip { min-width: 190px; max-width: 235px; padding: 7px 9px; font-size: 10.5px; }
@@ -1044,8 +939,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     const MY_TEAM = DATA.my_team || null;
     const MY_TEAM_ERR = DATA.my_team_error || null;
 
+    let swappedCount = 0;
     function buildMyTeamSet() {
       const s = new Set();
+      swappedCount = 0;
       if (!MY_TEAM || !Array.isArray(MY_TEAM.picks)) return s;
       const suffix = `${MY_TEAM.entry_id}_gw${MY_TEAM.picks_gw}`;
       const storeKey = `tr_swaps_v1_${suffix}`;
@@ -1056,6 +953,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const seenNonce = Number(localStorage.getItem(nonceKey) || "0");
         if (srvNonce > seenNonce) {
           localStorage.removeItem(storeKey);
+          localStorage.removeItem(`oa_cap_v1_${suffix}`);
           localStorage.setItem(nonceKey, String(srvNonce));
         } else {
           const raw = localStorage.getItem(storeKey);
@@ -1067,11 +965,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (!origId) return;
         const repId = swaps[String(origId)];
         const curId = (repId && PMAP[repId]) ? Number(repId) : origId;
+        if (curId !== origId) swappedCount++;
         s.add(curId);
       });
       return s;
     }
-    const MY_TEAM_SET = buildMyTeamSet();
+    let MY_TEAM_SET = buildMyTeamSet();
 
     const POS_COLORS = {
       GK: "#d97706",
@@ -1696,6 +1595,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       app.innerHTML = `
         ${MY_TEAM_ERR ? `<div class="banner-warn">Team ID error: ${esc(MY_TEAM_ERR)}</div>` : ""}
+        <section class="card nav-bar">
+          <div class="nav-left">
+            <span class="pl-emblem" style="-webkit-mask-image:url('${DATA.pl_icon}');mask-image:url('${DATA.pl_icon}');"></span>
+            <span class="nav-title">FPL xGI Rating Graph</span>
+            <span class="nav-count-pill tabular">${activeRows.length} players</span>
+          </div>
+          <div class="upd-meta">Updated: <b>${esc(DATA.updated_at)}</b></div>
+        </section>
 
         <section class="card toolbar">
           <div class="ctrl-row">
@@ -1744,6 +1651,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 ${clubs.map(c => `<option value="${esc(c)}" ${ui.club === c ? "selected" : ""}>${esc(c)}</option>`).join("")}
               </select>
               <input type="text" class="inp inp-search" id="inp-search" placeholder="Highlight / search..." value="${esc(ui.search)}" />
+              <div class="tid-inline" title="Enter FPL Manager ID (synced with Transfer Room &amp; Ownership Analysis)">
+                <input type="text" inputmode="numeric" id="inp-tid" placeholder="Team ID" value="${esc(DATA.active_team_id || "")}" />
+                <button type="button" class="tid-btn" id="btn-tid-load">Load</button>
+                ${swappedCount > 0 ? `<button type="button" class="tid-btn" id="btn-tid-reset" title="Clear ${swappedCount} simulated transfer(s)">↺</button>` : ""}
+              </div>
               ${MY_TEAM_SET.size > 0 ? `<button type="button" class="pill-btn ${ui.onlyMyTeam ? "myteam-on" : ""}" id="btn-myteam">My Team</button>` : ""}
               <button type="button" class="pill-btn ${ui.showMore ? "active" : ""}" id="btn-more">More Filters</button>
             </div>
@@ -1799,7 +1711,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
         <section class="card chart-card" id="chart-card-sec">
           <div class="section-hdr">
-            <span>Expected Goal Involvement vs Average Rating · ${esc(tfMeta.label)} · ${ui.scope === "pl" ? "Premier League Only" : "All Leagues"} (${activeRows.length} players)</span>
+            <span>Expected Goal Involvement vs Average Rating · ${esc(tfMeta.label)} · ${ui.scope === "pl" ? "Premier League Only" : "All Leagues"}</span>
             <span class="tabular">${ui.autoClean ? `Min ≥${minMins}m · Avg ≥${minAvg}m` : `Custom ≥${minMins}m`} · Hover / Tap dot</span>
           </div>
           <div class="chart-legend">
@@ -1908,6 +1820,32 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       });
       const myBtn = document.getElementById("btn-myteam");
       if (myBtn) myBtn.addEventListener("click", () => { ui.onlyMyTeam = !ui.onlyMyTeam; render(); });
+      const tidInp = document.getElementById("inp-tid");
+      const tidLoadBtn = document.getElementById("btn-tid-load");
+      const applyTeamId = () => {
+        if (!tidInp) return;
+        const raw = tidInp.value.trim();
+        if (raw && !/^\d+$/.test(raw)) { tidInp.focus(); return; }
+        try {
+          const url = new URL(window.parent.location.href);
+          url.searchParams.set("team_id", raw ? String(parseInt(raw, 10)) : "clear");
+          window.parent.location.href = url.toString();
+        } catch (_) {}
+      };
+      if (tidLoadBtn) tidLoadBtn.addEventListener("click", applyTeamId);
+      if (tidInp) tidInp.addEventListener("keydown", ev => { if (ev.key === "Enter") { ev.preventDefault(); applyTeamId(); } });
+      const tidRstBtn = document.getElementById("btn-tid-reset");
+      if (tidRstBtn && MY_TEAM) {
+        tidRstBtn.addEventListener("click", () => {
+          const suffix = `${MY_TEAM.entry_id}_gw${MY_TEAM.picks_gw}`;
+          try {
+            localStorage.removeItem(`tr_swaps_v1_${suffix}`);
+            localStorage.removeItem(`oa_cap_v1_${suffix}`);
+          } catch (_) {}
+          MY_TEAM_SET = buildMyTeamSet();
+          render();
+        });
+      }
       const moreBtn = document.getElementById("btn-more");
       if (moreBtn) moreBtn.addEventListener("click", () => { ui.showMore = !ui.showMore; render(); });
 
@@ -2118,73 +2056,26 @@ def main() -> None:
         st.error(f"Помилка завантаження даних: {e}")
         st.stop()
 
-    if "tr_team_id" not in st.session_state:
-        qp_tid = str(st.query_params.get("team_id", "") or "").strip()
-        st.session_state["tr_team_id"] = qp_tid if (qp_tid.isdigit() and int(qp_tid) > 0) else ""
-
-    if st.session_state.pop("xgi_clear_team_pending", False):
-        st.session_state["xgi_team_id_input"] = ""
-    elif st.session_state.get("_xgi_synced_tid") != st.session_state["tr_team_id"] or "xgi_team_id_input" not in st.session_state:
-        st.session_state["xgi_team_id_input"] = st.session_state["tr_team_id"]
-        st.session_state["_xgi_synced_tid"] = st.session_state["tr_team_id"]
-
-    updated_str = _format_updated_ts(meta.get("scraped_at")) or "—"
-    with st.container(key="xgi_nav_bar"):
-        c_title, c_team, c_upd = st.columns([2.5, 1.85, 1.05], vertical_alignment="center")
-        with c_title:
-            st.markdown(
-                f'<div class="xgi-nav-left"><span class="xgi-pl-emblem" style="-webkit-mask-image:url(\'{PL_ICON_URI}\');mask-image:url(\'{PL_ICON_URI}\');"></span><span class="xgi-nav-title">FPL xGI Rating Graph</span></div>',
-                unsafe_allow_html=True,
-            )
-        with c_team:
-            with st.form("xgi_team_form", clear_on_submit=False):
-                tc1, tc2, tc3 = st.columns([1.45, 0.60, 0.42], vertical_alignment="center")
-                with tc1:
-                    st.text_input(
-                        "Team ID",
-                        placeholder="Team ID (My Team)",
-                        label_visibility="collapsed",
-                        key="xgi_team_id_input",
-                    )
-                with tc2:
-                    load_team_clicked = st.form_submit_button("Load", type="secondary", width="stretch")
-                with tc3:
-                    clear_transfers_clicked = st.form_submit_button("↺", type="secondary", help="Clear simulated transfers across all FPL pages", width="stretch")
-        with c_upd:
-            st.markdown(f'<div class="tr-upd-meta">Updated: <b>{updated_str}</b></div>', unsafe_allow_html=True)
-
-    if clear_transfers_clicked:
-        st.session_state["tr_clear_swaps_nonce"] = int(st.session_state.get("tr_clear_swaps_nonce", 0)) + 1
-        st.rerun()
-    elif load_team_clicked:
-        cleaned = str(st.session_state.get("xgi_team_id_input", "") or "").strip()
-        if cleaned.isdigit() and int(cleaned) > 0:
-            st.session_state["tr_team_id"] = cleaned
-            st.session_state["_xgi_synced_tid"] = cleaned
-            st.session_state["oa_team_id_input"] = cleaned
-            st.session_state["tr_team_id_input"] = cleaned
-            st.session_state["xgi_team_err"] = None
-            st.query_params["team_id"] = cleaned
-            st.rerun()
-        elif cleaned:
-            st.session_state["xgi_team_err"] = "Please enter a valid numeric FPL Manager ID."
-            st.rerun()
-        else:
-            st.session_state["tr_team_id"] = ""
-            st.session_state["_xgi_synced_tid"] = ""
-            st.session_state["oa_team_id_input"] = ""
-            st.session_state["tr_team_id_input"] = ""
-            st.session_state["xgi_team_err"] = None
-            if "team_id" in st.query_params:
-                del st.query_params["team_id"]
-            st.rerun()
+    qp_tid = str(st.query_params.get("team_id", "") or "").strip()
+    if qp_tid == "clear":
+        st.session_state["tr_team_id"] = ""
+        st.session_state["oa_team_id_input"] = ""
+        st.session_state["tr_team_id_input"] = ""
+        st.session_state["xgi_team_err"] = None
+        if "team_id" in st.query_params:
+            del st.query_params["team_id"]
+    elif qp_tid.isdigit() and int(qp_tid) > 0:
+        st.session_state["tr_team_id"] = qp_tid
+        st.session_state["oa_team_id_input"] = qp_tid
+        st.session_state["tr_team_id_input"] = qp_tid
+        st.session_state["xgi_team_err"] = None
+    elif "tr_team_id" not in st.session_state:
+        st.session_state["tr_team_id"] = ""
 
     active_tid = str(st.session_state.get("tr_team_id", "") or "").strip()
     my_team_data = None
     my_team_err = st.session_state.get("xgi_team_err")
     if not my_team_err and active_tid.isdigit() and int(active_tid) > 0:
-        if st.query_params.get("team_id") != active_tid:
-            st.query_params["team_id"] = active_tid
         my_team_data, my_team_err = load_my_team(int(active_tid))
 
     bundle = build_bundle(
@@ -2194,6 +2085,7 @@ def main() -> None:
         meta,
         my_team_data,
         my_team_err,
+        active_tid,
         int(st.session_state.get("tr_clear_swaps_nonce", 0)),
     )
     html = HTML_TEMPLATE.replace("__BUNDLE_JSON__", json.dumps(bundle, ensure_ascii=False))
