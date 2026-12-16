@@ -68,6 +68,16 @@ def _inject_page_chrome_css() -> None:
     st.markdown(
         """
     <style>
+        :root {
+            --tr-card: #ffffff;
+            --tr-card-2: #f1f4f9;
+            --tr-border: rgba(49, 51, 63, 0.16);
+            --tr-text: #1e293b;
+            --tr-muted: #555867;
+            --tr-primary: #0284c7;
+            --tr-primary-fg: #ffffff;
+            --tr-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+        }
         html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
             overscroll-behavior: none !important;
         }
@@ -107,6 +117,96 @@ def _inject_page_chrome_css() -> None:
             width: 100% !important;
             border: none !important;
             background: transparent !important;
+        }
+        div[data-testid="stElementContainer"]:has(iframe[title="st.iframe"]) {
+            margin-top: -0.35rem !important;
+        }
+
+        /* Synced Team ID bar */
+        .st-key-xgi_ctrl_bar {
+            max-width: 1560px !important;
+            margin: 0 auto 4px auto !important;
+            background: var(--tr-card) !important;
+            border: 1px solid var(--tr-border) !important;
+            border-radius: 12px !important;
+            box-shadow: var(--tr-shadow) !important;
+            padding: 8px 12px !important;
+        }
+        .st-key-xgi_ctrl_bar [data-testid="stVerticalBlock"] { gap: 6px !important; }
+        .st-key-xgi_ctrl_bar [data-testid="stForm"] {
+            border: none !important; padding: 0 !important;
+            background: transparent !important; box-shadow: none !important;
+        }
+        .st-key-xgi_ctrl_bar [data-testid="stHorizontalBlock"] {
+            align-items: center !important; gap: 8px !important;
+        }
+        .st-key-xgi_ctrl_bar [data-testid="InputInstructions"] { display: none !important; }
+        .st-key-xgi_ctrl_bar [data-testid="stTextInputRootElement"] {
+            background: var(--tr-card-2) !important;
+            background-color: var(--tr-card-2) !important;
+            border: 1px solid var(--tr-border) !important;
+            border-radius: 8px !important;
+            box-shadow: none !important; outline: none !important;
+            min-height: 36px !important; height: 36px !important;
+            color: var(--tr-text) !important;
+        }
+        .st-key-xgi_ctrl_bar [data-testid="stTextInputRootElement"] > div,
+        .st-key-xgi_ctrl_bar [data-baseweb="input"],
+        .st-key-xgi_ctrl_bar [data-baseweb="base-input"] {
+            background: transparent !important; border: none !important;
+            box-shadow: none !important; outline: none !important; min-height: 0 !important;
+        }
+        .st-key-xgi_ctrl_bar [data-testid="stTextInputRootElement"]:focus-within {
+            border-color: var(--tr-primary) !important;
+            box-shadow: 0 0 0 1px var(--tr-primary) !important;
+        }
+        .st-key-xgi_ctrl_bar input {
+            background: transparent !important; color: var(--tr-text) !important;
+            font-weight: 600 !important; font-size: 13px !important; caret-color: var(--tr-primary) !important;
+        }
+        .st-key-xgi_ctrl_bar input::placeholder { color: var(--tr-muted) !important; opacity: 0.8 !important; }
+        .st-key-xgi_ctrl_bar [data-testid="stFormSubmitButton"] button {
+            display: inline-flex !important; align-items: center !important; justify-content: center !important;
+            border-radius: 8px !important; padding: 0 14px !important;
+            min-height: 36px !important; height: 36px !important;
+            font-size: 13px !important; font-weight: 700 !important; box-shadow: none !important;
+        }
+        .st-key-xgi_ctrl_bar button[kind*="primary"],
+        .st-key-xgi_ctrl_bar [data-testid="stBaseButton-primaryFormSubmit"] {
+            background: var(--tr-primary) !important; color: var(--tr-primary-fg) !important;
+            border: 1px solid var(--tr-primary) !important;
+        }
+        .st-key-xgi_ctrl_bar button[kind*="primary"] p,
+        .st-key-xgi_ctrl_bar [data-testid="stBaseButton-primaryFormSubmit"] p {
+            color: var(--tr-primary-fg) !important; font-weight: 700 !important;
+        }
+        .st-key-xgi_ctrl_bar button[kind*="secondary"],
+        .st-key-xgi_ctrl_bar [data-testid="stBaseButton-secondaryFormSubmit"] {
+            background: var(--tr-card-2) !important; color: var(--tr-muted) !important;
+            border: 1px solid var(--tr-border) !important;
+        }
+        .st-key-xgi_ctrl_bar button[kind*="secondary"]:hover,
+        .st-key-xgi_ctrl_bar [data-testid="stBaseButton-secondaryFormSubmit"]:hover {
+            color: var(--tr-text) !important; border-color: var(--tr-primary) !important;
+        }
+        .st-key-xgi_ctrl_bar button > div,
+        .st-key-xgi_ctrl_bar button [data-testid="stMarkdownContainer"],
+        .st-key-xgi_ctrl_bar button p {
+            display: flex !important; align-items: center !important; justify-content: center !important;
+            margin: 0 !important; padding: 0 !important; line-height: 1.3 !important;
+            font-size: 13px !important; font-weight: 700 !important;
+        }
+        @media (max-width: 640px) {
+            .st-key-xgi_ctrl_bar { padding: 7px 9px !important; }
+            .st-key-xgi_ctrl_bar [data-testid="stHorizontalBlock"] {
+                display: flex !important; flex-wrap: wrap !important; gap: 6px !important;
+            }
+            .st-key-xgi_ctrl_bar [data-testid="stColumn"]:nth-child(1) { flex: 1 1 100% !important; min-width: 100% !important; }
+            .st-key-xgi_ctrl_bar [data-testid="stColumn"]:nth-child(2),
+            .st-key-xgi_ctrl_bar [data-testid="stColumn"]:nth-child(3) { flex: 1 1 calc(50% - 4px) !important; min-width: 0 !important; }
+            .st-key-xgi_ctrl_bar [data-testid="stFormSubmitButton"] button,
+            .st-key-xgi_ctrl_bar button p { font-size: 12px !important; min-height: 32px !important; height: 32px !important; }
+            .st-key-xgi_ctrl_bar [data-testid="stTextInputRootElement"] { min-height: 34px !important; height: 34px !important; }
         }
     </style>
     """,
@@ -253,16 +353,24 @@ def load_xgi_windows() -> dict:
 
 
 @st.cache_data(ttl=120)
-def load_my_team_ids(entry_id: int) -> list[int]:
+def load_my_team(entry_id: int) -> tuple[dict | None, str | None]:
     try:
-        r = requests.get(f"{API_BASE}/fpl_my_team/{entry_id}", timeout=10)
+        r = requests.get(f"{API_BASE}/fpl_my_team/{entry_id}", timeout=12)
         if r.ok:
             data = r.json() or {}
-            picks = data.get("picks") or []
-            return [int(p["element"]) for p in picks if p.get("element")]
-    except Exception:
-        pass
-    return []
+            return {
+                "entry_id": int(data.get("entry_id") or entry_id),
+                "team_name": _safe_str(data.get("team_name")),
+                "picks_gw": _safe_int(data.get("picks_gw")),
+                "picks": data.get("picks") or [],
+            }, None
+        try:
+            detail = r.json().get("detail") or f"HTTP {r.status_code}"
+        except Exception:
+            detail = f"HTTP {r.status_code}"
+        return None, detail
+    except Exception as e:
+        return None, str(e)
 
 
 def _synthesize_fallback_windows(df: pd.DataFrame) -> dict:
@@ -307,7 +415,9 @@ def build_bundle(
     teams_meta: dict[str, dict],
     win_data: dict,
     meta: dict,
-    my_team_ids: list[int],
+    my_team_data: dict | None,
+    my_team_err: str | None,
+    clear_swaps_nonce: int,
 ) -> dict:
     players_list: list[dict] = []
     for _, r in df.iterrows():
@@ -342,7 +452,9 @@ def build_bundle(
         "teams": teams_meta,
         "windows": windows,
         "season_start": (win_data or {}).get("season_start") or "",
-        "my_team_ids": my_team_ids,
+        "my_team": my_team_data,
+        "my_team_error": my_team_err,
+        "clear_swaps_nonce": clear_swaps_nonce,
         "updated_at": _format_updated_ts(meta.get("scraped_at")) or "—",
         "pl_icon": PL_ICON_URI,
     }
@@ -745,6 +857,15 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     font-weight: 600;
   }
 
+  .banner-warn {
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: var(--amber-soft);
+    border: 1px solid rgba(217, 119, 6, 0.35);
+    color: var(--amber);
+    font-size: 12px;
+    font-weight: 700;
+  }
   /* Pinned banner */
   .pin-bar {
     display: flex;
@@ -870,7 +991,37 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     const PMAP = Object.fromEntries(PLAYERS.map(p => [p.id, p]));
     const TEAMS = DATA.teams || {};
     const WINDOWS = DATA.windows || {};
-    const MY_TEAM_SET = new Set((DATA.my_team_ids || []).map(Number));
+    const MY_TEAM = DATA.my_team || null;
+    const MY_TEAM_ERR = DATA.my_team_error || null;
+
+    function buildMyTeamSet() {
+      const s = new Set();
+      if (!MY_TEAM || !Array.isArray(MY_TEAM.picks)) return s;
+      const suffix = `${MY_TEAM.entry_id}_gw${MY_TEAM.picks_gw}`;
+      const storeKey = `tr_swaps_v1_${suffix}`;
+      const nonceKey = `tr_swaps_nonce_${suffix}`;
+      let swaps = {};
+      try {
+        const srvNonce = Number(DATA.clear_swaps_nonce || 0);
+        const seenNonce = Number(localStorage.getItem(nonceKey) || "0");
+        if (srvNonce > seenNonce) {
+          localStorage.removeItem(storeKey);
+          localStorage.setItem(nonceKey, String(srvNonce));
+        } else {
+          const raw = localStorage.getItem(storeKey);
+          if (raw) swaps = JSON.parse(raw) || {};
+        }
+      } catch (_) {}
+      MY_TEAM.picks.forEach(pk => {
+        const origId = Number(pk.element);
+        if (!origId) return;
+        const repId = swaps[String(origId)];
+        const curId = (repId && PMAP[repId]) ? Number(repId) : origId;
+        s.add(curId);
+      });
+      return s;
+    }
+    const MY_TEAM_SET = buildMyTeamSet();
 
     const POS_COLORS = {
       GK: "#d97706",
@@ -1032,14 +1183,29 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       ui.isLight = info.isLight;
 
       const r = document.documentElement.style;
+      const cardCol = info.isLight ? "#ffffff" : "#161b26";
+      const borderCol = info.isLight ? "rgba(49, 51, 63, 0.16)" : "rgba(250, 250, 250, 0.16)";
+      const mutedCol = info.isLight ? "#555867" : "#94a3b8";
+      const priCol = info.isLight ? "#0284c7" : "#38bdf8";
+      const priFg = info.isLight ? "#ffffff" : "#082f49";
       r.setProperty("--bg", info.bgStr);
       r.setProperty("--text", info.textStr);
       r.setProperty("--card-2", info.secStr);
-      r.setProperty("--card", info.isLight ? "#ffffff" : "#161b26");
-      r.setProperty("--border", info.isLight ? "rgba(49, 51, 63, 0.16)" : "rgba(250, 250, 250, 0.16)");
-      r.setProperty("--muted", info.isLight ? "#555867" : "#94a3b8");
-      r.setProperty("--primary", info.isLight ? "#0284c7" : "#38bdf8");
-      r.setProperty("--primary-fg", info.isLight ? "#ffffff" : "#082f49");
+      r.setProperty("--card", cardCol);
+      r.setProperty("--border", borderCol);
+      r.setProperty("--muted", mutedCol);
+      r.setProperty("--primary", priCol);
+      r.setProperty("--primary-fg", priFg);
+      try {
+        const pr = window.parent.document.documentElement.style;
+        pr.setProperty("--tr-card", cardCol);
+        pr.setProperty("--tr-card-2", info.secStr);
+        pr.setProperty("--tr-border", borderCol);
+        pr.setProperty("--tr-text", info.textStr);
+        pr.setProperty("--tr-muted", mutedCol);
+        pr.setProperty("--tr-primary", priCol);
+        pr.setProperty("--tr-primary-fg", priFg);
+      } catch (_) {}
       if (info.isLight) {
         r.setProperty("--green", "#059669");
         r.setProperty("--green-soft", "rgba(5, 150, 105, 0.13)");
@@ -1199,7 +1365,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const winW = window.innerWidth || 1200;
       const isMob = winW <= 640;
       const W = isMob ? Math.max(330, Math.round(winW - 22)) : Math.max(760, Math.min(1520, Math.round(winW - 56)));
-      const H = isMob ? Math.max(395, Math.min(480, Math.round(W * 1.12))) : Math.max(520, Math.min(660, Math.round(W * 0.46)));
+      const H = isMob ? Math.max(430, Math.min(520, Math.round(W * 1.18))) : Math.max(580, Math.min(735, Math.round(W * 0.51)));
       const PL = isMob ? 40 : 54;
       const PR = isMob ? 14 : 24;
       const PT = isMob ? 18 : 24;
@@ -1479,6 +1645,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const isMob = winW <= 640;
 
       app.innerHTML = `
+        ${MY_TEAM_ERR ? `<div class="banner-warn">Team ID error: ${esc(MY_TEAM_ERR)}</div>` : ""}
         <section class="card nav-bar">
           <div class="nav-left">
             <span class="pl-emblem" style="-webkit-mask-image:url('${DATA.pl_icon}');mask-image:url('${DATA.pl_icon}');"></span>
@@ -1909,12 +2076,76 @@ def main() -> None:
         st.error(f"Помилка завантаження даних: {e}")
         st.stop()
 
-    active_tid = str(st.session_state.get("tr_team_id") or st.query_params.get("team_id", "") or "").strip()
-    my_team_ids = load_my_team_ids(int(active_tid)) if (active_tid.isdigit() and int(active_tid) > 0) else []
+    if "tr_team_id" not in st.session_state:
+        qp_tid = str(st.query_params.get("team_id", "") or "").strip()
+        st.session_state["tr_team_id"] = qp_tid if (qp_tid.isdigit() and int(qp_tid) > 0) else ""
 
-    bundle = build_bundle(df_players, teams_meta, win_data, meta, my_team_ids)
+    if st.session_state.pop("xgi_clear_team_pending", False):
+        st.session_state["xgi_team_id_input"] = ""
+    elif st.session_state.get("_xgi_synced_tid") != st.session_state["tr_team_id"] or "xgi_team_id_input" not in st.session_state:
+        st.session_state["xgi_team_id_input"] = st.session_state["tr_team_id"]
+        st.session_state["_xgi_synced_tid"] = st.session_state["tr_team_id"]
+
+    with st.container(key="xgi_ctrl_bar"):
+        with st.form("xgi_team_form", clear_on_submit=False):
+            tc1, tc2, tc3 = st.columns([2.1, 0.85, 1.05], vertical_alignment="center")
+            with tc1:
+                st.text_input(
+                    "FPL Manager ID",
+                    placeholder="Enter FPL Manager ID to highlight My Team (e.g. 123456)",
+                    label_visibility="collapsed",
+                    key="xgi_team_id_input",
+                )
+            with tc2:
+                load_team_clicked = st.form_submit_button("Load Team", type="primary", width="stretch")
+            with tc3:
+                clear_transfers_clicked = st.form_submit_button("Clear Transfers", width="stretch")
+
+    if clear_transfers_clicked:
+        st.session_state["tr_clear_swaps_nonce"] = int(st.session_state.get("tr_clear_swaps_nonce", 0)) + 1
+        st.rerun()
+    elif load_team_clicked:
+        cleaned = str(st.session_state.get("xgi_team_id_input", "") or "").strip()
+        if cleaned.isdigit() and int(cleaned) > 0:
+            st.session_state["tr_team_id"] = cleaned
+            st.session_state["_xgi_synced_tid"] = cleaned
+            st.session_state["oa_team_id_input"] = cleaned
+            st.session_state["tr_team_id_input"] = cleaned
+            st.session_state["xgi_team_err"] = None
+            st.query_params["team_id"] = cleaned
+            st.rerun()
+        elif cleaned:
+            st.session_state["xgi_team_err"] = "Please enter a valid numeric FPL Manager ID."
+            st.rerun()
+        else:
+            st.session_state["tr_team_id"] = ""
+            st.session_state["_xgi_synced_tid"] = ""
+            st.session_state["oa_team_id_input"] = ""
+            st.session_state["tr_team_id_input"] = ""
+            st.session_state["xgi_team_err"] = None
+            if "team_id" in st.query_params:
+                del st.query_params["team_id"]
+            st.rerun()
+
+    active_tid = str(st.session_state.get("tr_team_id", "") or "").strip()
+    my_team_data = None
+    my_team_err = st.session_state.get("xgi_team_err")
+    if not my_team_err and active_tid.isdigit() and int(active_tid) > 0:
+        if st.query_params.get("team_id") != active_tid:
+            st.query_params["team_id"] = active_tid
+        my_team_data, my_team_err = load_my_team(int(active_tid))
+
+    bundle = build_bundle(
+        df_players,
+        teams_meta,
+        win_data,
+        meta,
+        my_team_data,
+        my_team_err,
+        int(st.session_state.get("tr_clear_swaps_nonce", 0)),
+    )
     html = HTML_TEMPLATE.replace("__BUNDLE_JSON__", json.dumps(bundle, ensure_ascii=False))
-    components.html(html, height=1350, scrolling=False)
+    components.html(html, height=1420, scrolling=False)
     _watch_data_updates(str(meta.get("scraped_at") or ""))
 
 
