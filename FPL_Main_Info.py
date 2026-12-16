@@ -1107,61 +1107,42 @@ HTML_TEMPLATE = r"""<!doctype html>
     line-height: 1.3;
   }
 
-  .sp-grid {
+  /* Set-Piece 2-Column Split Table */
+  .sp-split {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 9px;
-    padding: 11px 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .sp-card {
-    background: var(--card-2);
-    border: 1px solid var(--border);
-    border-radius: 9px;
-    padding: 9px 11px;
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-  }
-  .sp-hdr {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    padding-bottom: 5px;
-    border-bottom: 1px solid var(--border);
-    font-size: 12.6px;
-    font-weight: 800;
-    color: var(--text);
-  }
-  .sp-row {
-    display: flex;
-    align-items: flex-start;
-    gap: 6px;
-  }
-  .sp-k {
-    font-size: 9.4px;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--muted);
-    min-width: 24px;
-    padding-top: 2.5px;
-    flex-shrink: 0;
-  }
-  .sp-wrap { display: flex; flex-wrap: wrap; gap: 4px; }
+  .sp-half { min-width: 0; overflow-x: auto; }
+  .sp-half:first-child { border-right: 1px solid var(--border); }
+  table.sp-tbl th, table.sp-tbl td { padding: 6px 8px; }
+  table.sp-tbl th:first-child, table.sp-tbl td:first-child { padding-left: 12px; }
+  table.sp-tbl th:last-child, table.sp-tbl td:last-child { padding-right: 12px; }
+  .sp-wrap { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 3.5px; }
   .sp-chip {
     font-size: 10.6px;
     font-weight: 700;
     padding: 1.5px 6px;
     border-radius: 5px;
-    background: var(--card);
+    background: var(--card-2);
     border: 1px solid var(--border);
     color: var(--text);
+    white-space: nowrap;
   }
   .sp-chip-pk1 {
     background: var(--primary-soft);
     border-color: rgba(2, 132, 199, 0.35);
     color: var(--primary);
     font-weight: 800;
+  }
+  .sp-chip-more {
+    color: var(--muted);
+    font-weight: 700;
+    cursor: help;
+  }
+  .sp-taker {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--text);
   }
 
   .c-primary { color: var(--primary); }
@@ -1183,17 +1164,19 @@ HTML_TEMPLATE = r"""<!doctype html>
   @media (max-width: 1200px) {
     .inj-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
-  @media (max-width: 1120px) {
-    .sp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  }
   @media (max-width: 960px) {
     .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .grid-2 { grid-template-columns: 1fr; }
     .fx-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .sp-split { grid-template-columns: 1fr; }
+    .sp-half:first-child { border-right: none; border-bottom: 1px solid var(--border); }
   }
   @media (max-width: 640px) {
-    .inj-grid, .sp-grid { grid-template-columns: 1fr; gap: 6px; padding: 8px; }
-    .inj-card, .sp-card { padding: 7.5px 9px; gap: 4px; }
+    .inj-grid { grid-template-columns: 1fr; gap: 6px; padding: 8px; }
+    .inj-card { padding: 7.5px 9px; gap: 4px; }
+    table.sp-tbl th, table.sp-tbl td { padding: 5px 5px; }
+    .sp-chip { font-size: 9.6px; padding: 1px 4.5px; }
+    .sp-taker { font-size: 10.8px; }
     .hide-sm { display: none !important; }
     .nav-bar { padding: 7px 10px; gap: 6px; }
     .nav-title { font-size: 14.5px; }
@@ -1635,11 +1618,17 @@ HTML_TEMPLATE = r"""<!doctype html>
       // Bottom Card: Injuries or Set Pieces
       let bottomBodyHtml = "";
       if (ui.bottomTab === "inj") {
-        const injList = (DATA.flagged || []).filter(p => {
-          const isYou = MY_TEAM_SET.has(p.id);
-          if (ui.injScope === "you") return isYou;
-          return isYou || p.t100k >= 1.0 || p.sel >= 3.0;
-        }).slice(0, 24);
+        const allFlagged = DATA.flagged || [];
+        let injList;
+        if (ui.injScope === "you") {
+          injList = allFlagged.filter(p => MY_TEAM_SET.has(p.id));
+        } else {
+          const baseCount = allFlagged.filter(p => MY_TEAM_SET.has(p.id) || p.t100k >= 1.0 || p.sel >= 3.0).length;
+          const target = Math.min(24, Math.max(9, Math.ceil(baseCount / 3) * 3));
+          if (allFlagged.length >= target) injList = allFlagged.slice(0, target);
+          else if (allFlagged.length >= 3) injList = allFlagged.slice(0, Math.floor(allFlagged.length / 3) * 3);
+          else injList = allFlagged;
+        }
         bottomBodyHtml = injList.length ? `
           <div class="inj-grid">
             ${injList.map(p => {
@@ -1670,22 +1659,50 @@ HTML_TEMPLATE = r"""<!doctype html>
           </div>
         ` : `<div class="empty-box">${ui.injScope === "you" ? (MY_TEAM ? "No flagged players in your squad!" : "Enter your Team ID above to check squad injuries.") : "No relevant flagged players."}</div>`;
       } else {
-        const renderSpChips = (arr, isPk = false) => arr.length
-          ? arr.map(n => {
-              const isPrimaryPk = isPk && !String(n).endsWith("*");
-              return `<span class="sp-chip ${isPrimaryPk ? "sp-chip-pk1" : ""}">${esc(n)}</span>`;
-            }).join("")
-          : '<span class="c-muted" style="font-size:11px;">—</span>';
+        const renderPkHtml = (arr) => {
+          if (!arr || !arr.length) return '<span class="c-muted">—</span>';
+          const vis = arr.slice(0, 3);
+          const extra = arr.slice(3);
+          const chips = vis.map(n => {
+            const isPrimaryPk = !String(n).endsWith("*");
+            return `<span class="sp-chip ${isPrimaryPk ? "sp-chip-pk1" : ""}">${esc(n)}</span>`;
+          }).join("");
+          const moreChip = extra.length
+            ? `<span class="sp-chip sp-chip-more" title="${esc(arr.join(", "))}">+${extra.length}</span>`
+            : "";
+          return `<div class="sp-wrap">${chips}${moreChip}</div>`;
+        };
+        const renderTakerText = (arr) => (arr && arr.length)
+          ? `<span class="sp-taker">${esc(arr.join(", "))}</span>`
+          : '<span class="c-muted">—</span>';
+        const renderSpTable = (list) => `
+          <div class="sp-half">
+            <table class="mini-tbl sp-tbl">
+              <thead><tr>
+                <th class="l">Club</th>
+                <th class="l">Penalties</th>
+                <th class="l">Corners</th>
+                <th class="l">Free Kicks</th>
+              </tr></thead>
+              <tbody>
+                ${list.map(sp => `
+                  <tr>
+                    <td class="l"><div class="p-cell">${crestHTML(sp.team, 17)}<span class="p-name">${esc(TEAMS[sp.team]?.name || sp.team)}</span></div></td>
+                    <td class="l">${renderPkHtml(sp.pk || [])}</td>
+                    <td class="l">${renderTakerText(sp.ck || [])}</td>
+                    <td class="l">${renderTakerText(sp.fk || [])}</td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+        `;
+        const allSp = DATA.set_pieces || [];
+        const mid = Math.ceil(allSp.length / 2);
         bottomBodyHtml = `
-          <div class="sp-grid">
-            ${(DATA.set_pieces || []).map(sp => `
-              <div class="sp-card">
-                <div class="sp-hdr">${crestHTML(sp.team, 20)}<span>${esc(TEAMS[sp.team]?.name || sp.team)}</span></div>
-                <div class="sp-row"><span class="sp-k">PK</span><div class="sp-wrap">${renderSpChips(sp.pk || [], true)}</div></div>
-                <div class="sp-row"><span class="sp-k">CK</span><div class="sp-wrap">${renderSpChips(sp.ck || [], false)}</div></div>
-                <div class="sp-row"><span class="sp-k">FK</span><div class="sp-wrap">${renderSpChips(sp.fk || [], false)}</div></div>
-              </div>
-            `).join("")}
+          <div class="sp-split">
+            ${renderSpTable(allSp.slice(0, mid))}
+            ${renderSpTable(allSp.slice(mid))}
           </div>
         `;
       }
