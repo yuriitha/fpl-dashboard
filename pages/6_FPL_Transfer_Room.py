@@ -1139,9 +1139,75 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     align-items: center;
     gap: 6px;
   }
-  .act-sel {
-    max-width: 240px;
-    min-width: 165px;
+  .act-combo {
+    position: relative;
+    flex: 0 1 255px;
+    min-width: 185px;
+  }
+  .act-combo-inp {
+    width: 100%;
+    padding-right: 26px;
+  }
+  .act-combo-inp:focus {
+    border-color: var(--primary);
+  }
+  .act-combo-arrow {
+    position: absolute;
+    right: 9px;
+    top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+    color: var(--muted);
+    font-size: 10px;
+  }
+  .act-combo-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    min-width: 255px;
+    max-height: 270px;
+    overflow-y: auto;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: 0 10px 26px rgba(15, 23, 42, 0.16);
+    padding: 4px;
+    z-index: 60;
+    display: none;
+  }
+  .act-combo-opt {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 7px;
+    cursor: pointer;
+    font-size: 12px;
+  }
+  .act-combo-opt:hover, .act-combo-opt.hi {
+    background: var(--card-2);
+  }
+  .act-combo-left {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+  }
+  .act-combo-name {
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .act-combo-sub {
+    font-size: 10.5px;
+    color: var(--muted);
+    font-weight: 600;
+    white-space: nowrap;
   }
   .chip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .cmp-chip {
@@ -1221,7 +1287,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .chart-card { padding: 10px; gap: 10px; }
     .chart-head { flex-direction: column; align-items: stretch; gap: 7px; }
     .chip-row { width: 100%; }
-    .act-sel { flex: 1 1 150px; max-width: 100%; }
+    .act-combo { flex: 1 1 165px; max-width: 100%; min-width: 150px; }
+    .act-combo-menu { min-width: 100%; }
     .act-ctrl-bar { width: 100%; flex-direction: column; align-items: stretch; gap: 6px; }
     .act-spacer { display: none; }
     .hide-sm { display: none !important; }
@@ -2155,11 +2222,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const peakOut = primaryPts.reduce((mx, pt) => Math.max(mx, pt.outH), 0);
       const isFine = ui.actMode === "fine15";
 
-      const playerSelectOpts = [...PLAYERS]
-        .sort((a, b) => (b.in24 + b.out24) - (a.in24 + a.out24))
-        .map(p => `<option value="${p.id}">${esc(p.name)} (${esc(p.team)}) · Net ${fmtSignedInt(p.net24)}</option>`)
-        .join("");
-
       const chipsHtml = selIds.map((pid, idx) => {
         const p = PMAP[pid];
         return `
@@ -2240,10 +2302,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           <div class="chart-head">
             <div class="chip-row">
               ${chipsHtml}
-              <select class="sel act-sel" id="act-add-player">
-                <option value="">${selIds.length < 10 ? `+ Compare (${selIds.length}/10)` : "Max 10 players"}</option>
-                ${playerSelectOpts}
-              </select>
+              <div class="act-combo" id="act-combo">
+                <input type="text" class="inp act-combo-inp" id="act-add-input" autocomplete="off"
+                       placeholder="${selIds.length < 10 ? `+ Compare (${selIds.length}/10) · Search...` : "Max 10 players"}"
+                       ${selIds.length >= 10 ? "disabled" : ""} />
+                <span class="act-combo-arrow">▾</span>
+                <div class="act-combo-menu" id="act-combo-menu"></div>
+              </div>
             </div>
             <div class="act-ctrl-bar">
               <div class="ctrl-group mob-grid-3">
@@ -2415,15 +2480,74 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       document.querySelectorAll("[data-ltab]").forEach(btn => {
         btn.addEventListener("click", () => { ui.leadTab = btn.dataset.ltab; render(); });
       });
-      const actAdd = document.getElementById("act-add-player");
-      if (actAdd) {
-        actAdd.addEventListener("change", () => {
-          const pid = parseInt(actAdd.value, 10);
-          if (!pid) return;
-          if (!ui.actPlayers.includes(pid) && ui.actPlayers.length < 10) {
-            ui.actPlayers.push(pid);
+      const actInp = document.getElementById("act-add-input");
+      const actMenu = document.getElementById("act-combo-menu");
+      if (actInp && actMenu) {
+        const sortedPool = [...PLAYERS]
+          .filter(p => !ui.actPlayers.includes(p.id))
+          .sort((a, b) => (b.in24 + b.out24) - (a.in24 + a.out24));
+
+        const renderComboMenu = (query) => {
+          const q = String(query || "").trim().toLowerCase();
+          const matches = (q
+            ? sortedPool.filter(p =>
+                p.name.toLowerCase().includes(q) ||
+                p.full.toLowerCase().includes(q) ||
+                p.team.toLowerCase().includes(q)
+              )
+            : sortedPool
+          ).slice(0, 30);
+
+          if (matches.length === 0) {
+            actMenu.innerHTML = `<div style="padding:8px 10px;color:var(--muted);font-size:12px;">No matching players</div>`;
+          } else {
+            actMenu.innerHTML = matches.map((p, idx) => {
+              const netCls = p.net24 > 0 ? "c-green" : (p.net24 < 0 ? "c-red" : "c-muted");
+              return `
+                <div class="act-combo-opt ${idx === 0 && q ? "hi" : ""}" data-add-pid="${p.id}">
+                  <div class="act-combo-left">
+                    ${crestHTML(p.team, 16)}
+                    <div class="act-combo-name">${esc(p.name)}</div>
+                    <span class="act-combo-sub">${esc(p.team)} · £${p.cost.toFixed(1)}m</span>
+                  </div>
+                  <span class="tabular ${netCls}" style="font-weight:700;flex-shrink:0;">${fmtSignedInt(p.net24)}</span>
+                </div>
+              `;
+            }).join("");
           }
-          render();
+          actMenu.style.display = "block";
+          actMenu.querySelectorAll(".act-combo-opt[data-add-pid]").forEach(opt => {
+            opt.addEventListener("mousedown", ev => {
+              ev.preventDefault();
+              const pid = parseInt(opt.dataset.addPid, 10);
+              if (pid && !ui.actPlayers.includes(pid) && ui.actPlayers.length < 10) {
+                ui.actPlayers.push(pid);
+                render();
+              }
+            });
+          });
+        };
+
+        actInp.addEventListener("focus", () => renderComboMenu(actInp.value));
+        actInp.addEventListener("input", () => renderComboMenu(actInp.value));
+        actInp.addEventListener("keydown", ev => {
+          if (ev.key === "Escape") {
+            actMenu.style.display = "none";
+            actInp.blur();
+          } else if (ev.key === "Enter") {
+            ev.preventDefault();
+            const firstOpt = actMenu.querySelector(".act-combo-opt[data-add-pid]");
+            if (firstOpt) {
+              const pid = parseInt(firstOpt.dataset.addPid, 10);
+              if (pid && !ui.actPlayers.includes(pid) && ui.actPlayers.length < 10) {
+                ui.actPlayers.push(pid);
+                render();
+              }
+            }
+          }
+        });
+        actInp.addEventListener("blur", () => {
+          setTimeout(() => { actMenu.style.display = "none"; }, 120);
         });
       }
       document.querySelectorAll("[data-rm-pid]").forEach(btn => {
