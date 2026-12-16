@@ -1517,7 +1517,7 @@ HTML_TEMPLATE = r"""<!doctype html>
   }
   table.club-tbl th:first-child,
   table.club-tbl td:first-child {
-    width: 195px;
+    width: 155px;
   }
   table.club-tbl th, table.club-tbl td {
     padding: 7px 10px;
