@@ -2334,7 +2334,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           }
         }
         if (ex.is_empirical) {
-          scenarioNotes.push(`Емпірична оцінка ймовірності за сумарним xG та перекосом сили сторін (враховано асиметрію очок 5 vs 3).`);
+          scenarioNotes.push(`Пуассонівська оцінка за сумарним xG і фактичною частотою пенальті в турнірі (VAR-ера FotMob; враховано очки 5 vs 3).`);
         }
 
         const optsHtml = opts.map(o => {
