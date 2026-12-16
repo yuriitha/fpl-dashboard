@@ -1222,7 +1222,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       { key: "all", eoKey: null, label: "All", short: "All" },
     ];
 
-    const STORE_KEY = "fpl_ownership_analysis_ui_v1";
+    const STORE_KEY = "fpl_ownership_analysis_ui_v2";
     const ui = {
       isLight: true,
       themeSig: "",
@@ -1232,8 +1232,8 @@ HTML_TEMPLATE = r"""<!doctype html>
       pos: "ALL",
       club: "ALL",
       search: "",
-      sortCol: "diff",
-      sortAsc: true,
+      sortCol: "bench",
+      sortAsc: false,
       limit: 80,
       expandedId: null,
       clubScope: "total",  // mobile club view: total | atk | def
@@ -2167,7 +2167,7 @@ HTML_TEMPLATE = r"""<!doctype html>
           ui.limit = 80;
           if (ui.filter === "threats") { ui.sortCol = "diff"; ui.sortAsc = true; }
           else if (ui.filter === "diffs") { ui.sortCol = "diff"; ui.sortAsc = false; }
-          else if (ui.filter === "squad") { ui.sortCol = "bench"; ui.sortAsc = false; }
+          else { ui.sortCol = "bench"; ui.sortAsc = false; }
           saveUi();
           render();
         });
@@ -2178,6 +2178,7 @@ HTML_TEMPLATE = r"""<!doctype html>
           ui.filter = ui.filter === f ? "relevant" : f;
           if (ui.filter === "threats") { ui.sortCol = "diff"; ui.sortAsc = true; }
           else if (ui.filter === "diffs") { ui.sortCol = "diff"; ui.sortAsc = false; }
+          else { ui.sortCol = "bench"; ui.sortAsc = false; }
           saveUi();
           render();
         });
