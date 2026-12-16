@@ -1730,15 +1730,159 @@ HTML_TEMPLATE = r"""<!doctype html>
   table.tr-tbl tbody tr.p-row.h2h-you-row:hover,
   table.tr-tbl tbody tr.p-row.h2h-riv-row:hover { background: var(--card-2); }
 
-  @media (max-width: 640px) {
-    .h2h-vs-card { grid-template-columns: 1fr; padding: 9px 10px; gap: 7px; }
-    .h2h-side.right { text-align: left; align-items: flex-start; }
-    .h2h-side.right .h2h-side-sub { justify-content: flex-start; }
-    .h2h-vs-mid { flex-direction: row; justify-content: flex-start; gap: 8px; }
-    .h2h-side-name { font-size: 13px; }
-    .h2h-side-sub { font-size: 10.8px; }
-    .h2h-gw-body { padding: 8px 8px; }
+  .h2h-tbl-split {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding: 8px 10px;
+    align-items: start;
   }
+  .h2h-tbl-pane {
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    overflow: hidden;
+  }
+  table.h2h-tbl { table-layout: auto; }
+  table.h2h-tbl th, table.h2h-tbl td { padding: 4.5px 6px; font-size: 11.8px; }
+  table.h2h-tbl th:first-child, table.h2h-tbl td:first-child { padding-left: 8px; }
+  table.h2h-tbl th:last-child, table.h2h-tbl td:last-child { padding-right: 8px; }
+  table.h2h-tbl .p-cell { min-width: 0; gap: 6px; }
+  table.h2h-tbl .p-name { font-size: 11.8px; white-space: nowrap; }
+  table.h2h-tbl .p-sub { font-size: 10px; white-space: nowrap; }
+  table.h2h-tbl .own-wrap { min-width: 58px; gap: 2px; }
+  table.h2h-tbl .own-val { font-size: 11.5px; }
+  table.h2h-tbl .own-track { width: 54px; height: 4.5px; }
+
+  .h2h-pitch-wrap { padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+  .h2h-pitch-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    align-items: start;
+  }
+  @media (max-width: 820px) {
+    .h2h-pitch-grid { grid-template-columns: 1fr; }
+    .h2h-pitch-wrap { padding: 8px 8px; }
+  }
+  .h2h-pitch-col { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+  .h2h-pitch-hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 12px; font-weight: 800; padding: 0 2px;
+  }
+  .h2h-pitch {
+    position: relative;
+    border-radius: 12px;
+    border: 1px solid rgba(16, 185, 129, 0.34);
+    background: linear-gradient(180deg, rgba(16, 185, 129, 0.13) 0%, rgba(5, 150, 105, 0.21) 50%, rgba(16, 185, 129, 0.13) 100%);
+    padding: 10px 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow: hidden;
+  }
+  .h2h-pitch::before {
+    content: "";
+    position: absolute;
+    left: 8%; right: 8%; top: 50%;
+    height: 1px;
+    background: rgba(16, 185, 129, 0.28);
+    pointer-events: none;
+  }
+  .h2h-pitch::after {
+    content: "";
+    position: absolute;
+    left: 50%; top: 50%;
+    width: 68px; height: 68px;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    border: 1px solid rgba(16, 185, 129, 0.28);
+    pointer-events: none;
+  }
+  .h2h-pitch-row {
+    display: flex;
+    justify-content: center;
+    gap: 5px;
+    flex-wrap: nowrap;
+    position: relative;
+    z-index: 1;
+  }
+  .h2h-ptile {
+    flex: 1 1 0;
+    max-width: 106px;
+    min-width: 0;
+    border-radius: 8px;
+    background: var(--card);
+    border: 1.5px solid var(--border);
+    padding: 4px 4px 5px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 2px;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+    position: relative;
+  }
+  .h2h-ptile.is-diff-you { border-color: var(--primary); background: rgba(2, 132, 199, 0.10); }
+  .h2h-ptile.is-diff-riv { border-color: var(--amber); background: rgba(217, 119, 6, 0.11); }
+  .h2h-ptile-top { position: relative; display: flex; align-items: center; justify-content: center; min-height: 20px; }
+  .h2h-pcap {
+    position: absolute; top: -3px; right: -11px;
+    font-size: 8.5px; font-weight: 800; padding: 0 3.5px; border-radius: 999px;
+    background: var(--primary); color: var(--primary-fg); line-height: 1.35;
+  }
+  .h2h-ptile.is-diff-riv .h2h-pcap { background: var(--amber); }
+  .h2h-pname {
+    font-size: 10.6px; font-weight: 800; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; max-width: 100%; line-height: 1.15;
+  }
+  .h2h-pmeta { font-size: 9.2px; font-weight: 700; color: var(--muted); white-space: nowrap; line-height: 1.15; }
+  .h2h-bench-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+    padding: 6px;
+    border-radius: 9px;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+  }
+  .h2h-bench-strip .h2h-ptile { max-width: none; }
+
+  @media (max-width: 640px) {
+    .h2h-vs-card {
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      padding: 8px 9px;
+      gap: 6px;
+    }
+    .h2h-side.right { text-align: right; align-items: flex-end; }
+    .h2h-side.right .h2h-side-sub { justify-content: flex-end; }
+    .h2h-vs-mid { flex-direction: column; align-items: center; gap: 2px; }
+    .h2h-side-name { font-size: 12px; }
+    .h2h-side-sub { font-size: 10px; gap: 3px; }
+    .h2h-vs-badge { font-size: 9.5px; padding: 1.5px 7px; }
+    .h2h-pts-gap { font-size: 10.5px; }
+    .h2h-gw-body { padding: 8px 8px; }
+    .h2h-seg-mob {
+      display: grid !important;
+      grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+      width: 100% !important;
+    }
+    .h2h-seg-mob button { padding: 3px 4px !important; font-size: 10.5px !important; text-align: center; }
+    table.h2h-tbl th, table.h2h-tbl td { padding: 4px 2.5px; font-size: 10.4px; }
+    table.h2h-tbl th:first-child, table.h2h-tbl td:first-child { padding-left: 5px; }
+    table.h2h-tbl th:last-child, table.h2h-tbl td:last-child { padding-right: 5px; }
+    table.h2h-tbl .crest-ico { width: 15px !important; height: 15px !important; }
+    table.h2h-tbl .p-cell { gap: 4px; }
+    table.h2h-tbl .p-name { font-size: 10.5px; }
+    table.h2h-tbl .p-sub { font-size: 9.2px; }
+    table.h2h-tbl .own-wrap { min-width: 40px; gap: 2px; }
+    table.h2h-tbl .own-val { font-size: 10.2px; }
+    table.h2h-tbl .own-track { width: 38px; height: 4px; }
+    table.h2h-tbl .fix-cal-pill { font-size: 9.6px; padding: 1.5px 4px; }
+    .h2h-pname { font-size: 9.8px; }
+    .h2h-pmeta { font-size: 8.6px; }
+    .mob-inline { display: inline !important; }
+  }
+  .mob-inline { display: none; }
 </style>
 </head>
 <body>
@@ -1801,6 +1945,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       fixSortCol: "cal",
       fixSortAsc: false,
       fixExpandedClub: null,
+      h2hView: "table",       // table | pitch
       h2hFilter: "all",       // all | diffs | shared
       h2hPos: "ALL",          // ALL | GK | DEF | MID | FW
       h2hSortCol: "bench",
@@ -1835,6 +1980,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         }
         if (s.fixSortCol) ui.fixSortCol = s.fixSortCol;
         if (typeof s.fixSortAsc === "boolean") ui.fixSortAsc = s.fixSortAsc;
+        if (s.h2hView === "table" || s.h2hView === "pitch") ui.h2hView = s.h2hView;
         if (s.h2hFilter === "diffs" || s.h2hFilter === "shared" || s.h2hFilter === "all") ui.h2hFilter = s.h2hFilter;
         if (s.h2hPos) ui.h2hPos = s.h2hPos;
         if (s.h2hSortCol) ui.h2hSortCol = s.h2hSortCol;
@@ -1870,6 +2016,7 @@ HTML_TEMPLATE = r"""<!doctype html>
           fixExcludedGws: ui.fixExcludedGws,
           fixSortCol: ui.fixSortCol,
           fixSortAsc: ui.fixSortAsc,
+          h2hView: ui.h2hView,
           h2hFilter: ui.h2hFilter,
           h2hPos: ui.h2hPos,
           h2hSortCol: ui.h2hSortCol,
@@ -1884,6 +2031,12 @@ HTML_TEMPLATE = r"""<!doctype html>
       return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     }
     function fmtNum(n) { return Math.round(Number(n || 0)).toLocaleString("en-US"); }
+    function fmtCompactRank(n) {
+      const v = Number(n || 0);
+      if (v >= 1000000) return (v / 1000000).toFixed(1).replace(/\.0$/, "") + "M";
+      if (v >= 1000) return Math.round(v / 1000) + "k";
+      return String(Math.round(v));
+    }
     function fmtSignedPct(v, dp = 1) {
       const n = Number(v || 0);
       return (n > 0 ? "+" : (n < 0 ? "-" : "")) + Math.abs(n).toFixed(dp) + "%";
@@ -3627,24 +3780,28 @@ HTML_TEMPLATE = r"""<!doctype html>
       const fhWarnYou = MY_TEAM.free_hit_active ? `<span class="badge b-ml">FH GW${MY_TEAM.current_gw} → GW${MY_TEAM.picks_gw}</span>` : "";
       const fhWarnRiv = RIVAL_TEAM.free_hit_active ? `<span class="badge b-ml">FH GW${RIVAL_TEAM.current_gw} → GW${RIVAL_TEAM.picks_gw}</span>` : "";
 
+      const winW = window.innerWidth || 1200;
+      const isMob = winW <= 640;
+      const rankStr = t => isMob ? fmtCompactRank(t.overall_rank) : fmtNum(t.overall_rank);
+
       const matchupCard = `
         <div class="card h2h-vs-card">
           <div class="h2h-side">
             <span class="h2h-side-tag c-primary"><span class="h2h-dot-you"></span>You ${fhWarnYou}</span>
             <div class="h2h-side-name">${esc(MY_TEAM.team_name)}</div>
             <div class="h2h-side-sub">
-              ${flagHTML(MY_TEAM.region_code, MY_TEAM.region_name, 14)}${esc(MY_TEAM.manager_name)} · OR ${fmtNum(MY_TEAM.overall_rank)} · <b class="tabular">${fmtNum(MY_TEAM.overall_points)} pts</b>
+              ${flagHTML(MY_TEAM.region_code, MY_TEAM.region_name, isMob ? 12 : 14)}${esc(MY_TEAM.manager_name)} · OR ${rankStr(MY_TEAM)} · <b class="tabular">${fmtNum(MY_TEAM.overall_points)} pts</b>
             </div>
           </div>
           <div class="h2h-vs-mid">
             <span class="h2h-vs-badge">VS</span>
-            <span class="h2h-pts-gap tabular ${ptsGap >= 0 ? "c-green" : "c-red"}">${ptsGap >= 0 ? "+" : "-"}${fmtNum(Math.abs(ptsGap))} pts</span>
+            <span class="h2h-pts-gap tabular ${ptsGap >= 0 ? "c-green" : "c-red"}">${ptsGap >= 0 ? "+" : "-"}${fmtNum(Math.abs(ptsGap))}<span class="hide-sm"> pts</span></span>
           </div>
           <div class="h2h-side right">
             <span class="h2h-side-tag" style="color:var(--amber);"><span class="h2h-dot-riv"></span>Rival ${fhWarnRiv}</span>
             <div class="h2h-side-name">${esc(RIVAL_TEAM.team_name)}</div>
             <div class="h2h-side-sub">
-              ${flagHTML(RIVAL_TEAM.region_code, RIVAL_TEAM.region_name, 14)}${esc(RIVAL_TEAM.manager_name)} · OR ${fmtNum(RIVAL_TEAM.overall_rank)} · <b class="tabular">${fmtNum(RIVAL_TEAM.overall_points)} pts</b>
+              ${flagHTML(RIVAL_TEAM.region_code, RIVAL_TEAM.region_name, isMob ? 12 : 14)}${esc(RIVAL_TEAM.manager_name)} · OR ${rankStr(RIVAL_TEAM)} · <b class="tabular">${fmtNum(RIVAL_TEAM.overall_points)} pts</b>
             </div>
           </div>
         </div>
@@ -3743,22 +3900,24 @@ HTML_TEMPLATE = r"""<!doctype html>
         return `<th class="sortable ${cls}" data-h2h-sort="${col}">${lbl}${arr}</th>`;
       };
 
-      const pRowsHtml = pFiltered.length ? pFiltered.map(r => {
+      const buildH2HRowsHtml = list => list.length ? list.map(r => {
         const p = r.p;
         const rowCls = (r.yHas && !r.rHas) ? "h2h-you-row" : ((!r.yHas && r.rHas) ? "h2h-riv-row" : "h2h-sh-row");
         const yBadge = r.yHas ? (myBadgeHtml(p.id) || `<span class="badge b-xi">XI</span>`) : `<span class="c-muted">—</span>`;
         const rBadge = r.rHas ? (rivalBadgeHtml(p.id) || `<span class="badge b-bench">R</span>`) : `<span class="c-muted">—</span>`;
         const bw = Math.max(0, Math.min(100, r.bp));
         const calText = ctx.isFdr
-          ? `${r.calVal.toFixed(2)} ${r.pAtk ? "Att" : "Def"}`
-          : (r.pAtk ? `${r.calVal.toFixed(2)} xG` : `${r.calVal.toFixed(1)}% CS`);
+          ? (isMob ? r.calVal.toFixed(2) : `${r.calVal.toFixed(2)} ${r.pAtk ? "Att" : "Def"}`)
+          : (r.pAtk
+              ? (isMob ? `${r.calVal.toFixed(1)}xG` : `${r.calVal.toFixed(2)} xG`)
+              : (isMob ? `${r.calVal.toFixed(0)}%` : `${r.calVal.toFixed(1)}% CS`));
         const avgRef = r.pAtk ? (ctx.isFdr ? 1.0 : 1.35) : (ctx.isFdr ? 1.0 : 28.0);
         const eCls = calEaseClass(r.calVal, avgRef);
         return `
           <tr class="p-row ${rowCls}">
             <td>
               <div class="p-cell">
-                ${crestHTML(p.team, 18)}
+                ${crestHTML(p.team, isMob ? 15 : 17)}
                 <div class="p-meta">
                   <div class="p-name">${esc(p.name)}</div>
                   <div class="p-sub">${esc(p.team)} · ${esc(p.pos)} · £${p.cost.toFixed(1)}m</div>
@@ -3777,6 +3936,83 @@ HTML_TEMPLATE = r"""<!doctype html>
           </tr>
         `;
       }).join("") : `<tr><td colspan="5"><div class="empty-box">No matching players for current filter.</div></td></tr>`;
+
+      const benchColLbl = (isMob && meta.isMl) ? "ML %" : (meta.short + " %");
+      const calColLbl = isMob ? "Cal" : (ctx.isFdr ? "Cal FDR" : "Cal / GW");
+      const buildH2HTableHtml = list => `
+        <table class="tr-tbl h2h-tbl">
+          <thead>
+            <tr>
+              ${hth("name", "Player")}
+              ${hth("you", "You", "ctr")}
+              ${hth("rival", isMob ? "Riv" : "Rival", "ctr")}
+              ${hth("bench", benchColLbl, "ctr")}
+              ${hth("cal", calColLbl, "ctr")}
+            </tr>
+          </thead>
+          <tbody>${buildH2HRowsHtml(list)}</tbody>
+        </table>
+      `;
+
+      const renderPitchSide = (label, dotCls, titleColor, teamObj, sqMap, lvMap, otherSqMap, isRivalSide) => {
+        const picksSrc = (effectiveMode === "eo") ? lvMap : sqMap;
+        const posOrder = ["GK", "DEF", "MID", "FW"];
+        const xiGroups = { GK: [], DEF: [], MID: [], FW: [] };
+        const benchList = [];
+
+        Object.entries(sqMap || {}).forEach(([idStr, pk]) => {
+          const p = PMAP[Number(idStr)];
+          if (!p) return;
+          const posNum = Number(pk.position || 99);
+          const lv = lvMap[Number(idStr)] || pk;
+          const calObj = getPlayerCalVal(p);
+          const bp = benchPctFor(p, meta);
+          const isDiff = !otherSqMap[p.id];
+          const tile = { p, pk, lv, posNum, bp, calObj, isDiff };
+          if (posNum <= 11 && xiGroups[p.pos]) xiGroups[p.pos].push(tile);
+          else benchList.push(tile);
+        });
+
+        posOrder.forEach(k => xiGroups[k].sort((a, b) => a.posNum - b.posNum));
+        benchList.sort((a, b) => a.posNum - b.posNum);
+
+        const renderTile = t => {
+          const diffCls = t.isDiff ? (isRivalSide ? "is-diff-riv" : "is-diff-you") : "";
+          const capTxt = (t.lv && t.lv.is_captain)
+            ? (Number(t.lv.multiplier) >= 3 ? "TC" : "C")
+            : ((t.lv && t.lv.is_vice_captain) ? "VC" : "");
+          const calShort = ctx.isFdr
+            ? t.calObj.val.toFixed(2)
+            : (t.calObj.pAtk ? `${t.calObj.val.toFixed(1)}xG` : `${t.calObj.val.toFixed(0)}%`);
+          return `
+            <div class="h2h-ptile ${diffCls}" title="${esc(t.p.name)} · ${t.bp.toFixed(1)}% · ${calShort}">
+              <div class="h2h-ptile-top">
+                ${crestHTML(t.p.team, isMob ? 17 : 20)}
+                ${capTxt ? `<span class="h2h-pcap">${capTxt}</span>` : ""}
+              </div>
+              <div class="h2h-pname">${esc(t.p.name)}</div>
+              <div class="h2h-pmeta tabular">${t.bp.toFixed(0)}% · ${calShort}</div>
+            </div>
+          `;
+        };
+
+        const rowsHtml = posOrder.map(k => `
+          <div class="h2h-pitch-row">
+            ${xiGroups[k].map(renderTile).join("")}
+          </div>
+        `).join("");
+
+        return `
+          <div class="h2h-pitch-col">
+            <div class="h2h-pitch-hdr">
+              <span style="display:inline-flex;align-items:center;gap:5px;${titleColor}"><span class="${dotCls}"></span>${esc(label)}: ${esc(teamObj.team_name)}</span>
+              <span class="tabular c-muted" style="font-size:11px;">${fmtNum(teamObj.overall_points)} pts</span>
+            </div>
+            <div class="h2h-pitch">${rowsHtml}</div>
+            <div class="h2h-bench-strip">${benchList.map(renderTile).join("")}</div>
+          </div>
+        `;
+      };
 
       // GW-by-GW calendar series (Optimal 1 GK + 10 Outfield per GW, averaged per starting player in group)
       const gwSeries = gwPicks.map(d => ({
@@ -3877,6 +4113,29 @@ HTML_TEMPLATE = r"""<!doctype html>
         return html;
       }).join("");
 
+      const isDeskSplit = (!isMob && winW >= 1024 && pFiltered.length > 6);
+      const midIdx = isDeskSplit ? Math.ceil(pFiltered.length / 2) : pFiltered.length;
+      const squadCompBodyHtml = (ui.h2hView === "pitch")
+        ? `
+          <div class="h2h-pitch-wrap">
+            <div class="h2h-legend">
+              <span class="h2h-leg-item"><span class="h2h-dot-you"></span>Your Differential</span>
+              <span class="h2h-leg-item"><span class="h2h-dot-riv"></span>Rival Differential</span>
+              <span class="c-muted" style="font-size:10.5px;">Values: ${esc(meta.short)}% · ${ctx.isFdr ? "Cal FDR" : "Cal / GW"}</span>
+            </div>
+            <div class="h2h-pitch-grid">
+              ${renderPitchSide("You", "h2h-dot-you", "color:var(--primary);", MY_TEAM, squadPickMap, livePickMap, rivalSquadMap, false)}
+              ${renderPitchSide("Rival", "h2h-dot-riv", "color:var(--amber);", RIVAL_TEAM, rivalSquadMap, rivalLiveMap, squadPickMap, true)}
+            </div>
+          </div>
+        `
+        : (isDeskSplit
+            ? `<div class="h2h-tbl-split">
+                 <div class="h2h-tbl-pane">${buildH2HTableHtml(pFiltered.slice(0, midIdx))}</div>
+                 <div class="h2h-tbl-pane">${buildH2HTableHtml(pFiltered.slice(midIdx))}</div>
+               </div>`
+            : `<div class="tbl-wrap">${buildH2HTableHtml(pFiltered)}</div>`);
+
       return `
         ${renderToolbarHtml(meta)}
         ${rivWarn}
@@ -3886,39 +4145,32 @@ HTML_TEMPLATE = r"""<!doctype html>
 
         <div class="card tbl-card">
           <div class="section-hdr">
-            <span>Squad Comparison · Player by Player</span>
-            <span class="tabular">${pFiltered.length} players · ${esc(meta.short)} (${effectiveMode === "eo" ? "EO%" : "Squad%"})</span>
-          </div>
-          <div class="toolbar" style="border:none;border-bottom:1px solid var(--border);border-radius:0;box-shadow:none;padding:8px 12px;">
-            <div style="display:flex;align-items:center;justify-content:flex-start;gap:6px 12px;flex-wrap:wrap;width:100%;">
-              <div class="ctrl-group">
-                <div class="seg">
-                  <button type="button" class="${ui.h2hFilter === "all" ? "active" : ""}" data-h2h-filter="all">All (${unionRowsAll.length})</button>
-                  <button type="button" class="${ui.h2hFilter === "diffs" ? "active" : ""}" data-h2h-filter="diffs">Differentials (${diffsCount})</button>
-                  <button type="button" class="${ui.h2hFilter === "shared" ? "active" : ""}" data-h2h-filter="shared">Shared (${sharedRowsCount})</button>
-                </div>
-              </div>
-              <div class="ctrl-group">
-                ${["ALL","GK","DEF","MID","FW"].map(pos =>
-                  `<button type="button" class="pill-btn ${ui.h2hPos === pos ? "active" : ""}" data-h2h-pos="${pos}">${pos === "ALL" ? "All Pos" : pos}</button>`
-                ).join("")}
+            <span>Squad Comparison<span class="hide-sm"> · ${ui.h2hView === "pitch" ? "Pitch View" : "Player by Player"}</span></span>
+            <div class="ctrl-group" style="gap:8px;">
+              <span class="tabular hide-sm">${pFiltered.length} players · ${esc(meta.short)} (${effectiveMode === "eo" ? "EO%" : "Squad%"})</span>
+              <div class="seg" style="text-transform:none;letter-spacing:0;">
+                <button type="button" class="${ui.h2hView === "table" ? "active" : ""}" data-h2h-view="table">Table</button>
+                <button type="button" class="${ui.h2hView === "pitch" ? "active" : ""}" data-h2h-view="pitch">Pitch</button>
               </div>
             </div>
           </div>
-          <div class="tbl-wrap">
-            <table class="tr-tbl">
-              <thead>
-                <tr>
-                  ${hth("name", "Player")}
-                  ${hth("you", "You", "ctr")}
-                  ${hth("rival", "Rival", "ctr")}
-                  ${hth("bench", meta.short + " %", "ctr")}
-                  ${hth("cal", ctx.isFdr ? "Cal FDR" : "Cal / GW", "ctr")}
-                </tr>
-              </thead>
-              <tbody>${pRowsHtml}</tbody>
-            </table>
-          </div>
+          ${ui.h2hView === "table" ? `
+            <div class="toolbar" style="border:none;border-bottom:1px solid var(--border);border-radius:0;box-shadow:none;padding:7px 10px;">
+              <div style="display:flex;align-items:center;justify-content:flex-start;gap:6px 12px;flex-wrap:wrap;width:100%;">
+                <div class="seg h2h-seg-mob">
+                  <button type="button" class="${ui.h2hFilter === "all" ? "active" : ""}" data-h2h-filter="all">All (${unionRowsAll.length})</button>
+                  <button type="button" class="${ui.h2hFilter === "diffs" ? "active" : ""}" data-h2h-filter="diffs"><span class="hide-sm">Differentials</span><span class="mob-inline">Diffs</span> (${diffsCount})</button>
+                  <button type="button" class="${ui.h2hFilter === "shared" ? "active" : ""}" data-h2h-filter="shared">Shared (${sharedRowsCount})</button>
+                </div>
+                <div class="ctrl-group mob-grid-5">
+                  ${["ALL","GK","DEF","MID","FW"].map(pos =>
+                    `<button type="button" class="pill-btn ${ui.h2hPos === pos ? "active" : ""}" data-h2h-pos="${pos}">${pos === "ALL" ? "All Pos" : pos}</button>`
+                  ).join("")}
+                </div>
+              </div>
+            </div>
+          ` : ""}
+          ${squadCompBodyHtml}
         </div>
 
         <div class="h2h-cal-grid">
@@ -4236,6 +4488,13 @@ HTML_TEMPLATE = r"""<!doctype html>
         tr.addEventListener("click", () => {
           const code = tr.dataset.fclub;
           ui.fixExpandedClub = (ui.fixExpandedClub === code) ? null : code;
+          render();
+        });
+      });
+      document.querySelectorAll("[data-h2h-view]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          ui.h2hView = btn.dataset.h2hView;
+          saveUi();
           render();
         });
       });
