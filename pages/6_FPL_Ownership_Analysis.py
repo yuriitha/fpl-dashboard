@@ -1511,14 +1511,13 @@ HTML_TEMPLATE = r"""<!doctype html>
     font-size: 10.5px; font-weight: 800; color: var(--muted);
     text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap;
   }
-  .fix-top-row {
+  .fix-controls-row {
     display: flex; align-items: center; justify-content: flex-start;
-    gap: 6px 14px; flex-wrap: wrap;
+    gap: 7px 12px; flex-wrap: wrap; width: 100%;
   }
-  .fix-horizon-row {
-    display: flex; align-items: center; justify-content: flex-start;
-    gap: 6px 14px; flex-wrap: wrap;
-    padding-top: 7px; border-top: 1px solid var(--border);
+  .fix-grp-main,
+  .fix-grp-horizon {
+    display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap;
   }
   .fix-range-wrap {
     display: inline-flex; align-items: center; gap: 6px;
@@ -1650,12 +1649,25 @@ HTML_TEMPLATE = r"""<!doctype html>
 
   @media (max-width: 640px) {
     .fix-chart-body { padding: 8px 8px; }
-    .fix-top-row .fix-lbl { display: none; }
-    .fix-top-row .seg button { padding: 3px 7px; font-size: 10.3px; }
-    .fix-range-wrap { width: 100%; justify-content: space-between; padding: 3px 7px; }
+    .fix-controls-row { gap: 6px; }
+    .fix-grp-main {
+      width: 100%; flex-wrap: nowrap; justify-content: space-between; gap: 5px;
+    }
+    .fix-grp-main .fix-lbl { display: none; }
+    .fix-grp-main .seg button { padding: 3px 8px; font-size: 10.5px; }
+    .fix-grp-horizon {
+      width: 100%; flex-wrap: nowrap; gap: 5px;
+    }
+    .fix-grp-horizon .fix-lbl { display: none; }
+    .fix-grp-horizon .seg button { padding: 2.5px 5.5px; font-size: 10px; }
+    .fix-range-wrap {
+      flex: 1; min-width: 0; width: auto; justify-content: space-between;
+      padding: 2px 6px; gap: 4px;
+    }
     .fix-range-wrap .fix-lbl { display: none; }
-    .fix-range-box { flex: 1; width: auto; min-width: 110px; }
-    .fix-range-val { min-width: 68px; font-size: 10.5px; }
+    .fix-step { padding: 1.5px 5px; font-size: 9.8px; }
+    .fix-range-box { flex: 1; width: auto; min-width: 56px; }
+    .fix-range-val { min-width: auto; font-size: 10px; }
     .fix-insp-card { padding: 7px 8px; }
     .fix-insp-club { font-size: 12px; }
     .fix-insp-stats { font-size: 10.8px; gap: 5px; }
@@ -3149,43 +3161,43 @@ HTML_TEMPLATE = r"""<!doctype html>
         ${renderToolbarHtml(meta)}
         <div class="card toolbar">
           <div class="fix-ctrl-stack">
-            <div class="fix-top-row">
-              <div class="ctrl-group">
-                <span class="fix-lbl">Group</span>
+            <div class="fix-controls-row">
+              <div class="fix-grp-main">
+                <div class="ctrl-group">
+                  <span class="fix-lbl">Group</span>
+                  <div class="seg">
+                    <button type="button" class="${ctx.isAtk ? "active" : ""}" data-fgrp="atk">Attack<span class="hide-sm"> (MID+FWD)</span></button>
+                    <button type="button" class="${!ctx.isAtk ? "active" : ""}" data-fgrp="def">Defense<span class="hide-sm"> (DEF+GK)</span></button>
+                  </div>
+                </div>
                 <div class="seg">
-                  <button type="button" class="${ctx.isAtk ? "active" : ""}" data-fgrp="atk">Attack (MID+FWD)</button>
-                  <button type="button" class="${!ctx.isAtk ? "active" : ""}" data-fgrp="def">Defense (DEF+GK)</button>
+                  <button type="button" class="${!ctx.isFdr ? "active" : ""}" data-fmet="abs"><span class="hide-sm">Abs (</span>${ctx.isAtk ? "xG" : "CS%"}<span class="hide-sm">)</span></button>
+                  <button type="button" class="${ctx.isFdr ? "active" : ""}" data-fmet="fdr"><span class="hide-sm">Pure </span>FDR</button>
                 </div>
               </div>
-              <div class="ctrl-group">
-                <div class="seg">
-                  <button type="button" class="${!ctx.isFdr ? "active" : ""}" data-fmet="abs">Abs (${ctx.isAtk ? "xG" : "CS%"})</button>
-                  <button type="button" class="${ctx.isFdr ? "active" : ""}" data-fmet="fdr">Pure FDR</button>
-                </div>
-              </div>
-            </div>
 
-            <div class="fix-horizon-row">
-              <div class="ctrl-group">
-                <span class="fix-lbl">Horizon</span>
-                <div class="seg">
-                  <button type="button" class="${isP4 ? "active" : ""}" data-fpreset="4">4</button>
-                  <button type="button" class="${isP6 ? "active" : ""}" data-fpreset="6">6</button>
-                  <button type="button" class="${isP8 ? "active" : ""}" data-fpreset="8">8</button>
-                  <button type="button" class="${isPRest ? "active" : ""}" data-fpreset="rest">Rest</button>
+              <div class="fix-grp-horizon">
+                <div class="ctrl-group">
+                  <span class="fix-lbl">Horizon</span>
+                  <div class="seg">
+                    <button type="button" class="${isP4 ? "active" : ""}" data-fpreset="4">4</button>
+                    <button type="button" class="${isP6 ? "active" : ""}" data-fpreset="6">6</button>
+                    <button type="button" class="${isP8 ? "active" : ""}" data-fpreset="8">8</button>
+                    <button type="button" class="${isPRest ? "active" : ""}" data-fpreset="rest">Rest</button>
+                  </div>
                 </div>
-              </div>
-              <div class="fix-range-wrap" id="fix-range-wrap" data-min="${ctx.minGw}" data-max="${ctx.maxGw}">
-                <span class="fix-lbl">Gameweeks</span>
-                <button type="button" class="fix-step" data-fshift="-1" ${ctx.startGw <= ctx.minGw ? "disabled" : ""} title="Shift window 1 GW earlier">◀</button>
-                <div class="fix-range-box">
-                  <div class="fix-range-rail"></div>
-                  <div class="fix-range-fill" id="fix-range-fill" style="left:${leftPct.toFixed(2)}%;width:${Math.max(0, rightPct - leftPct).toFixed(2)}%;"></div>
-                  <input type="range" id="rng-fix-start" class="fix-range-input" min="${ctx.minGw}" max="${ctx.maxGw}" step="1" value="${ctx.startGw}" aria-label="Start Gameweek" style="z-index:${ctx.startGw >= ctx.maxGw ? 4 : 3};" />
-                  <input type="range" id="rng-fix-end" class="fix-range-input" min="${ctx.minGw}" max="${ctx.maxGw}" step="1" value="${ctx.endGw}" aria-label="End Gameweek" style="z-index:${ctx.startGw >= ctx.maxGw ? 3 : 4};" />
+                <div class="fix-range-wrap" id="fix-range-wrap" data-min="${ctx.minGw}" data-max="${ctx.maxGw}">
+                  <span class="fix-lbl">Gameweeks</span>
+                  <button type="button" class="fix-step" data-fshift="-1" ${ctx.startGw <= ctx.minGw ? "disabled" : ""} title="Shift window 1 GW earlier">◀</button>
+                  <div class="fix-range-box">
+                    <div class="fix-range-rail"></div>
+                    <div class="fix-range-fill" id="fix-range-fill" style="left:${leftPct.toFixed(2)}%;width:${Math.max(0, rightPct - leftPct).toFixed(2)}%;"></div>
+                    <input type="range" id="rng-fix-start" class="fix-range-input" min="${ctx.minGw}" max="${ctx.maxGw}" step="1" value="${ctx.startGw}" aria-label="Start Gameweek" style="z-index:${ctx.startGw >= ctx.maxGw ? 4 : 3};" />
+                    <input type="range" id="rng-fix-end" class="fix-range-input" min="${ctx.minGw}" max="${ctx.maxGw}" step="1" value="${ctx.endGw}" aria-label="End Gameweek" style="z-index:${ctx.startGw >= ctx.maxGw ? 3 : 4};" />
+                  </div>
+                  <button type="button" class="fix-step" data-fshift="1" ${ctx.endGw >= ctx.maxGw ? "disabled" : ""} title="Shift window 1 GW later">▶</button>
+                  <span class="fix-range-val" id="fix-range-val">${rangeTxt}</span>
                 </div>
-                <button type="button" class="fix-step" data-fshift="1" ${ctx.endGw >= ctx.maxGw ? "disabled" : ""} title="Shift window 1 GW later">▶</button>
-                <span class="fix-range-val" id="fix-range-val">${rangeTxt}</span>
               </div>
             </div>
 
