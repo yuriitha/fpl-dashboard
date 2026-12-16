@@ -1973,6 +1973,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       h2hView: "pitch",       // pitch | table
       h2hFilter: "all",       // all | diffs | shared
       h2hPos: "ALL",          // ALL | GK | DEF | MID | FW
+      h2hPtsMode: "gap",      // gap | gw
       h2hSortCol: "bench",
       h2hSortAsc: false,
       h2hClubSortCol: "cal",
@@ -2008,6 +2009,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         if (s.h2hView === "table" || s.h2hView === "pitch") ui.h2hView = s.h2hView;
         if (s.h2hFilter === "diffs" || s.h2hFilter === "shared" || s.h2hFilter === "all") ui.h2hFilter = s.h2hFilter;
         if (s.h2hPos) ui.h2hPos = s.h2hPos;
+        if (s.h2hPtsMode === "gap" || s.h2hPtsMode === "gw") ui.h2hPtsMode = s.h2hPtsMode;
         if (s.h2hSortCol) ui.h2hSortCol = s.h2hSortCol;
         if (typeof s.h2hSortAsc === "boolean") ui.h2hSortAsc = s.h2hSortAsc;
         if (s.h2hClubSortCol) ui.h2hClubSortCol = s.h2hClubSortCol;
@@ -2044,6 +2046,7 @@ HTML_TEMPLATE = r"""<!doctype html>
           h2hView: ui.h2hView,
           h2hFilter: ui.h2hFilter,
           h2hPos: ui.h2hPos,
+          h2hPtsMode: ui.h2hPtsMode,
           h2hSortCol: ui.h2hSortCol,
           h2hSortAsc: ui.h2hSortAsc,
           h2hClubSortCol: ui.h2hClubSortCol,
@@ -3835,31 +3838,116 @@ HTML_TEMPLATE = r"""<!doctype html>
         ? Math.max(320, Math.round(winW - 26))
         : (winW >= 1024 ? Math.max(520, Math.round(winW * 0.50)) : Math.max(520, Math.round(winW - 40)));
       const H = isMob ? 235 : 275;
-      const PL = isMob ? 38 : 48, PR = 18, PT = 24, PB = 30;
+      const PL = isMob ? 38 : 48, PR = 28, PT = 26, PB = 30;
       const PW = W - PL - PR;
       const PH = H - PT - PB;
-
-      const ptsVals = [];
-      gws.forEach(g => {
-        if (yMap[g]) ptsVals.push(Number(yMap[g].total_points || 0));
-        if (rMap[g]) ptsVals.push(Number(rMap[g].total_points || 0));
-      });
-      const rawMin = ptsVals.length ? Math.min(...ptsVals) : 0;
-      const rawMax = ptsVals.length ? Math.max(...ptsVals) : 100;
-      const yMin = Math.max(0, Math.floor((rawMin - 20) / 50) * 50);
-      const yMax = Math.max(yMin + 100, Math.ceil((rawMax + 35) / 50) * 50);
-      const ySpan = Math.max(1, yMax - yMin);
-
       const n = gws.length;
+
+      if (ui.h2hPtsMode === "gw") {
+        // Paired GW points bars
+        const vals = [];
+        gws.forEach(g => {
+          if (yMap[g]) vals.push(Number(yMap[g].points || 0));
+          if (rMap[g]) vals.push(Number(rMap[g].points || 0));
+        });
+        const yMax = Math.max(40, ...(vals.length ? vals : [60])) * 1.18;
+        const sy = v => PT + PH - (Math.max(0, v) / yMax) * PH;
+
+        let gridHtml = "";
+        for (let i = 0; i <= 4; i++) {
+          const v = (yMax * i) / 4;
+          const py = sy(v);
+          gridHtml += `<line x1="${PL}" y1="${py.toFixed(1)}" x2="${PL + PW}" y2="${py.toFixed(1)}" stroke="currentColor" stroke-opacity="0.09" shape-rendering="crispEdges" />`;
+          gridHtml += `<text x="${PL - 6}" y="${(py + 3.5).toFixed(1)}" text-anchor="end" font-size="${isMob ? 9.5 : 10.5}" font-weight="600" fill="var(--muted)">${Math.round(v)}</text>`;
+        }
+
+        const slotW = PW / Math.max(1, n);
+        const barW = Math.max(3.5, Math.min(16, slotW * 0.34));
+        const gap = Math.max(1.5, Math.min(4, slotW * 0.08));
+        let barsHtml = "";
+
+        gws.forEach((g, idx) => {
+          const yh = yMap[g];
+          const rh = rMap[g];
+          const yPts = yh ? Number(yh.points || 0) : 0;
+          const rPts = rh ? Number(rh.points || 0) : 0;
+          const cx = PL + slotW * (idx + 0.5);
+          const x1 = cx - gap * 0.5 - barW;
+          const x2 = cx + gap * 0.5;
+          const y1 = sy(yPts), h1 = Math.max(2, PT + PH - y1);
+          const y2 = sy(rPts), h2 = Math.max(2, PT + PH - y2);
+          const yC = yChipByGw[g] ? yChipByGw[g].join("+") : "";
+          const rC = rChipByGw[g] ? rChipByGw[g].join("+") : "";
+          const tip = `GW${g} · GW Pts: You ${yPts}${yC ? " (" + yC + ")" : ""} vs Rival ${rPts}${rC ? " (" + rC + ")" : ""}`;
+
+          const chipOnBar = (chipTxt, bx, by, colorCss) => {
+            if (!chipTxt) return "";
+            const pw = Math.max(18, chipTxt.length * 6.5 + 6);
+            const pyPos = Math.max(PT + 8, by - 9);
+            return `<rect x="${(bx + barW / 2 - pw / 2).toFixed(1)}" y="${(pyPos - 7).toFixed(1)}" width="${pw}" height="12.5" rx="6" fill="${colorCss}" /><text x="${(bx + barW / 2).toFixed(1)}" y="${(pyPos + 2).toFixed(1)}" text-anchor="middle" font-size="8" font-weight="800" fill="#fff">${esc(chipTxt)}</text>`;
+          };
+
+          const showLbl = !(n > 14 && idx % 2 === 1 && idx !== n - 1);
+          barsHtml += `
+            <g>
+              <title>${esc(tip)}</title>
+              <rect x="${x1.toFixed(1)}" y="${y1.toFixed(1)}" width="${barW.toFixed(1)}" height="${h1.toFixed(1)}" rx="2.5" fill="var(--primary)" fill-opacity="0.92" />
+              <rect x="${x2.toFixed(1)}" y="${y2.toFixed(1)}" width="${barW.toFixed(1)}" height="${h2.toFixed(1)}" rx="2.5" fill="var(--amber)" fill-opacity="0.90" />
+              ${chipOnBar(yC, x1, y1, "var(--primary)")}
+              ${chipOnBar(rC, x2, y2, "var(--amber)")}
+              ${showLbl ? `<text x="${cx.toFixed(1)}" y="${PT + PH + 16}" text-anchor="middle" font-size="${isMob ? 9 : 10}" font-weight="700" fill="var(--muted)">${n > 14 ? g : "GW" + g}</text>` : ""}
+            </g>
+          `;
+        });
+
+        return `
+          <svg class="h2h-gw-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="GW-by-GW Points and Chips">
+            ${gridHtml}
+            <line x1="${PL}" y1="${PT + PH}" x2="${PL + PW}" y2="${PT + PH}" stroke="var(--border)" stroke-width="1" shape-rendering="crispEdges" />
+            ${barsHtml}
+          </svg>
+        `;
+      }
+
+      // Default mode: Cumulative Points Gap (You - Rival) with split area fill & chip markers
+      const gapPts = [];
+      gws.forEach((g, idx) => {
+        const yh = yMap[g];
+        const rh = rMap[g];
+        if (!yh || !rh) return;
+        const yTot = Number(yh.total_points || 0);
+        const rTot = Number(rh.total_points || 0);
+        gapPts.push({
+          g, idx, gap: yTot - rTot, yTot, rTot,
+          yPts: Number(yh.points || 0), rPts: Number(rh.points || 0),
+          yC: yChipByGw[g] ? yChipByGw[g].join("+") : "",
+          rC: rChipByGw[g] ? rChipByGw[g].join("+") : "",
+        });
+      });
+
+      if (!gapPts.length) {
+        return `<div class="empty-box" style="padding:18px;">Both managers need GW history to plot points gap.</div>`;
+      }
+
+      const gVals = gapPts.map(d => d.gap);
+      const minG = Math.min(0, ...gVals);
+      const maxG = Math.max(0, ...gVals);
+      const padG = Math.max(12, Math.round((maxG - minG) * 0.22));
+      const yMin = Math.floor((minG - padG) / 10) * 10;
+      const yMax = Math.ceil((maxG + padG) / 10) * 10;
+      const ySpan = Math.max(20, yMax - yMin);
+
       const sx = idx => n === 1 ? (PL + PW / 2) : (PL + (idx / (n - 1)) * PW);
-      const sy = v => PT + PH - ((Math.max(yMin, v) - yMin) / ySpan) * PH;
+      const sy = v => PT + PH - ((v - yMin) / ySpan) * PH;
+      const zeroY = sy(0);
 
       let gridHtml = "";
       for (let i = 0; i <= 4; i++) {
-        const v = yMin + (ySpan * i) / 4;
+        const v = Math.round(yMin + (ySpan * i) / 4);
         const py = sy(v);
-        gridHtml += `<line x1="${PL}" y1="${py.toFixed(1)}" x2="${PL + PW}" y2="${py.toFixed(1)}" stroke="currentColor" stroke-opacity="0.09" shape-rendering="crispEdges" />`;
-        gridHtml += `<text x="${PL - 6}" y="${(py + 3.5).toFixed(1)}" text-anchor="end" font-size="${isMob ? 9.5 : 10.5}" font-weight="600" fill="var(--muted)">${Math.round(v)}</text>`;
+        gridHtml += `<line x1="${PL}" y1="${py.toFixed(1)}" x2="${PL + PW}" y2="${py.toFixed(1)}" stroke="currentColor" stroke-opacity="0.08" shape-rendering="crispEdges" />`;
+        const lbl = v > 0 ? `+${v}` : String(v);
+        gridHtml += `<text x="${PL - 6}" y="${(py + 3.5).toFixed(1)}" text-anchor="end" font-size="${isMob ? 9.5 : 10.5}" font-weight="600" fill="var(--muted)">${lbl}</text>`;
       }
 
       const xLabelsHtml = gws.map((g, idx) => {
@@ -3867,61 +3955,65 @@ HTML_TEMPLATE = r"""<!doctype html>
         return `<text x="${sx(idx).toFixed(1)}" y="${PT + PH + 16}" text-anchor="middle" font-size="${isMob ? 9 : 10}" font-weight="700" fill="var(--muted)">${n > 14 ? g : "GW" + g}</text>`;
       }).join("");
 
-      const youPtsArr = [];
-      const rivPtsArr = [];
+      const lineCoords = gapPts.map(d => `${sx(d.idx).toFixed(1)},${sy(d.gap).toFixed(1)}`);
+      const firstX = sx(gapPts[0].idx).toFixed(1);
+      const lastX = sx(gapPts[gapPts.length - 1].idx).toFixed(1);
+      const areaCoords = `${firstX},${zeroY.toFixed(1)} ${lineCoords.join(" ")} ${lastX},${zeroY.toFixed(1)}`;
+
       let nodesHtml = "";
+      gapPts.forEach((d, i) => {
+        const px = sx(d.idx);
+        const py = sy(d.gap);
+        const isPos = d.gap >= 0;
+        const dotColor = isPos ? "var(--primary)" : "var(--amber)";
+        const dotR = (d.yC || d.rC || i === gapPts.length - 1) ? 4.2 : 2.8;
+        const chipList = [];
+        if (d.yC) chipList.push(`You: ${d.yC}`);
+        if (d.rC) chipList.push(`Rival: ${d.rC}`);
+        const tip = `GW${d.g} · Gap ${d.gap >= 0 ? "+" : ""}${d.gap} pts · GW: ${d.yPts} vs ${d.rPts} · Total: ${d.yTot} vs ${d.rTot}${chipList.length ? " · " + chipList.join(", ") : ""}`;
 
-      gws.forEach((g, idx) => {
-        const px = sx(idx);
-        const yh = yMap[g];
-        const rh = rMap[g];
-        const yTot = yh ? Number(yh.total_points || 0) : null;
-        const rTot = rh ? Number(rh.total_points || 0) : null;
-        if (yTot !== null) youPtsArr.push(`${px.toFixed(1)},${sy(yTot).toFixed(1)}`);
-        if (rTot !== null) rivPtsArr.push(`${px.toFixed(1)},${sy(rTot).toFixed(1)}`);
-
-        const yC = yChipByGw[g] ? yChipByGw[g].join("+") : "";
-        const rC = rChipByGw[g] ? rChipByGw[g].join("+") : "";
-        const tipParts = [`GW${g}`];
-        if (yh) tipParts.push(`You: ${yh.total_points} pts (+${yh.points}${yC ? ", " + yC : ""})`);
-        if (rh) tipParts.push(`Rival: ${rh.total_points} pts (+${rh.points}${rC ? ", " + rC : ""})`);
-        if (yh && rh) {
-          const d = yh.total_points - rh.total_points;
-          tipParts.push(`Gap: ${d >= 0 ? "+" : ""}${d}`);
-        }
-        const tip = tipParts.join(" · ");
-
-        const drawDotAndChip = (tot, chipTxt, colorCss, textFg, isYou) => {
-          if (tot === null) return "";
-          const py = sy(tot);
-          const dotR = chipTxt ? 4.4 : 2.8;
-          let chipSvg = "";
-          if (chipTxt) {
-            const bothClose = (yTot !== null && rTot !== null && Math.abs(sy(yTot) - sy(rTot)) < 22);
-            const yOff = (bothClose && !isYou) ? 16 : -14;
-            const pillY = Math.max(PT + 9, Math.min(PT + PH - 6, py + yOff));
-            const pw = Math.max(22, chipTxt.length * 7 + 8);
-            chipSvg = `
-              <rect x="${(px - pw / 2).toFixed(1)}" y="${(pillY - 8).toFixed(1)}" width="${pw}" height="14" rx="7" fill="${colorCss}" />
-              <text x="${px.toFixed(1)}" y="${(pillY + 2.2).toFixed(1)}" text-anchor="middle" font-size="8.8" font-weight="800" fill="${textFg}">${esc(chipTxt)}</text>
-            `;
-          }
+        const renderChipPill = (txt, colorCss, yOff) => {
+          if (!txt) return "";
+          const pillY = Math.max(PT + 9, Math.min(PT + PH - 6, py + yOff));
+          const pw = Math.max(22, txt.length * 7 + 8);
           return `
-            <circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${dotR}" fill="${colorCss}" stroke="var(--card)" stroke-width="1.3" />
-            ${chipSvg}
+            <rect x="${(px - pw / 2).toFixed(1)}" y="${(pillY - 7.5).toFixed(1)}" width="${pw}" height="14" rx="7" fill="${colorCss}" />
+            <text x="${px.toFixed(1)}" y="${(pillY + 2.5).toFixed(1)}" text-anchor="middle" font-size="8.8" font-weight="800" fill="#ffffff">${esc(txt)}</text>
           `;
         };
 
-        nodesHtml += `<g><title>${esc(tip)}</title>${drawDotAndChip(rTot, rC, "var(--amber)", "#ffffff", false)}${drawDotAndChip(yTot, yC, "var(--primary)", "#ffffff", true)}</g>`;
+        const endLabel = (i === gapPts.length - 1)
+          ? `<text x="${(px + 6).toFixed(1)}" y="${(py + 3.5).toFixed(1)}" text-anchor="start" font-size="10.5" font-weight="800" fill="${dotColor}">${d.gap >= 0 ? "+" : ""}${d.gap}</text>`
+          : "";
+
+        nodesHtml += `
+          <g>
+            <title>${esc(tip)}</title>
+            <circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${dotR}" fill="${dotColor}" stroke="var(--card)" stroke-width="1.3" />
+            ${renderChipPill(d.yC, "var(--primary)", -14)}
+            ${renderChipPill(d.rC, "var(--amber)", 15)}
+            ${endLabel}
+          </g>
+        `;
       });
 
       return `
-        <svg class="h2h-gw-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Season Points and Chips Progression">
+        <svg class="h2h-gw-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Cumulative Points Gap and Chips">
+          <defs>
+            <clipPath id="h2hGapPosClip">
+              <rect x="${PL}" y="${PT}" width="${PW}" height="${Math.max(0, zeroY - PT).toFixed(1)}" />
+            </clipPath>
+            <clipPath id="h2hGapNegClip">
+              <rect x="${PL}" y="${zeroY.toFixed(1)}" width="${PW}" height="${Math.max(0, PT + PH - zeroY).toFixed(1)}" />
+            </clipPath>
+          </defs>
           ${gridHtml}
+          <polygon points="${areaCoords}" fill="rgba(2, 132, 199, 0.16)" clip-path="url(#h2hGapPosClip)" />
+          <polygon points="${areaCoords}" fill="rgba(217, 119, 6, 0.16)" clip-path="url(#h2hGapNegClip)" />
+          <line x1="${PL}" y1="${zeroY.toFixed(1)}" x2="${PL + PW}" y2="${zeroY.toFixed(1)}" stroke="var(--muted)" stroke-width="1.3" stroke-dasharray="4 3" stroke-opacity="0.7" shape-rendering="crispEdges" />
           <line x1="${PL}" y1="${PT + PH}" x2="${PL + PW}" y2="${PT + PH}" stroke="var(--border)" stroke-width="1" shape-rendering="crispEdges" />
           ${xLabelsHtml}
-          ${rivPtsArr.length >= 2 ? `<polyline fill="none" stroke="var(--amber)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" points="${rivPtsArr.join(" ")}" />` : ""}
-          ${youPtsArr.length >= 2 ? `<polyline fill="none" stroke="var(--primary)" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" points="${youPtsArr.join(" ")}" />` : ""}
+          ${gapPts.length >= 2 ? `<polyline fill="none" stroke="var(--text)" stroke-opacity="0.78" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" points="${lineCoords.join(" ")}" />` : ""}
           ${nodesHtml}
         </svg>
       `;
@@ -4402,8 +4494,14 @@ HTML_TEMPLATE = r"""<!doctype html>
 
             <div class="card tbl-card h2h-gw-card">
               <div class="section-hdr">
-                <span>Season Points &amp; Chips</span>
-                <span class="tabular">${fmtNum(MY_TEAM.overall_points)} vs ${fmtNum(RIVAL_TEAM.overall_points)} pts</span>
+                <span>${ui.h2hPtsMode === "gap" ? "Points Gap (You − Rival) &amp; Chips" : "GW Points &amp; Chips"}</span>
+                <div class="ctrl-group" style="gap:8px;">
+                  <span class="tabular hide-sm">${fmtNum(MY_TEAM.overall_points)} vs ${fmtNum(RIVAL_TEAM.overall_points)} pts</span>
+                  <div class="seg" style="text-transform:none;letter-spacing:0;">
+                    <button type="button" class="${ui.h2hPtsMode === "gap" ? "active" : ""}" data-h2h-pmode="gap">Gap (Δ)</button>
+                    <button type="button" class="${ui.h2hPtsMode === "gw" ? "active" : ""}" data-h2h-pmode="gw">GW Pts</button>
+                  </div>
+                </div>
               </div>
               <div class="h2h-gw-body">
                 <div class="h2h-chips-bar">
@@ -4732,6 +4830,13 @@ HTML_TEMPLATE = r"""<!doctype html>
       document.querySelectorAll("[data-h2h-view]").forEach(btn => {
         btn.addEventListener("click", () => {
           ui.h2hView = btn.dataset.h2hView;
+          saveUi();
+          render();
+        });
+      });
+      document.querySelectorAll("[data-h2h-pmode]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          ui.h2hPtsMode = btn.dataset.h2hPmode;
           saveUi();
           render();
         });
