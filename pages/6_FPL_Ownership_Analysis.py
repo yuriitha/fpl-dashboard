@@ -65,6 +65,7 @@ PL_COLOR_OVERRIDES = {
 TABS = [
     ("players", "Player Ownership"),
     ("clubs", "Club Exposure"),
+    ("fixtures", "Fixture Exposure"),
 ]
 TAB_KEYS = [t[0] for t in TABS]
 
@@ -424,8 +425,8 @@ def _inject_page_chrome_css() -> None:
             }
             .st-key-oa_tabs_row [data-testid="stHorizontalBlock"] {
                 display: grid !important;
-                grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-                gap: 5px !important;
+                grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+                gap: 4px !important;
             }
             .st-key-oa_tabs_row [data-testid="stColumn"],
             .st-key-oa_tabs_row [data-testid="stVerticalBlock"],
@@ -441,14 +442,14 @@ def _inject_page_chrome_css() -> None:
                 align-items: center !important;
                 justify-content: center !important;
                 text-align: center !important;
-                padding: 0 6px !important;
+                padding: 0 4px !important;
                 min-height: 28px !important;
                 height: 28px !important;
-                font-size: 11px !important;
+                font-size: 10.3px !important;
                 line-height: 1.3 !important;
             }
             .st-key-oa_tabs_row button p {
-                font-size: 11px !important;
+                font-size: 10.3px !important;
                 line-height: 1.3 !important;
             }
             .tr-upd-meta {
@@ -760,6 +761,90 @@ def build_players_payload(df: pd.DataFrame) -> tuple[list[dict], bool]:
             "t500k_eo": _safe_float(r.get("top_500k_eo"), 0.0, 1),
         })
     return players, has_global_eo
+
+
+@st.cache_data(ttl=300)
+def load_fixtures_model_df() -> pd.DataFrame:
+    try:
+        return pd.read_parquet(f"{API_BASE}/fpl_fixtures_model")
+    except Exception:
+        for lp in [
+            os.path.join(_ROOT_DIR, "streamlit", "fpl_fixtures_model.parquet"),
+            os.path.join(LOCAL_STREAMLIT_DIR, "fpl_fixtures_model.parquet"),
+        ]:
+            if os.path.exists(lp):
+                try:
+                    return pd.read_parquet(lp)
+                except Exception:
+                    pass
+    return pd.DataFrame()
+
+
+def build_fixtures_calendar_payload(df_fix: pd.DataFrame) -> dict:
+    if df_fix is None or df_fix.empty or "event" not in df_fix.columns:
+        return {"next_gw": 16, "max_gw": 38, "by_team": {}}
+
+    df = df_fix.copy()
+    df["event_num"] = pd.to_numeric(df["event"], errors="coerce")
+    df = df[df["event_num"].notna() & (df["event_num"] > 0)].copy()
+    if df.empty:
+        return {"next_gw": 16, "max_gw": 38, "by_team": {}}
+
+    df["event_num"] = df["event_num"].astype(int)
+    events = sorted(df["event_num"].unique().tolist())
+    max_gw = int(max(events))
+
+    if "finished" in df.columns:
+        fin_series = df["finished"].fillna(False).astype(bool)
+    else:
+        fin_series = pd.Series(False, index=df.index)
+    df["_fin"] = fin_series
+
+    next_gw = max_gw
+    for ev in events:
+        sub_fin = df.loc[df["event_num"] == ev, "_fin"]
+        if not bool(sub_fin.all()):
+            next_gw = int(ev)
+            break
+
+    by_team: dict[str, list[dict]] = {}
+    for _, r in df.iterrows():
+        ev = int(r["event_num"])
+        fin = bool(r["_fin"])
+        h_code = _safe_str(r.get("team_h_short")).upper()
+        a_code = _safe_str(r.get("team_a_short")).upper()
+        if not h_code or not a_code:
+            continue
+
+        by_team.setdefault(h_code, []).append({
+            "gw": ev,
+            "opp": a_code,
+            "ha": "H",
+            "xg": _safe_float(r.get("home_xg"), 0.0, 2),
+            "cs": _safe_float(r.get("home_cs"), 0.0, 1),
+            "xg_fdr": _safe_float(r.get("home_xg_fdr"), 1.0, 2),
+            "cs_fdr": _safe_float(r.get("home_cs_fdr"), 1.0, 2),
+            "fin": fin,
+        })
+        by_team.setdefault(a_code, []).append({
+            "gw": ev,
+            "opp": h_code,
+            "ha": "A",
+            "xg": _safe_float(r.get("away_xg"), 0.0, 2),
+            "cs": _safe_float(r.get("away_cs"), 0.0, 1),
+            "xg_fdr": _safe_float(r.get("away_xg_fdr"), 1.0, 2),
+            "cs_fdr": _safe_float(r.get("away_cs_fdr"), 1.0, 2),
+            "fin": fin,
+        })
+
+    for code in by_team:
+        by_team[code].sort(key=lambda x: (x["gw"], 0 if x["ha"] == "H" else 1, x["opp"]))
+
+    return {
+        "next_gw": int(next_gw),
+        "max_gw": int(max_gw),
+        "by_team": by_team,
+    }
 
 
 HTML_TEMPLATE = r"""<!doctype html>
@@ -1419,6 +1504,114 @@ HTML_TEMPLATE = r"""<!doctype html>
       font-size: 10.5px !important;
     }
   }
+
+  /* ── Fixture Exposure tab styles ─────────────────────────────── */
+  .fix-ctrl-stack { display: flex; flex-direction: column; gap: 10px; }
+  .fix-gw-row {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding-top: 8px; border-top: 1px solid var(--border);
+  }
+  .fix-gw-pick { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); font-weight: 700; }
+  .fix-gw-sel {
+    border: 1px solid var(--border); background: var(--card-2); color: var(--text);
+    border-radius: 8px; padding: 4px 8px; font-size: 12px; font-weight: 700; cursor: pointer;
+    font-family: inherit;
+  }
+  .fix-gw-chips { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+  .fix-gw-chip {
+    display: inline-flex; align-items: center; gap: 3px;
+    border: 1px solid var(--border); background: var(--card-2); color: var(--text);
+    border-radius: 7px; padding: 3px 8px; font-size: 11px; font-weight: 700; cursor: pointer;
+    transition: all 0.14s ease;
+  }
+  .fix-gw-chip:hover { border-color: var(--primary); }
+  .fix-gw-chip.excluded {
+    opacity: 0.45; text-decoration: line-through; background: transparent; color: var(--muted);
+  }
+  .fix-reset-btn {
+    border: 1px dashed var(--border); background: transparent; color: var(--primary);
+    border-radius: 7px; padding: 3px 8px; font-size: 11px; font-weight: 700; cursor: pointer;
+  }
+  .fix-reset-btn:hover { background: var(--primary-soft); }
+
+  .fix-chart-card { padding: 12px 14px; }
+  .fix-quad-wrap { position: relative; width: 100%; overflow: visible; }
+  .fix-quad-svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .fq-node { cursor: pointer; transition: opacity 0.15s ease; }
+  .fq-node:hover .fq-ring { stroke-width: 2.6; }
+  .fq-ring { transition: all 0.15s ease; }
+
+  .fix-insp-card {
+    margin-top: 10px; padding: 10px 12px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--card-2);
+  }
+  .fix-insp-top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; flex-wrap: wrap; margin-bottom: 8px;
+  }
+  .fix-insp-club { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 800; }
+  .fix-insp-stats { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; font-weight: 700; }
+  .fix-run-pills { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+  .fix-run-pill {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 3px 7px; border-radius: 7px; font-size: 11px; font-weight: 700;
+    border: 1px solid var(--border); background: var(--card);
+  }
+  .fix-run-pill.ease-hi { border-color: rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.10); color: var(--green); }
+  .fix-run-pill.ease-lo { border-color: rgba(244, 63, 94, 0.40); background: rgba(244, 63, 94, 0.08); color: var(--red); }
+
+  .fix-bars-list { display: flex; flex-direction: column; gap: 6px; }
+  .fix-bar-item {
+    border: 1px solid var(--border); border-radius: 10px; background: var(--card-2);
+    padding: 8px 10px; cursor: pointer; transition: border-color 0.14s ease;
+  }
+  .fix-bar-item:hover, .fix-bar-item.active { border-color: var(--primary); }
+  .fix-bar-main {
+    display: grid;
+    grid-template-columns: 28px 92px 84px minmax(110px, 1fr) minmax(130px, 1.3fr) 68px;
+    align-items: center;
+    gap: 8px;
+  }
+  .fix-rank { font-size: 11.5px; font-weight: 800; color: var(--muted); text-align: center; }
+  .fix-club-id { display: flex; align-items: center; gap: 6px; min-width: 0; font-weight: 800; font-size: 12.5px; }
+  .fix-cal-pill {
+    display: inline-flex; align-items: center; justify-content: center;
+    padding: 3px 7px; border-radius: 7px; font-size: 11.5px; font-weight: 800;
+    background: var(--card); border: 1px solid var(--border); white-space: nowrap;
+  }
+  .fix-cal-pill.ease-hi { background: rgba(16, 185, 129, 0.13); border-color: rgba(16, 185, 129, 0.35); color: var(--green); }
+  .fix-cal-pill.ease-lo { background: rgba(244, 63, 94, 0.11); border-color: rgba(244, 63, 94, 0.32); color: var(--red); }
+  .fix-mini-run { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; min-width: 0; }
+  .fix-mini-tag {
+    font-size: 10.2px; font-weight: 700; padding: 1.5px 5px; border-radius: 5px;
+    background: var(--card); border: 1px solid var(--border); color: var(--muted); white-space: nowrap;
+  }
+  .fix-mini-tag.ease-hi { color: var(--green); border-color: rgba(16, 185, 129, 0.35); }
+  .fix-mini-tag.ease-lo { color: var(--red); border-color: rgba(244, 63, 94, 0.35); }
+  .fix-dual-bars { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .fix-bline { display: flex; align-items: center; gap: 6px; font-size: 10.8px; font-weight: 700; }
+  .fix-blbl { width: 32px; color: var(--muted); font-size: 10px; text-align: right; flex-shrink: 0; }
+  .fix-btrack { flex: 1; height: 7px; border-radius: 99px; background: var(--card); border: 1px solid var(--border); overflow: hidden; min-width: 36px; }
+  .fix-bfill-you { height: 100%; border-radius: 99px; background: var(--primary); }
+  .fix-bfill-bench { height: 100%; border-radius: 99px; background: var(--muted); opacity: 0.68; }
+  .fix-bval { width: 34px; text-align: right; font-size: 11px; flex-shrink: 0; }
+  .fix-bar-det { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+
+  @media (max-width: 640px) {
+    .fix-chart-card { padding: 9px 10px; }
+    .fix-bar-item { padding: 7px 8px; }
+    .fix-bar-main {
+      grid-template-columns: 22px 68px 72px minmax(0, 1fr) 56px;
+      gap: 5px;
+    }
+    .fix-mini-run { display: none; }
+    .fix-club-id { font-size: 11.5px; gap: 4px; }
+    .fix-cal-pill { font-size: 10.5px; padding: 2px 5px; }
+    .fix-blbl { width: 26px; font-size: 9.5px; }
+    .fix-bval { width: 28px; font-size: 10.2px; }
+    .fix-gw-chip { padding: 2.5px 6px; font-size: 10.2px; }
+    .fix-gw-sel { padding: 3px 6px; font-size: 11px; }
+  }
 </style>
 </head>
 <body>
@@ -1434,6 +1627,7 @@ HTML_TEMPLATE = r"""<!doctype html>
     const MY_TEAM_ERR = DATA.my_team_error || null;
     const MINILEAGUE = DATA.minileague || null;
     const MINILEAGUE_ERR = DATA.minileague_error || null;
+    const FIX_CAL = DATA.fixtures_cal || { next_gw: 16, max_gw: 38, by_team: {} };
 
     const PMAP = {};
     PLAYERS.forEach(p => { PMAP[p.id] = p; });
@@ -1448,7 +1642,9 @@ HTML_TEMPLATE = r"""<!doctype html>
       { key: "all", eoKey: null, label: "All", short: "All" },
     ];
 
-    const STORE_KEY = "fpl_ownership_analysis_ui_v3";
+    const STORE_KEY = "fpl_ownership_analysis_ui_v4";
+    const DEF_FIX_START = Math.max(1, Number(FIX_CAL.next_gw || 16));
+    const DEF_FIX_MAX = Math.max(DEF_FIX_START, Number(FIX_CAL.max_gw || 38));
     const ui = {
       isLight: true,
       themeSig: "",
@@ -1467,6 +1663,16 @@ HTML_TEMPLATE = r"""<!doctype html>
       clubSortAsc: false,
       expandedClub: null,
       lastMlKey: MINILEAGUE ? `${MINILEAGUE.league_id}:${MINILEAGUE.gw}` : "",
+      fixGroup: "atk",     // atk | def
+      fixMetric: "abs",    // abs | fdr
+      fixView: (typeof window !== "undefined" && window.innerWidth <= 640) ? "bars" : "quad",
+      fixStartGw: DEF_FIX_START,
+      fixEndGw: Math.min(DEF_FIX_MAX, DEF_FIX_START + 5),
+      fixExcludedGws: [],
+      fixSelectedClub: null,
+      fixSortCol: "cal",
+      fixSortAsc: false,
+      fixExpandedClub: null,
     };
 
     (function loadUi() {
@@ -1485,6 +1691,16 @@ HTML_TEMPLATE = r"""<!doctype html>
         if (s.clubScope) ui.clubScope = s.clubScope;
         if (s.clubSortCol) ui.clubSortCol = s.clubSortCol;
         if (typeof s.clubSortAsc === "boolean") ui.clubSortAsc = s.clubSortAsc;
+        if (s.fixGroup === "atk" || s.fixGroup === "def") ui.fixGroup = s.fixGroup;
+        if (s.fixMetric === "abs" || s.fixMetric === "fdr") ui.fixMetric = s.fixMetric;
+        if (s.fixView === "quad" || s.fixView === "bars") ui.fixView = s.fixView;
+        if (Number.isInteger(s.fixStartGw)) ui.fixStartGw = Math.max(1, Math.min(DEF_FIX_MAX, s.fixStartGw));
+        if (Number.isInteger(s.fixEndGw)) ui.fixEndGw = Math.max(ui.fixStartGw, Math.min(DEF_FIX_MAX, s.fixEndGw));
+        if (Array.isArray(s.fixExcludedGws)) {
+          ui.fixExcludedGws = s.fixExcludedGws.map(n => parseInt(n, 10)).filter(n => Number.isInteger(n) && n >= 1 && n <= DEF_FIX_MAX);
+        }
+        if (s.fixSortCol) ui.fixSortCol = s.fixSortCol;
+        if (typeof s.fixSortAsc === "boolean") ui.fixSortAsc = s.fixSortAsc;
         if (MINILEAGUE && s.lastMlKey !== `${MINILEAGUE.league_id}:${MINILEAGUE.gw}`) {
           ui.bench = "ml";
           ui.lastMlKey = `${MINILEAGUE.league_id}:${MINILEAGUE.gw}`;
@@ -1507,6 +1723,14 @@ HTML_TEMPLATE = r"""<!doctype html>
           clubSortCol: ui.clubSortCol,
           clubSortAsc: ui.clubSortAsc,
           lastMlKey: ui.lastMlKey,
+          fixGroup: ui.fixGroup,
+          fixMetric: ui.fixMetric,
+          fixView: ui.fixView,
+          fixStartGw: ui.fixStartGw,
+          fixEndGw: ui.fixEndGw,
+          fixExcludedGws: ui.fixExcludedGws,
+          fixSortCol: ui.fixSortCol,
+          fixSortAsc: ui.fixSortAsc,
         }));
       } catch (_) {}
     }
@@ -1889,7 +2113,7 @@ HTML_TEMPLATE = r"""<!doctype html>
             <div class="kpi-sub tabular">${kpis.sharedPicks.toFixed(1)} / ${kpis.denom} shared ${kpis.effectiveMode === "eo" ? "EO" : "picks"}</div>
           </div>
           <div class="card kpi-card">
-            <div class="kpi-lbl"><span>Squad Avg Ownership</span><span>${kpis.effectiveMode === "eo" ? "EO%" : "Squad%"}</span></div>
+            <div class="kpi-lbl"><span>Squad Avg Ownership</span>${kpis.effectiveMode === "eo" ? "<span>EO%</span>" : ""}</div>
             <div class="kpi-val tabular">${kpis.avgOwn.toFixed(1)}%</div>
             <div class="kpi-sub">Mean ${esc(meta.label)} backing</div>
           </div>
@@ -2128,11 +2352,8 @@ HTML_TEMPLATE = r"""<!doctype html>
       return `background:rgba(244, 63, 94, ${a});color:var(--red);font-weight:800;`;
     }
 
-    function renderClubsTab() {
-      const meta = benchMeta();
+    function computeClubRows(meta) {
       const effectiveMode = (ui.mode === "eo" && meta.eoAvailable) ? "eo" : "squad";
-      const unitLabel = effectiveMode === "eo" ? "EO players / squad" : "players / 15-man squad";
-
       const clubMap = {};
       Object.keys(TEAMS).forEach(code => {
         clubMap[code] = {
@@ -2179,12 +2400,21 @@ HTML_TEMPLATE = r"""<!doctype html>
         }
       });
 
-      const rows = Object.values(clubMap).map(c => ({
-        ...c,
-        tot_delta: c.you_tot - c.bench_tot,
-        atk_delta: c.you_atk - c.bench_atk,
-        def_delta: c.you_def - c.bench_def,
-      }));
+      return {
+        effectiveMode,
+        rows: Object.values(clubMap).map(c => ({
+          ...c,
+          tot_delta: c.you_tot - c.bench_tot,
+          atk_delta: c.you_atk - c.bench_atk,
+          def_delta: c.you_def - c.bench_def,
+        })),
+      };
+    }
+
+    function renderClubsTab() {
+      const meta = benchMeta();
+      const { effectiveMode, rows } = computeClubRows(meta);
+      const unitLabel = effectiveMode === "eo" ? "EO players / squad" : "players / 15-man squad";
 
       rows.sort((a, b) => {
         let va, vb;
@@ -2421,6 +2651,561 @@ HTML_TEMPLATE = r"""<!doctype html>
       `;
     }
 
+    function buildFixturesTabData(meta) {
+      const { effectiveMode, rows: clubRows } = computeClubRows(meta);
+      const minGw = 1;
+      const maxGw = Math.max(minGw, Number(FIX_CAL.max_gw || 38));
+      const startGw = Math.max(minGw, Math.min(maxGw, Number(ui.fixStartGw || FIX_CAL.next_gw || 16)));
+      const endGw = Math.max(startGw, Math.min(maxGw, Number(ui.fixEndGw || startGw + 5)));
+      const excludedSet = new Set(
+        (ui.fixExcludedGws || []).filter(g => g >= startGw && g <= endGw)
+      );
+
+      const rangeGws = [];
+      const activeGws = [];
+      for (let gw = startGw; gw <= endGw; gw++) {
+        rangeGws.push(gw);
+        if (!excludedSet.has(gw)) activeGws.push(gw);
+      }
+      const activeGwCount = Math.max(1, activeGws.length);
+      const byTeam = FIX_CAL.by_team || {};
+      const isAtk = (ui.fixGroup === "atk");
+      const isFdr = (ui.fixMetric === "fdr");
+
+      const rawRows = clubRows.map(c => {
+        const allFix = Array.isArray(byTeam[c.code]) ? byTeam[c.code] : [];
+        const winFix = allFix.filter(f => f.gw >= startGw && f.gw <= endGw && !excludedSet.has(f.gw));
+        let calSum = 0;
+        let xgSum = 0;
+        let csSum = 0;
+        let xgFdrSum = 0;
+        let csFdrSum = 0;
+        winFix.forEach(f => {
+          xgSum += Number(f.xg || 0);
+          csSum += Number(f.cs || 0);
+          xgFdrSum += Number(f.xg_fdr || 0);
+          csFdrSum += Number(f.cs_fdr || 0);
+          if (isAtk) {
+            calSum += isFdr ? Number(f.xg_fdr || 0) : Number(f.xg || 0);
+          } else {
+            calSum += isFdr ? Number(f.cs_fdr || 0) : Number(f.cs || 0);
+          }
+        });
+        const denom = isFdr ? Math.max(1, winFix.length) : activeGwCount;
+        const calScore = winFix.length ? (calSum / denom) : 0;
+
+        const you = isAtk ? c.you_atk : c.you_def;
+        const bench = isAtk ? c.bench_atk : c.bench_def;
+        const delta = isAtk ? c.atk_delta : c.def_delta;
+
+        const grpOwned = c.ownedList
+          .filter(x => x.isAtk === isAtk)
+          .sort((a, b) => b.bp - a.bp);
+        const grpMissing = c.missingList
+          .filter(x => x.isAtk === isAtk)
+          .sort((a, b) => b.bp - a.bp)
+          .slice(0, 8);
+
+        return {
+          ...c,
+          winFix,
+          games: winFix.length,
+          calScore,
+          avgXg: winFix.length ? (xgSum / activeGwCount) : 0,
+          avgCs: winFix.length ? (csSum / activeGwCount) : 0,
+          avgXgFdr: winFix.length ? (xgFdrSum / winFix.length) : 0,
+          avgCsFdr: winFix.length ? (csFdrSum / winFix.length) : 0,
+          you,
+          bench,
+          delta,
+          yVal: hasTeam ? delta : bench,
+          grpOwned,
+          grpMissing,
+        };
+      });
+
+      const n = Math.max(1, rawRows.length);
+      const avgCal = rawRows.reduce((s, r) => s + r.calScore, 0) / n;
+      const avgYou = rawRows.reduce((s, r) => s + r.you, 0) / n;
+      const avgBench = rawRows.reduce((s, r) => s + r.bench, 0) / n;
+      const avgY = hasTeam ? 0 : avgBench;
+      const maxBarVal = Math.max(0.5, ...rawRows.map(r => Math.max(r.you, r.bench)));
+
+      const calSorted = [...rawRows].sort((a, b) => (b.calScore - a.calScore) || a.name.localeCompare(b.name));
+      const easeRankMap = {};
+      calSorted.forEach((r, idx) => { easeRankMap[r.code] = idx + 1; });
+
+      return {
+        effectiveMode,
+        minGw,
+        maxGw,
+        startGw,
+        endGw,
+        rangeGws,
+        activeGws,
+        excludedSet,
+        isAtk,
+        isFdr,
+        rows: rawRows,
+        calSorted,
+        easeRankMap,
+        avgCal,
+        avgYou,
+        avgBench,
+        avgY,
+        maxBarVal,
+      };
+    }
+
+    function fmtCalVal(val, isAtk, isFdr) {
+      if (isFdr) return Number(val || 0).toFixed(2);
+      if (isAtk) return Number(val || 0).toFixed(2);
+      return Number(val || 0).toFixed(1) + "%";
+    }
+
+    function calUnitShort(isAtk, isFdr) {
+      if (isFdr) return isAtk ? "Att FDR" : "Def FDR";
+      return isAtk ? "xG/GW" : "CS%/GW";
+    }
+
+    function calEaseClass(val, avgCal) {
+      const ratio = avgCal > 0 ? (val / avgCal) : 1;
+      if (ratio >= 1.07) return "ease-hi";
+      if (ratio <= 0.93) return "ease-lo";
+      return "";
+    }
+
+    function fixSingleMetricVal(f, isAtk, isFdr) {
+      if (isAtk) return isFdr ? Number(f.xg_fdr || 0) : Number(f.xg || 0);
+      return isFdr ? Number(f.cs_fdr || 0) : Number(f.cs || 0);
+    }
+
+    function renderFixtureRunPills(row, ctx, limit = 0) {
+      const list = limit > 0 ? row.winFix.slice(0, limit) : row.winFix;
+      if (!list.length) return `<span class="c-muted" style="font-size:11px;">No fixtures in range</span>`;
+      return list.map(f => {
+        const v = fixSingleMetricVal(f, ctx.isAtk, ctx.isFdr);
+        const cls = calEaseClass(v, ctx.avgCal);
+        const statTxt = ctx.isFdr
+          ? v.toFixed(2)
+          : (ctx.isAtk ? `${v.toFixed(2)} xG` : `${v.toFixed(0)}%`);
+        const haOpp = `${f.ha === "H" ? "vs" : "@"} ${f.opp}`;
+        return `<span class="fix-run-pill ${cls}"><span>GW${f.gw}</span><span>${esc(haOpp)}</span><span class="tabular">(${statTxt})</span></span>`;
+      }).join("");
+    }
+
+    function renderFixtureClubPlayersHtml(row, meta) {
+      const ownedHtml = row.grpOwned.length
+        ? row.grpOwned.map(x => `
+            <span class="club-chip">
+              <span>${esc(x.p.name)}</span>
+              <span class="c-muted" style="font-size:10.5px;">${x.p.pos}</span>
+              ${myBadgeHtml(x.p.id)}
+              <span class="tabular c-primary">${x.bp.toFixed(1)}%</span>
+            </span>
+          `).join("")
+        : `<span class="c-muted" style="font-size:11.5px;">${hasTeam ? `No ${ui.fixGroup === "atk" ? "attackers" : "defenders/GKs"} owned` : "Enter FPL Manager ID above"}</span>`;
+
+      const missHtml = row.grpMissing.length
+        ? row.grpMissing.map(x => `
+            <span class="club-chip">
+              <span>${esc(x.p.name)}</span>
+              <span class="c-muted" style="font-size:10.5px;">${x.p.pos}</span>
+              <span class="tabular c-red">${x.bp.toFixed(1)}%</span>
+            </span>
+          `).join("")
+        : `<span class="c-muted" style="font-size:11.5px;">No unowned ${esc(meta.short)} picks ≥1.5%</span>`;
+
+      return `
+        <div class="club-det-cols">
+          <div class="club-det-box">
+            <div class="club-det-hdr">Your ${ui.fixGroup === "atk" ? "MID + FWD" : "DEF + GK"} Picks</div>
+            <div class="club-chip-list">${ownedHtml}</div>
+          </div>
+          <div class="club-det-box">
+            <div class="club-det-hdr">Notable ${esc(meta.short)} Picks Not Owned (≥1.5%)</div>
+            <div class="club-chip-list">${missHtml}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderFixtureQuadSVG(ctx, meta, selectedCode) {
+      const rows = ctx.rows;
+      const W = 860, H = 430;
+      const PL = 56, PR = 28, PT = 30, PB = 48;
+      const PW = W - PL - PR;
+      const PH = H - PT - PB;
+
+      const xVals = rows.map(r => r.calScore);
+      const yVals = rows.map(r => r.yVal);
+      let xMin = Math.min(...xVals, ctx.avgCal);
+      let xMax = Math.max(...xVals, ctx.avgCal);
+      const xPad = Math.max(0.08, (xMax - xMin) * 0.14);
+      xMin = Math.max(0, xMin - xPad);
+      xMax = xMax + xPad;
+
+      let yMin = Math.min(...yVals, ctx.avgY);
+      let yMax = Math.max(...yVals, ctx.avgY);
+      if (hasTeam) {
+        const absMax = Math.max(0.45, Math.abs(yMin), Math.abs(yMax)) * 1.16;
+        yMin = -absMax;
+        yMax = absMax;
+      } else {
+        const yPad = Math.max(0.15, (yMax - yMin) * 0.18);
+        yMin = Math.max(0, yMin - yPad);
+        yMax = yMax + yPad;
+      }
+
+      const sx = x => PL + ((x - xMin) / Math.max(1e-6, xMax - xMin)) * PW;
+      const sy = y => PT + PH - ((y - yMin) / Math.max(1e-6, yMax - yMin)) * PH;
+
+      const midX = sx(ctx.avgCal);
+      const midY = sy(ctx.avgY);
+
+      const xTicks = 5;
+      let gridHtml = "";
+      for (let i = 0; i <= xTicks; i++) {
+        const v = xMin + ((xMax - xMin) * i) / xTicks;
+        const px = sx(v);
+        gridHtml += `<line x1="${px.toFixed(1)}" y1="${PT}" x2="${px.toFixed(1)}" y2="${PT + PH}" stroke="var(--border)" stroke-width="1" stroke-opacity="0.55" />`;
+        gridHtml += `<text x="${px.toFixed(1)}" y="${H - 22}" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--muted)">${fmtCalVal(v, ctx.isAtk, ctx.isFdr)}</text>`;
+      }
+      const yTicks = 4;
+      for (let i = 0; i <= yTicks; i++) {
+        const v = yMin + ((yMax - yMin) * i) / yTicks;
+        const py = sy(v);
+        gridHtml += `<line x1="${PL}" y1="${py.toFixed(1)}" x2="${PL + PW}" y2="${py.toFixed(1)}" stroke="var(--border)" stroke-width="1" stroke-opacity="0.55" />`;
+        const lbl = hasTeam ? fmtSignedDec(v, 2) : v.toFixed(2);
+        gridHtml += `<text x="${PL - 8}" y="${(py + 3.5).toFixed(1)}" text-anchor="end" font-size="10.5" font-weight="700" fill="var(--muted)">${lbl}</text>`;
+      }
+
+      // Deterministic slight de-overlap so crests never completely stack at identical coords
+      const placed = [];
+      const nodesData = [...rows]
+        .sort((a, b) => (a.code === selectedCode ? 1 : (b.code === selectedCode ? -1 : a.calScore - b.calScore)))
+        .map(r => {
+          let px = sx(r.calScore);
+          let py = sy(r.yVal);
+          for (let attempt = 0; attempt < 8; attempt++) {
+            const clash = placed.some(q => Math.hypot(q.px - px, q.py - py) < 22);
+            if (!clash) break;
+            const ang = (attempt * 1.15) + (r.code.charCodeAt(0) % 5);
+            const rad = 8 + attempt * 3;
+            px = Math.max(PL + 16, Math.min(PL + PW - 16, sx(r.calScore) + Math.cos(ang) * rad));
+            py = Math.max(PT + 16, Math.min(PT + PH - 18, sy(r.yVal) + Math.sin(ang) * rad));
+          }
+          placed.push({ px, py });
+          return { r, px, py };
+        });
+
+      const q1Label = hasTeam ? "Overweight + Easy Cal" : `High ${meta.short} + Easy`;
+      const q2Label = hasTeam ? "Target / Under-owned + Easy" : `Low ${meta.short} + Easy`;
+      const q3Label = hasTeam ? "Low Backing + Tough Cal" : `Low ${meta.short} + Tough`;
+      const q4Label = hasTeam ? "Overexposed + Tough Cal" : `High ${meta.short} + Tough`;
+
+      const nodesHtml = nodesData.map(({ r, px, py }) => {
+        const logo = (TEAMS[r.code] && TEAMS[r.code].logo) || "";
+        const isSel = (r.code === selectedCode);
+        const rad = isSel ? 16 : 13;
+        const imgSz = isSel ? 24 : 20;
+        let ringColor = "#64748b";
+        if (r.calScore >= ctx.avgCal && r.yVal <= ctx.avgY && hasTeam) ringColor = "#10b981"; // target + easy
+        else if (r.calScore >= ctx.avgCal && r.yVal > ctx.avgY) ringColor = "#0284c7"; // backed + easy
+        else if (r.calScore < ctx.avgCal && r.yVal > ctx.avgY && hasTeam) ringColor = "#f43f5e"; // overexposed + tough
+        const tip = `${r.name}: ${fmtCalVal(r.calScore, ctx.isAtk, ctx.isFdr)} ${calUnitShort(ctx.isAtk, ctx.isFdr)} · You ${r.you.toFixed(2)} vs ${meta.short} ${r.bench.toFixed(2)}${hasTeam ? ` (Δ ${fmtSignedDec(r.delta, 2)})` : ""}`;
+        return `
+          <g class="fq-node" data-fqclub="${esc(r.code)}" transform="translate(${px.toFixed(1)},${py.toFixed(1)})">
+            <title>${esc(tip)}</title>
+            ${isSel ? `<circle r="${rad + 4}" fill="none" stroke="var(--primary)" stroke-width="2.2" stroke-opacity="0.85" />` : ""}
+            <circle class="fq-ring" r="${rad}" fill="var(--card)" stroke="${ringColor}" stroke-width="${isSel ? 2.4 : 1.7}" />
+            ${logo ? `<image href="${esc(logo)}" x="${(-imgSz / 2).toFixed(1)}" y="${(-imgSz / 2).toFixed(1)}" width="${imgSz}" height="${imgSz}" />` : ""}
+            <text y="${rad + 10}" text-anchor="middle" font-size="9.5" font-weight="800" fill="${isSel ? "var(--primary)" : "var(--text)"}">${esc(r.code)}</text>
+          </g>
+        `;
+      }).join("");
+
+      const xTitle = `${ui.fixGroup === "atk" ? "Attacking" : "Defensive"} Calendar Ease (${calUnitShort(ctx.isAtk, ctx.isFdr)}) · Harder ← → Easier`;
+      const yTitle = hasTeam ? `Your Exposure Δ vs ${meta.short}` : `${meta.short} Exposure (${ctx.effectiveMode === "eo" ? "EO" : "Squad"})`;
+
+      return `
+        <div class="fix-quad-wrap">
+          <svg class="fix-quad-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Fixture Exposure Quadrant">
+            <!-- Quadrant subtle tints -->
+            <rect x="${midX.toFixed(1)}" y="${PT}" width="${Math.max(0, PL + PW - midX).toFixed(1)}" height="${Math.max(0, midY - PT).toFixed(1)}" fill="rgba(2,132,199,0.06)" />
+            <rect x="${midX.toFixed(1)}" y="${midY.toFixed(1)}" width="${Math.max(0, PL + PW - midX).toFixed(1)}" height="${Math.max(0, PT + PH - midY).toFixed(1)}" fill="rgba(16,185,129,0.08)" />
+            <rect x="${PL}" y="${PT}" width="${Math.max(0, midX - PL).toFixed(1)}" height="${Math.max(0, midY - PT).toFixed(1)}" fill="rgba(244,63,94,0.06)" />
+            <rect x="${PL}" y="${midY.toFixed(1)}" width="${Math.max(0, midX - PL).toFixed(1)}" height="${Math.max(0, PT + PH - midY).toFixed(1)}" fill="rgba(100,116,139,0.03)" />
+
+            <rect x="${PL}" y="${PT}" width="${PW}" height="${PH}" fill="none" stroke="var(--border)" stroke-width="1" />
+            ${gridHtml}
+
+            <!-- Reference lines -->
+            <line x1="${midX.toFixed(1)}" y1="${PT}" x2="${midX.toFixed(1)}" y2="${PT + PH}" stroke="var(--primary)" stroke-width="1.3" stroke-dasharray="5 4" stroke-opacity="0.65" />
+            <line x1="${PL}" y1="${midY.toFixed(1)}" x2="${PL + PW}" y2="${midY.toFixed(1)}" stroke="var(--muted)" stroke-width="1.3" stroke-dasharray="5 4" stroke-opacity="0.7" />
+
+            <!-- Quadrant labels -->
+            <text x="${PL + PW - 8}" y="${PT + 15}" text-anchor="end" font-size="10.5" font-weight="800" fill="var(--primary)" fill-opacity="0.85">${esc(q1Label)}</text>
+            <text x="${PL + PW - 8}" y="${PT + PH - 8}" text-anchor="end" font-size="10.5" font-weight="800" fill="var(--green)" fill-opacity="0.9">${esc(q2Label)}</text>
+            <text x="${PL + 8}" y="${PT + PH - 8}" text-anchor="start" font-size="10.5" font-weight="800" fill="var(--muted)" fill-opacity="0.85">${esc(q3Label)}</text>
+            <text x="${PL + 8}" y="${PT + 15}" text-anchor="start" font-size="10.5" font-weight="800" fill="var(--red)" fill-opacity="0.85">${esc(q4Label)}</text>
+
+            <!-- Axis titles -->
+            <text x="${(PL + PW / 2).toFixed(1)}" y="${H - 5}" text-anchor="middle" font-size="11.5" font-weight="800" fill="var(--text)">${esc(xTitle)}</text>
+            <text x="15" y="${(PT + PH / 2).toFixed(1)}" text-anchor="middle" font-size="11.5" font-weight="800" fill="var(--text)" transform="rotate(-90 15 ${(PT + PH / 2).toFixed(1)})">${esc(yTitle)}</text>
+
+            ${nodesHtml}
+          </svg>
+        </div>
+      `;
+    }
+
+    function renderFixtureRankedBars(ctx, meta) {
+      const itemsHtml = ctx.calSorted.map((r, idx) => {
+        const rank = idx + 1;
+        const isOpen = (ui.fixExpandedClub === r.code);
+        const eCls = calEaseClass(r.calScore, ctx.avgCal);
+        const youW = hasTeam ? Math.min(100, (r.you / ctx.maxBarVal) * 100) : 0;
+        const benchW = Math.min(100, (r.bench / ctx.maxBarVal) * 100);
+        const miniRun = r.winFix.slice(0, 6).map(f => {
+          const v = fixSingleMetricVal(f, ctx.isAtk, ctx.isFdr);
+          const fc = calEaseClass(v, ctx.avgCal);
+          return `<span class="fix-mini-tag ${fc}">${f.ha === "H" ? "v" : "@"}${esc(f.opp)}</span>`;
+        }).join("");
+
+        return `
+          <div class="fix-bar-item ${isOpen ? "active" : ""}" data-fbar="${esc(r.code)}">
+            <div class="fix-bar-main">
+              <div class="fix-rank tabular">#${rank}</div>
+              <div class="fix-club-id">
+                ${crestHTML(r.code, 18)}
+                <span>${esc(r.code)}</span>
+              </div>
+              <div class="fix-cal-pill tabular ${eCls}">
+                ${fmtCalVal(r.calScore, ctx.isAtk, ctx.isFdr)} ${ctx.isFdr ? "FDR" : (ctx.isAtk ? "xG" : "CS")}
+              </div>
+              <div class="fix-mini-run">${miniRun}</div>
+              <div class="fix-dual-bars">
+                ${hasTeam ? `
+                  <div class="fix-bline">
+                    <span class="fix-blbl">You</span>
+                    <div class="fix-btrack"><div class="fix-bfill-you" style="width:${youW.toFixed(1)}%;"></div></div>
+                    <span class="fix-bval tabular c-primary">${ctx.effectiveMode === "eo" ? r.you.toFixed(2) : Math.round(r.you)}</span>
+                  </div>
+                ` : ""}
+                <div class="fix-bline">
+                  <span class="fix-blbl">${esc(meta.short)}</span>
+                  <div class="fix-btrack"><div class="fix-bfill-bench" style="width:${benchW.toFixed(1)}%;"></div></div>
+                  <span class="fix-bval tabular">${r.bench.toFixed(2)}</span>
+                </div>
+              </div>
+              <div class="rgt">
+                ${hasTeam ? `<span class="diff-pill ${r.delta > 0.05 ? "pos" : (r.delta < -0.05 ? "neg" : "neu")} tabular">${fmtSignedDec(r.delta, 2)}</span>` : `<span class="c-muted tabular" style="font-size:11px;">${r.games}G</span>`}
+              </div>
+            </div>
+            ${isOpen ? `
+              <div class="fix-bar-det">
+                <div class="fix-run-pills">${renderFixtureRunPills(r, ctx)}</div>
+                ${renderFixtureClubPlayersHtml(r, meta)}
+              </div>
+            ` : ""}
+          </div>
+        `;
+      }).join("");
+
+      return `<div class="fix-bars-list">${itemsHtml}</div>`;
+    }
+
+    function renderFixturesTab() {
+      const meta = benchMeta();
+      const ctx = buildFixturesTabData(meta);
+      const unitLbl = calUnitShort(ctx.isAtk, ctx.isFdr);
+      const groupTitle = ctx.isAtk ? "Attack (MID + FWD)" : "Defense (DEF + GK)";
+
+      // Pick inspected club for Quadrant detail strip (default easiest calendar club)
+      const selectedCode = (ui.fixSelectedClub && ctx.rows.some(r => r.code === ui.fixSelectedClub))
+        ? ui.fixSelectedClub
+        : (ctx.calSorted[0] ? ctx.calSorted[0].code : null);
+      const selRow = ctx.rows.find(r => r.code === selectedCode) || null;
+
+      // Preset match checks
+      const span = ctx.endGw - ctx.startGw + 1;
+      const isP4 = (span === 4);
+      const isP6 = (span === 6);
+      const isP8 = (span === 8);
+      const isPRest = (ctx.endGw === ctx.maxGw && span > 8);
+
+      let startOpts = "";
+      let endOpts = "";
+      for (let g = ctx.minGw; g <= ctx.maxGw; g++) {
+        startOpts += `<option value="${g}" ${g === ctx.startGw ? "selected" : ""}>GW ${g}</option>`;
+        if (g >= ctx.startGw) {
+          endOpts += `<option value="${g}" ${g === ctx.endGw ? "selected" : ""}>GW ${g}</option>`;
+        }
+      }
+
+      const gwChipsHtml = ctx.rangeGws.map(g => {
+        const isEx = ctx.excludedSet.has(g);
+        return `<button type="button" class="fix-gw-chip ${isEx ? "excluded" : ""}" data-fex-gw="${g}" title="${isEx ? "Click to include GW" + g : "Click to exclude GW" + g}">GW${g}</button>`;
+      }).join("");
+
+      const resetExHtml = ctx.excludedSet.size > 0
+        ? `<button type="button" class="fix-reset-btn" id="btn-fex-reset">Reset (${ctx.excludedSet.size})</button>`
+        : "";
+
+      // Inspected club strip for Quadrant view
+      const inspHtml = (ui.fixView === "quad" && selRow) ? `
+        <div class="fix-insp-card">
+          <div class="fix-insp-top">
+            <div class="fix-insp-club">
+              ${crestHTML(selRow.code, 22)}
+              <span>${esc(selRow.name)}</span>
+              <span class="badge b-bench">#${ctx.easeRankMap[selRow.code] || "—"} Cal</span>
+            </div>
+            <div class="fix-insp-stats tabular">
+              <span>${esc(unitLbl)}: <strong class="c-primary">${fmtCalVal(selRow.calScore, ctx.isAtk, ctx.isFdr)}</strong></span>
+              ${hasTeam ? `<span>You: <strong>${ctx.effectiveMode === "eo" ? selRow.you.toFixed(2) : Math.round(selRow.you)}</strong></span>` : ""}
+              <span>${esc(meta.short)}: <strong>${selRow.bench.toFixed(2)}</strong></span>
+              ${hasTeam ? `<span class="diff-pill ${selRow.delta > 0.05 ? "pos" : (selRow.delta < -0.05 ? "neg" : "neu")}">${fmtSignedDec(selRow.delta, 2)}</span>` : ""}
+            </div>
+          </div>
+          <div class="fix-run-pills">${renderFixtureRunPills(selRow, ctx)}</div>
+          ${renderFixtureClubPlayersHtml(selRow, meta)}
+        </div>
+      ` : "";
+
+      // Summary table sorted separately by ui.fixSortCol
+      const tblRows = [...ctx.rows].sort((a, b) => {
+        let va, vb;
+        switch (ui.fixSortCol) {
+          case "name": va = a.name; vb = b.name; break;
+          case "games": va = a.games; vb = b.games; break;
+          case "you": va = a.you; vb = b.you; break;
+          case "bench": va = a.bench; vb = b.bench; break;
+          case "delta": va = a.delta; vb = b.delta; break;
+          case "cal":
+          default: va = a.calScore; vb = b.calScore; break;
+        }
+        if (typeof va === "string") return ui.fixSortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
+        return ui.fixSortAsc ? (va - vb) : (vb - va);
+      });
+
+      const fth = (col, lbl, cls = "") => {
+        const act = ui.fixSortCol === col;
+        const arr = act ? (ui.fixSortAsc ? " ▲" : " ▼") : "";
+        return `<th class="sortable ${cls}" data-fsort="${col}">${lbl}${arr}</th>`;
+      };
+      const fmtYouVal = v => hasTeam ? (ctx.effectiveMode === "eo" ? v.toFixed(2) : String(Math.round(v))) : "—";
+
+      const tblBodyHtml = tblRows.map(r => {
+        const isOpen = (ui.fixExpandedClub === r.code);
+        const eCls = calEaseClass(r.calScore, ctx.avgCal);
+        let html = `
+          <tr class="p-row" data-fclub="${esc(r.code)}">
+            <td>
+              <div class="p-cell">
+                ${crestHTML(r.code, 18)}
+                <span class="p-name">${esc(r.name)}</span>
+              </div>
+            </td>
+            <td class="ctr tabular"><span class="fix-cal-pill ${eCls}">${fmtCalVal(r.calScore, ctx.isAtk, ctx.isFdr)}</span></td>
+            <td class="ctr tabular c-muted">${r.games}</td>
+            <td class="ctr tabular" style="font-weight:800;">${fmtYouVal(r.you)}</td>
+            <td class="ctr tabular">${r.bench.toFixed(2)}</td>
+            <td class="ctr tabular" style="${clubHeatStyle(r.delta)}">${hasTeam ? fmtSignedDec(r.delta, 2) : "—"}</td>
+          </tr>
+        `;
+        if (isOpen) {
+          html += `
+            <tr class="det-row">
+              <td colspan="6">
+                <div class="fix-run-pills">${renderFixtureRunPills(r, ctx)}</div>
+                ${renderFixtureClubPlayersHtml(r, meta)}
+              </td>
+            </tr>
+          `;
+        }
+        return html;
+      }).join("");
+
+      return `
+        ${renderToolbarHtml(meta)}
+        <div class="card toolbar">
+          <div class="fix-ctrl-stack">
+            <div class="ctrl-row">
+              <div class="ctrl-group">
+                <span class="ctrl-label">Group</span>
+                <div class="seg">
+                  <button type="button" class="${ctx.isAtk ? "active" : ""}" data-fgrp="atk">Attack (MID+FWD)</button>
+                  <button type="button" class="${!ctx.isAtk ? "active" : ""}" data-fgrp="def">Defense (DEF+GK)</button>
+                </div>
+                <div class="seg">
+                  <button type="button" class="${!ctx.isFdr ? "active" : ""}" data-fmet="abs">Absolute (${ctx.isAtk ? "xG" : "CS%"})</button>
+                  <button type="button" class="${ctx.isFdr ? "active" : ""}" data-fmet="fdr">Pure FDR</button>
+                </div>
+              </div>
+              <div class="ctrl-group">
+                <span class="ctrl-label">Chart</span>
+                <div class="seg">
+                  <button type="button" class="${ui.fixView === "quad" ? "active" : ""}" data-fview="quad">Quadrant</button>
+                  <button type="button" class="${ui.fixView === "bars" ? "active" : ""}" data-fview="bars">Ranked Bars</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="fix-gw-row">
+              <span class="ctrl-label">Horizon</span>
+              <div class="seg">
+                <button type="button" class="${isP4 ? "active" : ""}" data-fpreset="4">4 GWs</button>
+                <button type="button" class="${isP6 ? "active" : ""}" data-fpreset="6">6 GWs</button>
+                <button type="button" class="${isP8 ? "active" : ""}" data-fpreset="8">8 GWs</button>
+                <button type="button" class="${isPRest ? "active" : ""}" data-fpreset="rest">Rest</button>
+              </div>
+              <label class="fix-gw-pick">From <select class="fix-gw-sel" id="sel-fstart">${startOpts}</select></label>
+              <label class="fix-gw-pick">To <select class="fix-gw-sel" id="sel-fend">${endOpts}</select></label>
+            </div>
+
+            <div class="fix-gw-chips">
+              <span class="ctrl-label" style="margin-right:2px;">Exclude GWs:</span>
+              ${gwChipsHtml}
+              ${resetExHtml}
+            </div>
+          </div>
+        </div>
+
+        <div class="card fix-chart-card">
+          <div class="section-hdr" style="padding:0 0 8px 0;margin-bottom:8px;border-bottom:1px solid var(--border);">
+            <span>${esc(groupTitle)} vs Calendar Ease · GW${ctx.startGw}–GW${ctx.endGw} (${ctx.activeGws.length} GWs)</span>
+            <span class="tabular">${ui.fixView === "quad" ? "Click any crest to inspect" : "Sorted Easiest → Hardest · Click row to expand"}</span>
+          </div>
+          ${ui.fixView === "quad" ? renderFixtureQuadSVG(ctx, meta, selectedCode) : renderFixtureRankedBars(ctx, meta)}
+          ${inspHtml}
+        </div>
+
+        <div class="card tbl-card">
+          <div class="section-hdr">
+            <span>Fixture Exposure Summary · ${esc(groupTitle)}</span>
+            <span class="tabular">${esc(unitLbl)} · Click any club for players &amp; run</span>
+          </div>
+          <div class="tbl-wrap">
+            <table class="tr-tbl club-tbl">
+              <thead>
+                <tr>
+                  ${fth("name", "Club")}
+                  ${fth("cal", unitLbl, "ctr")}
+                  ${fth("games", "G", "ctr")}
+                  ${fth("you", "You", "ctr")}
+                  ${fth("bench", meta.short, "ctr")}
+                  ${fth("delta", "Δ", "ctr")}
+                </tr>
+              </thead>
+              <tbody>${tblBodyHtml}</tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
     function bindEvents() {
       document.querySelectorAll("[data-bench]").forEach(btn => {
         btn.addEventListener("click", () => {
@@ -2556,6 +3341,118 @@ HTML_TEMPLATE = r"""<!doctype html>
           render();
         });
       }
+      document.querySelectorAll("[data-fgrp]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          ui.fixGroup = btn.dataset.fgrp;
+          saveUi();
+          render();
+        });
+      });
+      document.querySelectorAll("[data-fmet]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          ui.fixMetric = btn.dataset.fmet;
+          saveUi();
+          render();
+        });
+      });
+      document.querySelectorAll("[data-fview]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          ui.fixView = btn.dataset.fview;
+          saveUi();
+          render();
+        });
+      });
+      document.querySelectorAll("[data-fpreset]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const p = btn.dataset.fpreset;
+          const maxGw = Math.max(1, Number(FIX_CAL.max_gw || 38));
+          if (p === "rest") {
+            ui.fixEndGw = maxGw;
+          } else {
+            const len = parseInt(p, 10) || 6;
+            ui.fixEndGw = Math.min(maxGw, ui.fixStartGw + len - 1);
+          }
+          saveUi();
+          render();
+        });
+      });
+      const selFStart = document.getElementById("sel-fstart");
+      if (selFStart) {
+        selFStart.addEventListener("change", () => {
+          const maxGw = Math.max(1, Number(FIX_CAL.max_gw || 38));
+          const span = Math.max(0, ui.fixEndGw - ui.fixStartGw);
+          ui.fixStartGw = Math.max(1, Math.min(maxGw, parseInt(selFStart.value, 10) || ui.fixStartGw));
+          ui.fixEndGw = Math.min(maxGw, Math.max(ui.fixStartGw, ui.fixStartGw + span));
+          saveUi();
+          render();
+        });
+      }
+      const selFEnd = document.getElementById("sel-fend");
+      if (selFEnd) {
+        selFEnd.addEventListener("change", () => {
+          const maxGw = Math.max(1, Number(FIX_CAL.max_gw || 38));
+          ui.fixEndGw = Math.max(ui.fixStartGw, Math.min(maxGw, parseInt(selFEnd.value, 10) || ui.fixEndGw));
+          saveUi();
+          render();
+        });
+      }
+      document.querySelectorAll("[data-fex-gw]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const g = parseInt(btn.dataset.fexGw, 10);
+          if (!Number.isInteger(g)) return;
+          const set = new Set(ui.fixExcludedGws || []);
+          if (set.has(g)) {
+            set.delete(g);
+          } else {
+            const activeLeft = (ui.fixEndGw - ui.fixStartGw + 1) - [...set].filter(x => x >= ui.fixStartGw && x <= ui.fixEndGw).length;
+            if (activeLeft <= 1) return; // keep at least 1 active GW
+            set.add(g);
+          }
+          ui.fixExcludedGws = [...set].sort((a, b) => a - b);
+          saveUi();
+          render();
+        });
+      });
+      const resetExBtn = document.getElementById("btn-fex-reset");
+      if (resetExBtn) {
+        resetExBtn.addEventListener("click", () => {
+          ui.fixExcludedGws = [];
+          saveUi();
+          render();
+        });
+      }
+      document.querySelectorAll("[data-fqclub]").forEach(el => {
+        el.addEventListener("click", () => {
+          ui.fixSelectedClub = el.dataset.fqclub;
+          render();
+        });
+      });
+      document.querySelectorAll("[data-fbar]").forEach(el => {
+        el.addEventListener("click", () => {
+          const code = el.dataset.fbar;
+          ui.fixExpandedClub = (ui.fixExpandedClub === code) ? null : code;
+          render();
+        });
+      });
+      document.querySelectorAll("th[data-fsort]").forEach(th => {
+        th.addEventListener("click", () => {
+          const col = th.dataset.fsort;
+          if (ui.fixSortCol === col) ui.fixSortAsc = !ui.fixSortAsc;
+          else {
+            ui.fixSortCol = col;
+            ui.fixSortAsc = (col === "name");
+          }
+          saveUi();
+          render();
+        });
+      });
+      document.querySelectorAll("tr.p-row[data-fclub]").forEach(tr => {
+        tr.addEventListener("click", () => {
+          const code = tr.dataset.fclub;
+          ui.fixExpandedClub = (ui.fixExpandedClub === code) ? null : code;
+          render();
+        });
+      });
     }
 
     function closeSwapModal() {
@@ -2666,7 +3563,9 @@ HTML_TEMPLATE = r"""<!doctype html>
     function render() {
       const app = document.getElementById("app");
       if (!app) return;
-      app.innerHTML = (TAB === "clubs") ? renderClubsTab() : renderPlayersTab();
+      if (TAB === "clubs") app.innerHTML = renderClubsTab();
+      else if (TAB === "fixtures") app.innerHTML = renderFixturesTab();
+      else app.innerHTML = renderPlayersTab();
       bindEvents();
       updateFrameHeight();
     }
@@ -2896,6 +3795,7 @@ def main() -> None:
         df_players = load_players_df()
         teams_meta = load_team_meta()
         players_payload, has_global_eo = build_players_payload(df_players)
+        fixtures_cal = build_fixtures_calendar_payload(load_fixtures_model_df()) if active_tab == "fixtures" else None
     except Exception as e:
         st.error(f"Помилка завантаження даних FPL Ownership Analysis: {e}")
         st.stop()
@@ -2910,6 +3810,7 @@ def main() -> None:
         "clear_swaps_nonce": int(st.session_state.get("tr_clear_swaps_nonce", 0)),
         "minileague": minileague_data,
         "minileague_error": minileague_err,
+        "fixtures_cal": fixtures_cal,
     }
     html = HTML_TEMPLATE.replace("__DATA_JSON__", json.dumps(bundle, ensure_ascii=False))
     components.html(html, height=1300, scrolling=False)
