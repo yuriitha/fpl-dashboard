@@ -926,6 +926,140 @@ HTML_TEMPLATE = r"""<!doctype html>
   .diff-neg { background: var(--red-soft); color: var(--red); border-color: rgba(244,63,94,0.28); }
   .diff-neu { background: var(--card-2); color: var(--muted); border-color: var(--border); }
 
+  /* Swap Button & Modal */
+  .swap-btn {
+    border: 1px solid var(--border);
+    background: var(--card-2);
+    color: var(--primary);
+    border-radius: 6px;
+    padding: 1px 6px;
+    font-size: 10px;
+    font-weight: 700;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.12s ease, border-color 0.12s ease;
+    line-height: 1.4;
+  }
+  tr.p-row:hover .swap-btn, .swap-btn:focus-visible { opacity: 1; }
+  .swap-btn:hover { border-color: var(--primary); background: var(--primary); color: var(--primary-fg); }
+  .swap-modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.48);
+    display: none;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 40px 14px 14px 14px;
+    z-index: 1000;
+  }
+  .swap-modal.open { display: flex; }
+  .swap-dialog {
+    width: 100%;
+    max-width: 420px;
+    max-height: 82vh;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: 0 16px 38px rgba(15, 23, 42, 0.28);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .swap-dlg-hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--card-2);
+    font-weight: 800;
+    font-size: 13px;
+  }
+  .swap-dlg-close {
+    border: none;
+    background: none;
+    color: var(--muted);
+    font-size: 18px;
+    font-weight: 700;
+    cursor: pointer;
+    line-height: 1;
+    padding: 2px 6px;
+  }
+  .swap-dlg-close:hover { color: var(--text); }
+  .swap-dlg-body {
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow: hidden;
+  }
+  .swap-list {
+    overflow-y: auto;
+    max-height: 330px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .swap-opt {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 9px;
+    border-radius: 8px;
+    background: var(--card-2);
+    border: 1px solid transparent;
+    cursor: pointer;
+    font-size: 12.2px;
+  }
+  .swap-opt:hover { border-color: var(--primary); }
+  .act-combo-left {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .act-combo-name {
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .act-combo-sub {
+    font-size: 11px;
+    color: var(--muted);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .swap-restore {
+    border: 1px dashed var(--primary);
+    background: transparent;
+    color: var(--primary);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    text-align: left;
+  }
+  .swap-restore:hover { background: var(--card-2); }
+
+  /* Compact Club Exposure table */
+  table.club-tbl { font-size: 12px; }
+  table.club-tbl th, table.club-tbl td {
+    padding: 4px 7px;
+    font-size: 12px;
+  }
+  table.club-tbl tr.grp-head th {
+    padding: 4px 7px;
+    font-size: 10px;
+  }
+  table.club-tbl .p-cell {
+    min-width: 115px;
+    gap: 7px;
+  }
+
   /* Expandable detail rows */
   tr.det-row td {
     background: var(--card-2);
@@ -1020,6 +1154,9 @@ HTML_TEMPLATE = r"""<!doctype html>
     .own-wrap { min-width: 72px; }
     .own-track { width: 70px; }
     table.tr-tbl th, table.tr-tbl td { padding: 7px 6px; font-size: 12px; }
+    table.club-tbl th, table.club-tbl td { padding: 4px 5px; font-size: 11.5px; }
+    table.club-tbl .p-cell { min-width: 68px; gap: 5px; }
+    .swap-btn { opacity: 0.9; font-size: 9.5px; padding: 1px 5px; }
     .club-det-cols { grid-template-columns: 1fr; }
     .mob-grid-4 {
       display: grid !important;
@@ -1050,6 +1187,7 @@ HTML_TEMPLATE = r"""<!doctype html>
 </head>
 <body>
   <div id="app" class="shell"></div>
+  <div id="swap-modal" class="swap-modal"></div>
   <script>
     const DATA = __DATA_JSON__;
     const TAB = DATA.tab || "players";
@@ -1266,14 +1404,77 @@ HTML_TEMPLATE = r"""<!doctype html>
       return `<span class="crest-ico" style="width:${size}px;height:${size}px;"><img class="crest-img" src="${t.logo}" alt="${esc(code)}" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-block';" /><span class="team-dot" style="display:none;background:${teamColor(code)};"></span></span>`;
     }
 
-    // Build My Team lookup maps (permanent squad picks + live EO picks)
-    const squadPickMap = {};
-    const livePickMap = {};
-    if (MY_TEAM) {
-      (MY_TEAM.picks || []).forEach(pk => { squadPickMap[Number(pk.element)] = pk; });
-      (MY_TEAM.live_picks || MY_TEAM.picks || []).forEach(pk => { livePickMap[Number(pk.element)] = pk; });
+    // Build My Team lookup maps with persistent swap overrides (synced with Transfer Room)
+    function swapKeys(mt) {
+      const suffix = `${mt.entry_id}_gw${mt.picks_gw}`;
+      return { store: `tr_swaps_v1_${suffix}`, nonce: `tr_swaps_nonce_${suffix}` };
     }
-    const hasTeam = Boolean(MY_TEAM && Object.keys(squadPickMap).length);
+    function getSquadSwaps(mt) {
+      if (!mt) return {};
+      const keys = swapKeys(mt);
+      try {
+        const raw = localStorage.getItem(keys.store);
+        return raw ? (JSON.parse(raw) || {}) : {};
+      } catch (_) {
+        return {};
+      }
+    }
+    function saveSquadSwap(mt, origId, newId) {
+      if (!mt) return;
+      const keys = swapKeys(mt);
+      const swaps = getSquadSwaps(mt);
+      if (!newId || Number(newId) === Number(origId)) {
+        delete swaps[String(origId)];
+      } else {
+        swaps[String(origId)] = Number(newId);
+      }
+      try {
+        if (Object.keys(swaps).length) localStorage.setItem(keys.store, JSON.stringify(swaps));
+        else localStorage.removeItem(keys.store);
+      } catch (_) {}
+      rebuildPickMaps();
+    }
+    function clearSquadSwaps(mt) {
+      if (!mt) return;
+      const keys = swapKeys(mt);
+      try { localStorage.removeItem(keys.store); } catch (_) {}
+      rebuildPickMaps();
+    }
+
+    let squadPickMap = {};
+    let livePickMap = {};
+    let origIdByCurId = {};
+    let swappedOrigSet = new Set();
+    let hasTeam = false;
+
+    function rebuildPickMaps() {
+      squadPickMap = {};
+      livePickMap = {};
+      origIdByCurId = {};
+      swappedOrigSet = new Set();
+      if (!MY_TEAM) {
+        hasTeam = false;
+        return;
+      }
+      const swaps = getSquadSwaps(MY_TEAM);
+      (MY_TEAM.picks || []).forEach(pk => {
+        const origId = Number(pk.element);
+        const repId = swaps[String(origId)];
+        const curId = (repId && PMAP[repId]) ? Number(repId) : origId;
+        squadPickMap[curId] = { ...pk, element: curId };
+        origIdByCurId[curId] = origId;
+        if (curId !== origId) swappedOrigSet.add(origId);
+      });
+      (MY_TEAM.live_picks || MY_TEAM.picks || []).forEach(pk => {
+        const origId = Number(pk.element);
+        const repId = swaps[String(origId)];
+        const curId = (repId && PMAP[repId]) ? Number(repId) : origId;
+        livePickMap[curId] = { ...pk, element: curId };
+        if (!origIdByCurId[curId]) origIdByCurId[curId] = origId;
+      });
+      hasTeam = Object.keys(squadPickMap).length > 0;
+    }
+    rebuildPickMaps();
 
     function myPctFor(pid) {
       if (!hasTeam) return 0;
@@ -1409,6 +1610,11 @@ HTML_TEMPLATE = r"""<!doctype html>
         ? `<div class="banner banner-info">Enter your FPL Manager ID above to compare your squad against <b>${esc(meta.label)}</b>, or explore benchmark &amp; mini-league ownership below.</div>`
         : "";
 
+      const swapCnt = swappedOrigSet.size;
+      const clearSwapsBtn = swapCnt > 0
+        ? `<button type="button" class="pill-btn" id="btn-clear-swaps" title="Restore original squad">Clear Transfers (${swapCnt})</button>`
+        : "";
+
       const teamHeader = MY_TEAM ? `
         <div class="card team-hdr">
           <div>
@@ -1416,6 +1622,7 @@ HTML_TEMPLATE = r"""<!doctype html>
             <div class="team-hdr-sub">${esc(MY_TEAM.manager_name)} · GW${MY_TEAM.picks_gw} · OR: ${fmtNum(MY_TEAM.overall_rank)} · Pts: ${fmtNum(MY_TEAM.overall_points)}</div>
           </div>
           <div class="ctrl-group">
+            ${clearSwapsBtn}
             ${MINILEAGUE ? `<span class="badge b-ml">Mini-League: ${esc(MINILEAGUE.league_name)} · ${MINILEAGUE.sample_size}${MINILEAGUE.capped_100 ? " (Top 100 cap)" : ""} teams · GW${MINILEAGUE.gw}</span>` : ""}
           </div>
         </div>
@@ -1505,7 +1712,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       const filtered = enriched.filter(row => {
         const { p, benchPct, owned } = row;
         if (ui.filter === "squad" && !owned) return false;
-        if (ui.filter === "threats" && (owned || benchPct < 1.0)) return false;
+        if (ui.filter === "threats" && (owned || benchPct < 5.0)) return false;
         if (ui.filter === "diffs" && (!owned || benchPct >= 20.0)) return false;
         if (ui.filter === "relevant" && !owned && benchPct < 1.5 && p.t10k < 1.0 && p.all < 2.0) return false;
         if (ui.pos !== "ALL" && p.pos !== ui.pos) return false;
@@ -1554,13 +1761,19 @@ HTML_TEMPLATE = r"""<!doctype html>
           const t10kVal = (effectiveMode === "eo" && HAS_GLOBAL_EO) ? p.t10k_eo : p.t10k;
           const t100kVal = (effectiveMode === "eo" && HAS_GLOBAL_EO) ? p.t100k_eo : p.t100k;
 
+          const origId = origIdByCurId[p.id];
+          const isSwapped = Boolean(origId && origId !== p.id);
+          const swapBtn = (squadPickMap[p.id] && origId)
+            ? `<button type="button" class="swap-btn" data-swap-orig="${origId}" data-swap-cur="${p.id}" title="Replace in squad">${isSwapped ? "Swapped" : "Swap"}</button>`
+            : "";
+
           rowsHtml += `
             <tr class="p-row ${owned ? "owned-row" : ""}" data-pid="${p.id}">
               <td>
                 <div class="p-cell">
                   ${crestHTML(p.team, 22)}
                   <div class="p-meta">
-                    <span class="p-name">${esc(p.name)} ${myBadgeHtml(p.id)}</span>
+                    <span class="p-name">${esc(p.name)} ${myBadgeHtml(p.id)} ${swapBtn}</span>
                     <span class="p-sub">${esc(p.team)} · ${esc(p.pos)} · £${p.cost.toFixed(1)}m</span>
                   </div>
                 </div>
@@ -1752,12 +1965,9 @@ HTML_TEMPLATE = r"""<!doctype html>
         let html = `
           <tr class="p-row" data-club="${esc(c.code)}">
             <td>
-              <div class="p-cell" style="min-width:140px;">
-                ${crestHTML(c.code, 20)}
-                <div class="p-meta">
-                  <span class="p-name">${esc(c.name)}</span>
-                  <span class="p-sub">${esc(c.code)}</span>
-                </div>
+              <div class="p-cell">
+                ${crestHTML(c.code, 17)}
+                <span class="p-name">${esc(c.name)}</span>
               </div>
             </td>
             <td class="num tabular grp-sep" style="font-weight:800;">${fmtYou(c.you_tot)}</td>
@@ -1821,8 +2031,8 @@ HTML_TEMPLATE = r"""<!doctype html>
         let html = `
           <tr class="p-row" data-club="${esc(c.code)}">
             <td>
-              <div class="p-cell" style="min-width:90px;gap:6px;">
-                ${crestHTML(c.code, 18)}
+              <div class="p-cell">
+                ${crestHTML(c.code, 16)}
                 <span class="p-name">${esc(c.code)}</span>
               </div>
             </td>
@@ -1873,7 +2083,7 @@ HTML_TEMPLATE = r"""<!doctype html>
             <span class="tabular">Scale: ${unitLabel} · Click any club to inspect players</span>
           </div>
           <div class="tbl-wrap">
-            <table class="tr-tbl">
+            <table class="tr-tbl club-tbl">
               <thead>
                 <tr class="grp-head">
                   <th>Club</th>
@@ -1909,7 +2119,7 @@ HTML_TEMPLATE = r"""<!doctype html>
             </div>
           </div>
           <div class="tbl-wrap">
-            <table class="tr-tbl">
+            <table class="tr-tbl club-tbl">
               <thead>
                 <tr>
                   ${cth("name", "Club")}
@@ -2045,6 +2255,126 @@ HTML_TEMPLATE = r"""<!doctype html>
           render();
         });
       });
+      document.querySelectorAll(".swap-btn[data-swap-orig]").forEach(btn => {
+        btn.addEventListener("click", ev => {
+          ev.stopPropagation();
+          const origId = parseInt(btn.dataset.swapOrig, 10);
+          const curId = parseInt(btn.dataset.swapCur, 10);
+          openSwapModal(origId, curId, ev.clientY || 140);
+        });
+      });
+      const clearSwapsEl = document.getElementById("btn-clear-swaps");
+      if (clearSwapsEl && MY_TEAM) {
+        clearSwapsEl.addEventListener("click", () => {
+          clearSquadSwaps(MY_TEAM);
+          render();
+        });
+      }
+    }
+
+    function closeSwapModal() {
+      const modal = document.getElementById("swap-modal");
+      if (modal) {
+        modal.classList.remove("open");
+        modal.innerHTML = "";
+      }
+    }
+
+    function openSwapModal(origId, curId, clickY = 120) {
+      const modal = document.getElementById("swap-modal");
+      const curP = PMAP[curId] || PMAP[origId];
+      const origP = PMAP[origId];
+      if (!modal || !MY_TEAM || !curP) return;
+
+      const meta = benchMeta();
+      const padTop = Math.max(16, Math.min((window.innerHeight || 700) - 430, Math.round((clickY || 140) - 90)));
+      modal.style.paddingTop = padTop + "px";
+
+      const targetPos = (origP || curP).pos;
+      const pool = PLAYERS
+        .filter(p => p.pos === targetPos && !squadPickMap[p.id])
+        .sort((a, b) => (benchPctFor(b, meta) - benchPctFor(a, meta)) || (b.pts - a.pts));
+
+      const restoreHtml = (origId !== curId && origP)
+        ? `<button type="button" class="swap-restore" id="swap-restore-btn">Restore original: ${esc(origP.name)} (${esc(origP.team)} · £${origP.cost.toFixed(1)}m)</button>`
+        : "";
+
+      modal.innerHTML = `
+        <div class="swap-dialog" role="dialog" aria-modal="true">
+          <div class="swap-dlg-hdr">
+            <span>Replace ${esc(curP.name)} (${esc(targetPos)})</span>
+            <button type="button" class="swap-dlg-close" id="swap-dlg-close" title="Close">×</button>
+          </div>
+          <div class="swap-dlg-body">
+            ${restoreHtml}
+            <input type="text" class="inp" id="swap-search-inp" placeholder="Search ${esc(targetPos)} by name or club..." autocomplete="off" />
+            <div class="swap-list" id="swap-opt-list"></div>
+          </div>
+        </div>
+      `;
+      modal.classList.add("open");
+
+      const listEl = document.getElementById("swap-opt-list");
+      const searchEl = document.getElementById("swap-search-inp");
+      const renderList = (query) => {
+        const q = String(query || "").trim().toLowerCase();
+        const matches = (q
+          ? pool.filter(p => p.name.toLowerCase().includes(q) || p.full.toLowerCase().includes(q) || p.team.toLowerCase().includes(q))
+          : pool
+        ).slice(0, 60);
+
+        if (!matches.length) {
+          listEl.innerHTML = `<div style="padding:12px;text-align:center;color:var(--muted);font-size:12px;">No matching ${esc(targetPos)} players</div>`;
+          return;
+        }
+        listEl.innerHTML = matches.map(p => {
+          const bp = benchPctFor(p, meta);
+          return `
+            <div class="swap-opt" data-pick-pid="${p.id}">
+              <div class="act-combo-left">
+                ${crestHTML(p.team, 18)}
+                <div class="act-combo-name">${esc(p.name)}</div>
+                <span class="act-combo-sub">${esc(p.team)} · £${p.cost.toFixed(1)}m</span>
+              </div>
+              <span class="tabular c-primary" style="font-weight:800;flex-shrink:0;">${bp.toFixed(1)}%</span>
+            </div>
+          `;
+        }).join("");
+
+        listEl.querySelectorAll(".swap-opt[data-pick-pid]").forEach(el => {
+          el.addEventListener("click", () => {
+            const newId = parseInt(el.dataset.pickPid, 10);
+            saveSquadSwap(MY_TEAM, origId, newId);
+            closeSwapModal();
+            render();
+          });
+        });
+      };
+
+      renderList("");
+      if (searchEl) {
+        searchEl.focus();
+        searchEl.addEventListener("input", () => renderList(searchEl.value));
+        searchEl.addEventListener("keydown", ev => {
+          if (ev.key === "Escape") closeSwapModal();
+          else if (ev.key === "Enter") {
+            ev.preventDefault();
+            const first = listEl.querySelector(".swap-opt[data-pick-pid]");
+            if (first) first.click();
+          }
+        });
+      }
+      const closeBtn = document.getElementById("swap-dlg-close");
+      if (closeBtn) closeBtn.addEventListener("click", closeSwapModal);
+      const restoreBtn = document.getElementById("swap-restore-btn");
+      if (restoreBtn) {
+        restoreBtn.addEventListener("click", () => {
+          saveSquadSwap(MY_TEAM, origId, origId);
+          closeSwapModal();
+          render();
+        });
+      }
+      modal.onclick = ev => { if (ev.target === modal) closeSwapModal(); };
     }
 
     function render() {
