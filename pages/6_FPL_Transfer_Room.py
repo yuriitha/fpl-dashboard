@@ -1149,6 +1149,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .b-cal { background: var(--card-2); color: var(--muted); border: 1px solid var(--border); }
   .b-inj { background: var(--red-soft); color: var(--red); }
   .b-cap { background: var(--primary); color: var(--primary-fg); }
+  .b-xi { background: rgba(16, 185, 129, 0.14); color: var(--green); }
+  .b-bench { background: var(--card-2); color: var(--muted); border: 1px solid var(--border); }
+  table.tr-tbl tbody tr.p-row.owned-row { background: rgba(2, 132, 199, 0.055); }
+  table.tr-tbl tbody tr.p-row.owned-row:hover { background: var(--card-2); }
 
   /* Progress Bar */
   .prog-wrap {
@@ -1275,7 +1279,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     padding: 6px 9px;
     border-radius: 8px;
     background: var(--card-2);
+    border: 1px solid transparent;
     font-size: 12.5px;
+  }
+  .hist-item.owned-row {
+    background: rgba(2, 132, 199, 0.065);
+    border-color: rgba(2, 132, 199, 0.30);
   }
   .hist-left {
     display: flex;
@@ -1874,11 +1883,36 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       } catch (_) {}
     }
 
+    function getOwnedPickMap() {
+      const mt = DATA.my_team;
+      if (!mt || !Array.isArray(mt.picks)) return {};
+      const swaps = getSquadSwaps(mt);
+      const map = {};
+      mt.picks.forEach(pk => {
+        const origId = Number(pk.element || 0);
+        const repId = swaps[String(origId)];
+        const effId = (repId && PMAP[repId]) ? Number(repId) : origId;
+        if (effId > 0) map[effId] = pk;
+      });
+      return map;
+    }
+
+    function ownedBadgeHtml(pid, ownedMap) {
+      const pk = ownedMap ? ownedMap[pid] : null;
+      if (!pk) return "";
+      const parts = [];
+      if (pk.is_captain) parts.push(`<span class="badge b-cap">${Number(pk.multiplier) >= 3 ? "TC" : "C"}</span>`);
+      else if (pk.is_vice_captain) parts.push(`<span class="badge b-bench">VC</span>`);
+      parts.push(Number(pk.position || 99) <= 11 ? `<span class="badge b-xi">XI</span>` : `<span class="badge b-bench">B</span>`);
+      return parts.join(" ");
+    }
+
     function renderPlayerRows(list, opts = {}) {
       const showAllLimit = opts.limit ? list.slice(0, opts.limit) : list;
       const showCapMap = opts.capMap || null;
       const swapMetaMap = opts.swapMetaMap || null;
       const allowSwap = Boolean(opts.allowSwap);
+      const ownedMap = (!showCapMap && TAB !== "myteam") ? getOwnedPickMap() : {};
       let html = "";
       showAllLimit.forEach(p => {
         const posPct = Math.min(100, Math.abs(p.pcp));
@@ -1888,6 +1922,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const capBadge = capInfo && capInfo.is_captain
           ? `<span class="badge b-cap">C</span>`
           : (capInfo && capInfo.is_vice_captain ? `<span class="badge b-cap" style="opacity:0.78">VC</span>` : "");
+        const ownedInfo = ownedMap[p.id];
+        const ownedBadges = ownedInfo ? ownedBadgeHtml(p.id, ownedMap) : "";
         const sMeta = swapMetaMap ? swapMetaMap[p.id] : null;
         const swappedBadge = (sMeta && sMeta.swapped)
           ? `<span class="badge b-lock" title="Replaces ${esc(sMeta.origName || "")}">New</span>`
@@ -1902,12 +1938,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const netCls = p.net24 > 0 ? "c-green" : (p.net24 < 0 ? "c-red" : "c-muted");
 
         html += `
-          <tr class="p-row" data-pid="${p.id}">
+          <tr class="p-row ${ownedInfo ? "owned-row" : ""}" data-pid="${p.id}">
             <td>
               <div class="p-cell">
                 ${crestHTML(p.team, 22)}
                 <div class="p-meta">
-                  <div class="p-name">${esc(p.name)} ${capBadge}${swappedBadge}${lockBadge}${calBadge}${injBadge}${swapBtn}</div>
+                  <div class="p-name">${esc(p.name)} ${capBadge}${ownedBadges}${swappedBadge}${lockBadge}${calBadge}${injBadge}${swapBtn}</div>
                   <div class="p-sub">${esc(p.team)} · ${esc(p.pos)} · <span class="tabular">£${p.cost.toFixed(1)}m</span></div>
                 </div>
               </div>
@@ -2170,12 +2206,20 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         return true;
       };
 
-      const renderMoverItem = (x, isRise, deltaVal, showOldCost) => `
-        <div class="hist-item">
+      const ownedMap = getOwnedPickMap();
+      const nameTeamIdMap = {};
+      PLAYERS.forEach(p => { nameTeamIdMap[`${p.name}|${p.team}`] = p.id; });
+
+      const renderMoverItem = (x, isRise, deltaVal, showOldCost) => {
+        const pid = Number(x.id || x.fpl_id || x.element || nameTeamIdMap[`${x.web_name}|${x.team}`] || 0);
+        const isOwned = Boolean(pid && ownedMap[pid]);
+        const oBadges = isOwned ? ownedBadgeHtml(pid, ownedMap) : "";
+        return `
+        <div class="hist-item ${isOwned ? "owned-row" : ""}">
           <div class="hist-left">
             ${crestHTML(x.team, 18)}
             <div class="hist-name-wrap">
-              <b>${esc(x.web_name)}</b>
+              <b>${esc(x.web_name)}</b> ${oBadges}
               <span style="font-size:11px;color:var(--muted);margin-left:3px;">${esc(x.team)} · ${esc(x.pos)}</span>
             </div>
           </div>
@@ -2186,7 +2230,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             }
           </div>
         </div>
-      `;
+      `; };
 
       let contentHtml = "";
       if (ui.histView === "daily") {
@@ -2529,21 +2573,24 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       else if (ui.leadTab === "netIn") leaders.sort((a, b) => b.net24 - a.net24);
       else leaders.sort((a, b) => a.net24 - b.net24);
 
+      const ownedMap = getOwnedPickMap();
       const leaderRows = leaders.slice(0, 40).map((p, i) => {
         const posPct = Math.min(100, Math.abs(p.pcp));
         const isPos = p.pcp >= 0;
         const fc = forecastInfo(p);
+        const isOwned = Boolean(ownedMap[p.id]);
+        const oBadges = isOwned ? ownedBadgeHtml(p.id, ownedMap) : "";
         const lockBadge = p.lock ? `<span class="badge b-lock" title="Locked until ${esc(p.lock)}">Locked</span>` : "";
         const calBadge = p.cal ? `<span class="badge b-cal" title="Calibrating">Calib</span>` : "";
         const injBadge = (p.news || p.inj) ? `<span class="badge b-inj" title="${esc(p.inj || p.news)}">!</span>` : "";
         return `
-        <tr class="p-row" data-act-pid="${p.id}" title="Click to add to chart">
+        <tr class="p-row ${isOwned ? "owned-row" : ""}" data-act-pid="${p.id}" title="Click to add to chart">
           <td class="ctr tabular" style="color:var(--muted);font-weight:700;">${i + 1}</td>
           <td>
             <div class="p-cell">
               ${crestHTML(p.team, 20)}
               <div class="p-meta">
-                <div class="p-name">${esc(p.name)} ${selIds.includes(p.id) ? `<span class="badge b-cap">Chart</span>` : ""}${lockBadge}${calBadge}${injBadge}</div>
+                <div class="p-name">${esc(p.name)} ${selIds.includes(p.id) ? `<span class="badge b-cap">Chart</span>` : ""}${oBadges}${lockBadge}${calBadge}${injBadge}</div>
                 <div class="p-sub">${esc(p.team)} · ${esc(p.pos)} · £${p.cost.toFixed(1)}m</div>
               </div>
             </div>
@@ -3192,12 +3239,13 @@ def main() -> None:
         st.error(f"Помилка завантаження даних FPL Transfer Room: {e}")
         st.stop()
 
+    if "tr_team_id" not in st.session_state:
+        qp_tid = str(st.query_params.get("team_id", "") or "").strip()
+        st.session_state["tr_team_id"] = qp_tid if (qp_tid.isdigit() and int(qp_tid) > 0) else ""
+
     my_team_data = None
-    my_team_err = None
+    my_team_err = st.session_state.get("tr_team_err")
     if active_tab == "myteam":
-        if "tr_team_id" not in st.session_state:
-            qp_tid = str(st.query_params.get("team_id", "") or "").strip()
-            st.session_state["tr_team_id"] = qp_tid if (qp_tid.isdigit() and int(qp_tid) > 0) else ""
         if st.session_state.pop("tr_clear_pending", False):
             st.session_state["tr_team_id_input"] = ""
         elif "tr_team_id_input" not in st.session_state:
@@ -3239,11 +3287,12 @@ def main() -> None:
                 st.rerun()
 
         my_team_err = st.session_state.get("tr_team_err")
-        active_tid = str(st.session_state.get("tr_team_id", "") or "").strip()
-        if not my_team_err and active_tid.isdigit() and int(active_tid) > 0:
-            if st.query_params.get("team_id") != active_tid:
-                st.query_params["team_id"] = active_tid
-            my_team_data, my_team_err = load_my_team(int(active_tid))
+
+    active_tid = str(st.session_state.get("tr_team_id", "") or "").strip()
+    if not my_team_err and active_tid.isdigit() and int(active_tid) > 0:
+        if st.query_params.get("team_id") != active_tid:
+            st.query_params["team_id"] = active_tid
+        my_team_data, my_team_err = load_my_team(int(active_tid))
 
     price_history_data = load_price_history() if active_tab == "history" else None
     activity_data = build_activity_series(th_df, fine_df) if active_tab == "activity" else None
