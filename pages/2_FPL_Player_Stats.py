@@ -1072,6 +1072,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       let clr = 0, blk = 0, int_ = 0, tck = 0, rec = 0, dc = 0, dc_hit = 0;
       let cs = 0, gc = 0, xgc = 0, svs = 0, svsb = 0, xgp = 0, ps = 0;
       let yc = 0, rc = 0, aw = 0, at = 0, dw = 0, dl = 0, xg_mins = 0, pl_pct = 100;
+      let est_bps = 0, bbps = 0;
 
       let gwPts = 0;
 
@@ -1095,6 +1096,8 @@ HTML_TEMPLATE = r"""<!doctype html>
           svs += row[24]; svsb += row[25]; xgp += row[26]; ps += row[27];
           yc += row[28]; rc += row[29]; aw += row[30]; at += row[31]; dw += row[32]; dl += row[33];
           if (row[34] === 1) xg_mins += m;
+          est_bps += (row[35] || 0);
+          bbps += (row[36] || 0);
           if (m > 0) {
             const gPt = (p.pos === "GK" || p.pos === "DEF") ? 6 : (p.pos === "MID" ? 5 : 4);
             const csPt = (p.pos === "GK" || p.pos === "DEF") ? (row[21] * 4) : (p.pos === "MID" ? row[21] : 0);
@@ -1120,6 +1123,7 @@ HTML_TEMPLATE = r"""<!doctype html>
           svs = v[24]; svsb = v[25]; xgp = v[26]; ps = v[27];
           yc = v[28]; rc = v[29]; aw = v[30]; at = v[31]; dw = v[32]; dl = v[33];
           xg_mins = v[34]; pl_pct = v[35];
+          est_bps = v[36] || 0; bbps = v[37] || 0;
         }
       }
 
@@ -1136,7 +1140,11 @@ HTML_TEMPLATE = r"""<!doctype html>
 
       const cbi = clr + blk + int_;
       const ga = g + a;
-      const bps90 = p.api_mins > 0 ? (p.bps / p.api_mins) * 90.0 : 0.0;
+      const isFullSeasonPl = (ui.tf === "season" || ui.tab === "fpl") && ui.gwMin === 1 && ui.gwMax === MAX_GW;
+      const eff_bps_90 = isFullSeasonPl ? (p.api_mins > 0 ? (p.bps / p.api_mins) * 90.0 : 0.0) : per90(est_bps);
+      const m_bps = ui.mode === "p90" ? eff_bps_90 : (isFullSeasonPl ? p.bps : est_bps);
+      const bbps90 = per90(bbps);
+      const m_bbps = val(bbps);
       const isFullGw = ui.gwMin === 1 && ui.gwMax === MAX_GW;
       const ovw_pts = isFullGw ? p.pts : gwPts;
       const ovw_ppg = isFullGw ? p.ppg : (mp > 0 ? (gwPts / mp) : 0.0);
@@ -1186,7 +1194,10 @@ HTML_TEMPLATE = r"""<!doctype html>
         m_xgp: val(xgp, dXgMins),
         m_sv_pts: ui.mode === "p90" ? per90(svs / 3.0) : Math.floor(svs / 3.0),
         m_ps: ps,
-        bps90,
+        bps90: eff_bps_90,
+        m_bps,
+        bbps90,
+        m_bbps,
         ovw_pts,
         ovw_ppg,
         ovw_pts_m,
@@ -1314,7 +1325,8 @@ HTML_TEMPLATE = r"""<!doctype html>
           { key: "m_kp", lbl: "KP" + sfx, fmt: p90 ? f1 : f0 },
           { key: "m_bcc", lbl: "BCC" + sfx, fmt: p90 ? f2 : f0 },
           { key: "m_ga_min", lbl: "Mins/GI", fmt: f0, inv: 1, title: "Minutes per Goal or Assist (lower is better)" },
-          { key: "bps90", lbl: "BPS/90", fmt: f1, hideSm: 1 },
+          { key: "m_bps", lbl: "BPS" + sfx, fmt: p90 ? f1 : f0, hideSm: 1 },
+          { key: "m_bbps", lbl: "BPS Base" + sfx, fmt: p90 ? f1 : f0, hideSm: 1, title: "Baseline BPS excluding Goals, Assists, CS, GC & Pen Saves" },
         ];
       }
       if (ui.tab === "def") {
@@ -1331,6 +1343,7 @@ HTML_TEMPLATE = r"""<!doctype html>
           { key: "m_tck", lbl: "Tck" + sfx, fmt: p90 ? f1 : f0 },
           { key: "m_rec", lbl: "Rec" + sfx, fmt: p90 ? f1 : f0 },
           { key: "xgi", lbl: "xGI" + sfx, fmt: f2, heat: 1 },
+          { key: "m_bbps", lbl: "BPS Base" + sfx, fmt: p90 ? f1 : f0, heat: 1, title: "Baseline BPS excluding Goals, Assists, CS, GC & Pen Saves" },
           { key: "m_aer_pct", lbl: "Aer%", fmt: fPct, hideSm: 1 },
           { key: "m_duel_pct", lbl: "Duel%", fmt: fPct, hideSm: 1 },
           { key: "m_yc", lbl: "YC" + sfx, fmt: p90 ? f2 : f0, hideSm: 1 },
@@ -1350,7 +1363,8 @@ HTML_TEMPLATE = r"""<!doctype html>
           { key: "m_xgp", lbl: "xGP" + sfx, fmt: fSgn, title: "Goals Prevented (xGOT faced minus Goals conceded)" },
           { key: "m_sv_pts", lbl: "Sv Pts" + sfx, fmt: p90 ? f2 : f0, title: "FPL Save Points (1 pt per 3 saves)" },
           { key: "m_ps", lbl: "Pen Sv", fmt: f0 },
-          { key: "bps90", lbl: "BPS/90", fmt: f1 },
+          { key: "m_bps", lbl: "BPS" + sfx, fmt: p90 ? f1 : f0, heat: 1 },
+          { key: "m_bbps", lbl: "BPS Base" + sfx, fmt: p90 ? f1 : f0, heat: 1, title: "Baseline BPS excluding CS, Goals Conceded & Pen Saves" },
         ];
       }
       // FPL Overview (Official FPL API + GW-sliced calculation)
@@ -1364,6 +1378,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         { key: "ovw_starts", lbl: "Starts", fmt: f0 },
         { key: "ovw_mins", lbl: "Mins", fmt: f0, cls: "c-muted" },
         { key: "bps90", lbl: "BPS/90", fmt: f1, heat: 1 },
+        { key: "bbps90", lbl: "BPS Base", fmt: f1, heat: 1, title: "Baseline BPS/90 excluding G, A, CS, GC & Pen Saves" },
         { key: "bonus", lbl: "Bonus", fmt: f0 },
         { key: "ict", lbl: "ICT", fmt: f1 },
         { key: "xgi90", lbl: "xGI/90", fmt: f2, heat: 1 },
@@ -1395,7 +1410,7 @@ HTML_TEMPLATE = r"""<!doctype html>
             </div>
             <div class="det-grp">
               <div class="det-hdr">FPL API &amp; Profile</div>
-              <div class="det-line">Pts: <b>${d.pts}</b> · Top 100K: <b>${d.t100k.toFixed(1)}%</b> · Top 10K: <b>${d.t10k.toFixed(1)}%</b> · Overall: <b>${d.sel.toFixed(1)}%</b></div>
+              <div class="det-line">Pts: <b>${d.pts}</b> · Est. BPS/90: <b>${d.bps90.toFixed(1)}</b> · BPS Base/90: <b>${d.bbps90.toFixed(1)}</b> · Top 100K: <b>${d.t100k.toFixed(1)}%</b> · Top 10K: <b>${d.t10k.toFixed(1)}%</b></div>
               <div class="det-line">Set Pieces: <b>${esc(spTxt)}</b> · ${esc(bioTxt)}</div>
               ${d.news ? `<div class="det-line" style="color:var(--amber);">News: ${esc(d.news)}</div>` : ""}
             </div>
