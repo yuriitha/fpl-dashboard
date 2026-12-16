@@ -800,7 +800,22 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     height: auto;
     display: block;
     overflow: visible;
+    cursor: crosshair;
     user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+  }
+  .xg-zoom-rect {
+    fill: rgba(2, 132, 199, 0.14);
+    stroke: var(--primary);
+    stroke-width: 1.5;
+    stroke-dasharray: 4 3;
+    pointer-events: none;
+  }
+  .zoom-reset-btn {
+    padding: 2px 8px;
+    font-size: 10.8px;
+    line-height: 1.25;
   }
   .xg-pt { cursor: pointer; transition: opacity 0.12s ease; }
   .xg-tip {
@@ -1094,6 +1109,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       minOwn100k: 0,
       labelMode: "smart", // smart | all | top
       pinnedId: null,
+      zoom: null,
       tblPos: "ALL",      // ALL | FW | MID | DEF
       tblSort: "xgi",
       tblAsc: false,
@@ -1361,7 +1377,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     function niceStep(span, targetTicks = 6) {
       if (span <= 0) return 0.1;
       const raw = span / Math.max(2, targetTicks);
-      const candidates = [0.05, 0.1, 0.2, 0.25, 0.5, 1.0];
+      const candidates = [0.01, 0.02, 0.05, 0.1, 0.2, 0.25, 0.5, 1.0];
       for (const c of candidates) {
         if (raw <= c * 1.15) return c;
       }
@@ -1369,9 +1385,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     let HOVER_ROWS = [];
+    let CHART_META = null;
 
     function renderScatterSVG(rows) {
       if (!rows.length) {
+        CHART_META = null;
         return `<div class="empty-box">No players match the current filters. Try lowering Min Mins or disabling Auto-Clean.</div>`;
       }
       HOVER_ROWS = rows;
@@ -1391,7 +1409,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const tx = v => isSqrt ? Math.sqrt(Math.max(0, v)) : v;
       const ty = v => isSqrt ? Math.sqrt(Math.max(0, v)) : v;
 
-      // Dynamic data-driven bounds (no hard-coded floor/cap)
+      // Dynamic data-driven bounds (no hard-coded floor/cap) or active drag-zoom bounds
       const rVals = rows.map(d => d.r);
       const yVals = rows.map(d => d.xgi);
       const rawXMin = Math.min(...rVals);
@@ -1402,13 +1420,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const xSpanRaw = Math.max(0.25, rawXMax - rawXMin);
       const ySpanRaw = Math.max(0.15, rawYMax - rawYMin);
 
-      const xMin = Math.max(0, Math.floor((rawXMin - xSpanRaw * 0.07) * 20) / 20);
-      const xMax = Math.ceil((rawXMax + xSpanRaw * 0.07) * 20) / 20;
-      const yMin = Math.max(0, Math.floor((rawYMin - ySpanRaw * 0.06) * 20) / 20);
-      const yMax = Math.ceil((rawYMax + ySpanRaw * 0.08) * 20) / 20;
+      const xMin = ui.zoom ? ui.zoom.xMin : Math.max(0, Math.floor((rawXMin - xSpanRaw * 0.07) * 20) / 20);
+      const xMax = ui.zoom ? ui.zoom.xMax : Math.ceil((rawXMax + xSpanRaw * 0.07) * 20) / 20;
+      const yMin = ui.zoom ? ui.zoom.yMin : Math.max(0, Math.floor((rawYMin - ySpanRaw * 0.06) * 20) / 20);
+      const yMax = ui.zoom ? ui.zoom.yMax : Math.ceil((rawYMax + ySpanRaw * 0.08) * 20) / 20;
 
       const sxMin = tx(xMin), sxMax = Math.max(sxMin + 1e-4, tx(xMax));
       const syMin = ty(yMin), syMax = Math.max(syMin + 1e-4, ty(yMax));
+      CHART_META = { W, H, PL, PR, PT, PB, PW, PH, sxMin, sxMax, syMin, syMax, isSqrt, xMin, xMax, yMin, yMax };
       const px = v => PL + ((tx(v) - sxMin) / (sxMax - sxMin)) * PW;
       const py = v => PT + PH - ((ty(v) - syMin) / (syMax - syMin)) * PH;
 
@@ -1454,11 +1473,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       `;
 
       // Sort points so big/important/pinned ones render cleanly on top
-      const drawOrder = rows.map((d, idx) => ({ d, idx })).sort((a, b) => {
+      const drawOrder = rows.map((d, idx) => ({ d, idx })).filter(({ d }) =>
+        !ui.zoom || (d.r >= xMin - 1e-6 && d.r <= xMax + 1e-6 && d.xgi >= yMin - 1e-6 && d.xgi <= yMax + 1e-6)
+      ).sort((a, b) => {
         const pa = (a.d.id === ui.pinnedId ? 2 : (a.d.isYou ? 1 : 0));
         const pb = (b.d.id === ui.pinnedId ? 2 : (b.d.isYou ? 1 : 0));
         return (pa - pb) || (a.d.imp - b.d.imp);
       });
+      const visibleRows = drawOrder.map(x => x.d);
 
       const strokeBase = ui.isLight ? "#ffffff" : "#0f172a";
       let ptsHtml = "";
@@ -1487,7 +1509,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       });
 
       // Smart collision-free labels
-      const labelPriority = [...rows].sort((a, b) => {
+      const labelPriority = [...visibleRows].sort((a, b) => {
         const pa = (a.id === ui.pinnedId ? 3 : (a.isSearchMatch ? 2 : (a.isYou ? 1 : 0)));
         const pb = (b.id === ui.pinnedId ? 3 : (b.isSearchMatch ? 2 : (b.isYou ? 1 : 0)));
         if (pa !== pb) return pb - pa;
@@ -1543,14 +1565,23 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         labelsHtml += `<text x="${chosen.lx.toFixed(1)}" y="${chosen.ly.toFixed(1)}" text-anchor="${chosen.anchor}" font-size="${lblFs}" font-weight="${fw}" fill="${col}" paint-order="stroke" stroke="var(--card)" stroke-width="2.6" stroke-linejoin="round" style="pointer-events:none;">${esc(d.name)}</text>`;
       });
 
+      const emptyZoomHtml = (ui.zoom && visibleRows.length === 0)
+        ? `<text x="${(PL + PW / 2).toFixed(1)}" y="${(PT + PH / 2).toFixed(1)}" text-anchor="middle" font-size="${isMob ? 11.5 : 13}" font-weight="700" fill="var(--muted)">No players in selected area — click Reset Zoom</text>`
+        : "";
+
       return `
         <svg class="xg-svg" id="xg-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Expected Goal Involvement vs Average Rating Scatter Chart">
+          <defs><clipPath id="xg-plot-clip"><rect x="${PL}" y="${PT}" width="${PW}" height="${PH}" /></clipPath></defs>
           ${gridHtml}
           <rect x="${PL}" y="${PT}" width="${PW}" height="${PH}" fill="none" stroke="var(--border)" stroke-width="1" shape-rendering="crispEdges" />
-          ${guidesHtml}
+          <g clip-path="url(#xg-plot-clip)">
+            ${guidesHtml}
+            ${ptsHtml}
+            ${labelsHtml}
+          </g>
+          ${emptyZoomHtml}
+          <rect id="xg-zoom-rect" class="xg-zoom-rect" x="0" y="0" width="0" height="0" style="display:none;" />
           ${axisTitleHtml}
-          ${ptsHtml}
-          ${labelsHtml}
         </svg>
         <div class="xg-tip" id="xg-tip"></div>
       `;
@@ -1843,7 +1874,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               ${ui.scope === "all" ? `<span class="leg-item" style="margin-left:4px;"><span class="leg-diam"></span>&lt;50% PL mins</span>` : ""}
               ${MY_TEAM_SET.size > 0 ? `<span class="leg-item" style="margin-left:4px;"><span class="leg-dot" style="background:transparent;border:2px dashed var(--primary);"></span>Your Squad</span>` : ""}
             </div>
-            <span class="c-muted hide-sm">Size = Top 100K % &amp; Minutes · Click player to pin</span>
+            ${ui.zoom
+              ? `<button type="button" class="pill-btn active zoom-reset-btn" id="btn-reset-zoom">Reset Zoom ↺</button>`
+              : `<span class="c-muted hide-sm">Drag to zoom · Click player to pin</span>`
+            }
           </div>
           ${pinBarHtml}
           <div class="chart-body" id="xg-chart-wrap">
@@ -1897,14 +1931,17 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           ui.minMins = AUTO_MIN_MINS[ui.tf] || 360;
           ui.minAvg = AUTO_MIN_AVG;
         }
+        ui.zoom = null;
         render();
       }));
       document.querySelectorAll("[data-scope]").forEach(b => b.addEventListener("click", () => {
         ui.scope = b.dataset.scope;
+        ui.zoom = null;
         render();
       }));
       document.querySelectorAll("[data-origin]").forEach(b => b.addEventListener("click", () => {
         ui.origin = b.dataset.origin;
+        ui.zoom = null;
         render();
       }));
       const acBtn = document.getElementById("btn-autoclean");
@@ -1917,6 +1954,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           ui.minMins = 90;
           ui.minAvg = 0;
         }
+        ui.zoom = null;
         render();
       });
       document.querySelectorAll("[data-scale]").forEach(b => b.addEventListener("click", () => {
@@ -1927,10 +1965,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         ui.posGrp = b.dataset.pgrp;
         if (["DEF", "MID", "FW"].includes(ui.posGrp)) ui.tblPos = ui.posGrp;
         else ui.tblPos = "ALL";
+        ui.zoom = null;
         render();
       }));
       const clubSel = document.getElementById("sel-club");
-      if (clubSel) clubSel.addEventListener("change", () => { ui.club = clubSel.value; render(); });
+      if (clubSel) clubSel.addEventListener("change", () => { ui.club = clubSel.value; ui.zoom = null; render(); });
       const searchInp = document.getElementById("inp-search");
       if (searchInp) searchInp.addEventListener("input", () => {
         const pos = searchInp.selectionStart || 0;
@@ -1940,7 +1979,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (_) {} }
       });
       const myBtn = document.getElementById("btn-myteam");
-      if (myBtn) myBtn.addEventListener("click", () => { ui.onlyMyTeam = !ui.onlyMyTeam; render(); });
+      if (myBtn) myBtn.addEventListener("click", () => { ui.onlyMyTeam = !ui.onlyMyTeam; ui.zoom = null; render(); });
       const tidInp = document.getElementById("inp-tid");
       const tidLoadBtn = document.getElementById("btn-tid-load");
       const applyTeamId = () => {
@@ -2066,9 +2105,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         ui.minMins = AUTO_MIN_MINS["1y"]; ui.minAvg = AUTO_MIN_AVG; ui.scale = "sqrt";
         ui.posGrp = "ALL"; ui.club = "ALL"; ui.search = ""; ui.onlyMyTeam = false;
         ui.selPpos = [...SORTED_PPOS]; ui.costMin = COST_MIN; ui.costMax = COST_MAX;
-        ui.minOwn100k = 0; ui.labelMode = "smart"; ui.pinnedId = null; ui.tblPos = "ALL";
+        ui.minOwn100k = 0; ui.labelMode = "smart"; ui.pinnedId = null; ui.zoom = null; ui.tblPos = "ALL";
         render();
       });
+      const rstZoomBtn = document.getElementById("btn-reset-zoom");
+      if (rstZoomBtn) rstZoomBtn.addEventListener("click", () => { ui.zoom = null; render(); });
 
       const unpin = document.getElementById("btn-unpin");
       if (unpin) unpin.addEventListener("click", () => { ui.pinnedId = null; render(); });
@@ -2140,11 +2181,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           tip.style.top = Math.round(topPx) + "px";
         };
         const hideTip = () => { tip.style.display = "none"; };
+        let justDragged = false;
         wrap.querySelectorAll(".xg-pt").forEach(g => {
           g.addEventListener("mouseenter", ev => showTip(Number(g.dataset.xgi), ev.clientX, ev.clientY));
           g.addEventListener("mousemove", ev => showTip(Number(g.dataset.xgi), ev.clientX, ev.clientY));
           g.addEventListener("mouseleave", hideTip);
           g.addEventListener("click", ev => {
+            if (justDragged) return;
             ev.stopPropagation();
             const pid = Number(g.dataset.pid);
             showTip(Number(g.dataset.xgi), ev.clientX, ev.clientY);
@@ -2153,7 +2196,91 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           });
         });
         wrap.addEventListener("mouseleave", hideTip);
-        wrap.addEventListener("click", hideTip);
+        wrap.addEventListener("click", () => { if (!justDragged) hideTip(); });
+
+        const svg = document.getElementById("xg-svg");
+        const zRect = document.getElementById("xg-zoom-rect");
+        if (svg && zRect && CHART_META) {
+          let dragStart = null;
+          let isDragging = false;
+          const toSvgPt = (clientX, clientY) => {
+            const b = svg.getBoundingClientRect();
+            if (!b.width || !b.height) return null;
+            const rawX = ((clientX - b.left) / b.width) * CHART_META.W;
+            const rawY = ((clientY - b.top) / b.height) * CHART_META.H;
+            return {
+              x: Math.max(CHART_META.PL, Math.min(CHART_META.PL + CHART_META.PW, rawX)),
+              y: Math.max(CHART_META.PT, Math.min(CHART_META.PT + CHART_META.PH, rawY)),
+              inPlot: rawX >= CHART_META.PL - 6 && rawX <= CHART_META.PL + CHART_META.PW + 6 &&
+                      rawY >= CHART_META.PT - 6 && rawY <= CHART_META.PT + CHART_META.PH + 6,
+            };
+          };
+          svg.addEventListener("pointerdown", ev => {
+            if (ev.pointerType === "mouse" && ev.button !== 0) return;
+            const pt = toSvgPt(ev.clientX, ev.clientY);
+            if (!pt || !pt.inPlot) return;
+            dragStart = { x: pt.x, y: pt.y, id: ev.pointerId };
+            isDragging = false;
+          });
+          svg.addEventListener("pointermove", ev => {
+            if (!dragStart || ev.pointerId !== dragStart.id) return;
+            const pt = toSvgPt(ev.clientX, ev.clientY);
+            if (!pt) return;
+            const dx = Math.abs(pt.x - dragStart.x);
+            const dy = Math.abs(pt.y - dragStart.y);
+            if (!isDragging && (dx > 8 || dy > 8)) {
+              isDragging = true;
+              hideTip();
+              try { svg.setPointerCapture(ev.pointerId); } catch (_) {}
+            }
+            if (isDragging) {
+              const bx = Math.min(dragStart.x, pt.x);
+              const by = Math.min(dragStart.y, pt.y);
+              zRect.setAttribute("x", bx.toFixed(1));
+              zRect.setAttribute("y", by.toFixed(1));
+              zRect.setAttribute("width", dx.toFixed(1));
+              zRect.setAttribute("height", dy.toFixed(1));
+              zRect.style.display = "block";
+            }
+          });
+          const endDrag = (ev, cancelled) => {
+            if (!dragStart || ev.pointerId !== dragStart.id) return;
+            const start = dragStart;
+            const wasDragging = isDragging;
+            dragStart = null;
+            isDragging = false;
+            zRect.style.display = "none";
+            try { if (svg.hasPointerCapture(ev.pointerId)) svg.releasePointerCapture(ev.pointerId); } catch (_) {}
+            if (cancelled || !wasDragging) return;
+            const pt = toSvgPt(ev.clientX, ev.clientY);
+            if (!pt) return;
+            const bx0 = Math.min(start.x, pt.x);
+            const by0 = Math.min(start.y, pt.y);
+            const bw = Math.abs(pt.x - start.x);
+            const bh = Math.abs(pt.y - start.y);
+            justDragged = true;
+            setTimeout(() => { justDragged = false; }, 0);
+            if (bw < 12 || bh < 12) return;
+            const { PL, PT, PW, PH, sxMin, sxMax, syMin, syMax, isSqrt } = CHART_META;
+            const sx0 = sxMin + ((bx0 - PL) / PW) * (sxMax - sxMin);
+            const sx1 = sxMin + ((bx0 + bw - PL) / PW) * (sxMax - sxMin);
+            const sy0 = syMin + ((PT + PH - (by0 + bh)) / PH) * (syMax - syMin);
+            const sy1 = syMin + ((PT + PH - by0) / PH) * (syMax - syMin);
+            const zxMin = isSqrt ? sx0 * sx0 : sx0;
+            const zxMax = isSqrt ? sx1 * sx1 : sx1;
+            const zyMin = isSqrt ? sy0 * sy0 : sy0;
+            const zyMax = isSqrt ? sy1 * sy1 : sy1;
+            if (zxMax > zxMin + 1e-4 && zyMax > zyMin + 1e-4) {
+              ui.zoom = { xMin: zxMin, xMax: zxMax, yMin: zyMin, yMax: zyMax };
+              render();
+            }
+          };
+          svg.addEventListener("pointerup", ev => endDrag(ev, false));
+          svg.addEventListener("pointercancel", ev => endDrag(ev, true));
+          svg.addEventListener("dblclick", () => {
+            if (ui.zoom) { ui.zoom = null; render(); }
+          });
+        }
       }
     }
 
