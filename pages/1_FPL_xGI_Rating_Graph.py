@@ -122,91 +122,141 @@ def _inject_page_chrome_css() -> None:
             margin-top: -0.35rem !important;
         }
 
-        /* Synced Team ID bar */
-        .st-key-xgi_ctrl_bar {
+        /* Slim unified top bar (Title + compact Team ID + Updated) */
+        .st-key-xgi_nav_bar {
             max-width: 1560px !important;
             margin: 0 auto 4px auto !important;
             background: var(--tr-card) !important;
             border: 1px solid var(--tr-border) !important;
             border-radius: 12px !important;
             box-shadow: var(--tr-shadow) !important;
-            padding: 8px 12px !important;
+            padding: 7px 12px !important;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
         }
-        .st-key-xgi_ctrl_bar [data-testid="stVerticalBlock"] { gap: 6px !important; }
-        .st-key-xgi_ctrl_bar [data-testid="stForm"] {
+        .st-key-xgi_nav_bar [data-testid="stVerticalBlock"] { gap: 0 !important; }
+        .st-key-xgi_nav_bar [data-testid="stForm"] {
             border: none !important; padding: 0 !important;
             background: transparent !important; box-shadow: none !important;
         }
-        .st-key-xgi_ctrl_bar [data-testid="stHorizontalBlock"] {
-            align-items: center !important; gap: 8px !important;
+        .st-key-xgi_nav_bar [data-testid="stHorizontalBlock"] {
+            align-items: center !important; gap: 6px !important;
         }
-        .st-key-xgi_ctrl_bar [data-testid="InputInstructions"] { display: none !important; }
-        .st-key-xgi_ctrl_bar [data-testid="stTextInputRootElement"] {
+        .st-key-xgi_nav_bar [data-testid="stElementContainer"] { margin: 0 !important; }
+        .st-key-xgi_nav_bar [data-testid="stMarkdownContainer"],
+        .st-key-xgi_nav_bar [data-testid="stMarkdownContainer"] p {
+            margin: 0 !important; padding: 0 !important; line-height: 1.35 !important;
+        }
+        .st-key-xgi_nav_bar [data-testid="InputInstructions"] { display: none !important; }
+        .xgi-nav-left {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            min-height: 30px;
+        }
+        .xgi-pl-emblem {
+            width: 22px;
+            height: 22px;
+            display: inline-block;
+            background-color: var(--tr-text);
+            -webkit-mask-size: contain;
+            mask-size: contain;
+            -webkit-mask-repeat: no-repeat;
+            mask-repeat: no-repeat;
+            -webkit-mask-position: center;
+            mask-position: center;
+            flex-shrink: 0;
+        }
+        .xgi-nav-title {
+            font-size: 15.5px;
+            font-weight: 800;
+            letter-spacing: -0.015em;
+            color: var(--tr-text);
+            white-space: nowrap;
+        }
+        .tr-upd-meta {
+            font-size: 12px !important;
+            font-weight: 400 !important;
+            color: var(--tr-muted);
+            white-space: nowrap;
+            text-align: right;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 4px;
+            width: 100%;
+            min-height: 30px !important;
+        }
+        .tr-upd-meta b { color: var(--tr-text); font-weight: 700 !important; font-size: 12px !important; }
+        .st-key-xgi_nav_bar [data-testid="stTextInputRootElement"] {
             background: var(--tr-card-2) !important;
             background-color: var(--tr-card-2) !important;
             border: 1px solid var(--tr-border) !important;
-            border-radius: 8px !important;
+            border-radius: 7px !important;
             box-shadow: none !important; outline: none !important;
-            min-height: 36px !important; height: 36px !important;
+            min-height: 29px !important; height: 29px !important;
             color: var(--tr-text) !important;
         }
-        .st-key-xgi_ctrl_bar [data-testid="stTextInputRootElement"] > div,
-        .st-key-xgi_ctrl_bar [data-baseweb="input"],
-        .st-key-xgi_ctrl_bar [data-baseweb="base-input"] {
+        .st-key-xgi_nav_bar [data-testid="stTextInputRootElement"] > div,
+        .st-key-xgi_nav_bar [data-baseweb="input"],
+        .st-key-xgi_nav_bar [data-baseweb="base-input"] {
             background: transparent !important; border: none !important;
             box-shadow: none !important; outline: none !important; min-height: 0 !important;
+            padding-top: 0 !important; padding-bottom: 0 !important;
         }
-        .st-key-xgi_ctrl_bar [data-testid="stTextInputRootElement"]:focus-within {
+        .st-key-xgi_nav_bar [data-testid="stTextInputRootElement"]:focus-within {
             border-color: var(--tr-primary) !important;
             box-shadow: 0 0 0 1px var(--tr-primary) !important;
         }
-        .st-key-xgi_ctrl_bar input {
+        .st-key-xgi_nav_bar input {
             background: transparent !important; color: var(--tr-text) !important;
-            font-weight: 600 !important; font-size: 13px !important; caret-color: var(--tr-primary) !important;
+            font-weight: 600 !important; font-size: 12px !important; caret-color: var(--tr-primary) !important;
+            padding: 2px 8px !important;
         }
-        .st-key-xgi_ctrl_bar input::placeholder { color: var(--tr-muted) !important; opacity: 0.8 !important; }
-        .st-key-xgi_ctrl_bar [data-testid="stFormSubmitButton"] button {
+        .st-key-xgi_nav_bar input::placeholder { color: var(--tr-muted) !important; opacity: 0.78 !important; font-size: 11.5px !important; }
+        .st-key-xgi_nav_bar [data-testid="stFormSubmitButton"] button {
             display: inline-flex !important; align-items: center !important; justify-content: center !important;
-            border-radius: 8px !important; padding: 0 14px !important;
-            min-height: 36px !important; height: 36px !important;
-            font-size: 13px !important; font-weight: 700 !important; box-shadow: none !important;
-        }
-        .st-key-xgi_ctrl_bar button[kind*="primary"],
-        .st-key-xgi_ctrl_bar [data-testid="stBaseButton-primaryFormSubmit"] {
-            background: var(--tr-primary) !important; color: var(--tr-primary-fg) !important;
-            border: 1px solid var(--tr-primary) !important;
-        }
-        .st-key-xgi_ctrl_bar button[kind*="primary"] p,
-        .st-key-xgi_ctrl_bar [data-testid="stBaseButton-primaryFormSubmit"] p {
-            color: var(--tr-primary-fg) !important; font-weight: 700 !important;
-        }
-        .st-key-xgi_ctrl_bar button[kind*="secondary"],
-        .st-key-xgi_ctrl_bar [data-testid="stBaseButton-secondaryFormSubmit"] {
-            background: var(--tr-card-2) !important; color: var(--tr-muted) !important;
+            border-radius: 7px !important; padding: 0 10px !important;
+            min-height: 29px !important; height: 29px !important;
+            font-size: 12px !important; font-weight: 700 !important; box-shadow: none !important;
+            background: var(--tr-card-2) !important; color: var(--tr-text) !important;
             border: 1px solid var(--tr-border) !important;
         }
-        .st-key-xgi_ctrl_bar button[kind*="secondary"]:hover,
-        .st-key-xgi_ctrl_bar [data-testid="stBaseButton-secondaryFormSubmit"]:hover {
-            color: var(--tr-text) !important; border-color: var(--tr-primary) !important;
+        .st-key-xgi_nav_bar [data-testid="stFormSubmitButton"] button:hover {
+            border-color: var(--tr-primary) !important; color: var(--tr-primary) !important;
         }
-        .st-key-xgi_ctrl_bar button > div,
-        .st-key-xgi_ctrl_bar button [data-testid="stMarkdownContainer"],
-        .st-key-xgi_ctrl_bar button p {
+        .st-key-xgi_nav_bar button > div,
+        .st-key-xgi_nav_bar button [data-testid="stMarkdownContainer"],
+        .st-key-xgi_nav_bar button p {
             display: flex !important; align-items: center !important; justify-content: center !important;
-            margin: 0 !important; padding: 0 !important; line-height: 1.3 !important;
-            font-size: 13px !important; font-weight: 700 !important;
+            margin: 0 !important; padding: 0 !important; line-height: 1.2 !important;
+            font-size: 12px !important; font-weight: 700 !important;
         }
         @media (max-width: 640px) {
-            .st-key-xgi_ctrl_bar { padding: 7px 9px !important; }
-            .st-key-xgi_ctrl_bar [data-testid="stHorizontalBlock"] {
-                display: flex !important; flex-wrap: wrap !important; gap: 6px !important;
+            .st-key-xgi_nav_bar { padding: 6px 9px !important; }
+            .st-key-xgi_nav_bar > [data-testid="stVerticalBlock"] > [data-testid="stHorizontalBlock"] {
+                display: flex !important; flex-wrap: wrap !important; gap: 5px 8px !important;
             }
-            .st-key-xgi_ctrl_bar [data-testid="stColumn"]:nth-child(1) { flex: 1 1 100% !important; min-width: 100% !important; }
-            .st-key-xgi_ctrl_bar [data-testid="stColumn"]:nth-child(2),
-            .st-key-xgi_ctrl_bar [data-testid="stColumn"]:nth-child(3) { flex: 1 1 calc(50% - 4px) !important; min-width: 0 !important; }
-            .st-key-xgi_ctrl_bar [data-testid="stFormSubmitButton"] button,
-            .st-key-xgi_ctrl_bar button p { font-size: 12px !important; min-height: 32px !important; height: 32px !important; }
-            .st-key-xgi_ctrl_bar [data-testid="stTextInputRootElement"] { min-height: 34px !important; height: 34px !important; }
+            .st-key-xgi_nav_bar > [data-testid="stVerticalBlock"] > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(1) {
+                order: 1 !important; flex: 1 1 auto !important; min-width: 0 !important; width: auto !important;
+            }
+            .st-key-xgi_nav_bar > [data-testid="stVerticalBlock"] > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(3) {
+                order: 2 !important; flex: 0 0 auto !important; width: auto !important; min-width: 0 !important;
+            }
+            .st-key-xgi_nav_bar > [data-testid="stVerticalBlock"] > [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(2) {
+                order: 3 !important; flex: 1 1 100% !important; min-width: 100% !important;
+            }
+            .xgi-nav-title { font-size: 13.8px; }
+            .xgi-pl-emblem { width: 19px; height: 19px; }
+            .tr-upd-meta, .tr-upd-meta b { font-size: 10.5px !important; min-height: 24px !important; }
+            .st-key-xgi_nav_bar [data-testid="stForm"] [data-testid="stHorizontalBlock"] {
+                display: grid !important; grid-template-columns: 1fr auto auto !important; gap: 5px !important;
+            }
+            .st-key-xgi_nav_bar [data-testid="stForm"] [data-testid="stColumn"] {
+                min-width: 0 !important; width: auto !important;
+            }
+            .st-key-xgi_nav_bar [data-testid="stTextInputRootElement"] { min-height: 28px !important; height: 28px !important; }
+            .st-key-xgi_nav_bar [data-testid="stFormSubmitButton"] button,
+            .st-key-xgi_nav_bar button p { min-height: 28px !important; height: 28px !important; font-size: 11.2px !important; padding: 0 9px !important; }
         }
     </style>
     """,
@@ -1646,14 +1696,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       app.innerHTML = `
         ${MY_TEAM_ERR ? `<div class="banner-warn">Team ID error: ${esc(MY_TEAM_ERR)}</div>` : ""}
-        <section class="card nav-bar">
-          <div class="nav-left">
-            <span class="pl-emblem" style="-webkit-mask-image:url('${DATA.pl_icon}');mask-image:url('${DATA.pl_icon}');"></span>
-            <span class="nav-title">FPL xGI Rating Graph</span>
-            <span class="nav-count-pill tabular">${activeRows.length} players</span>
-          </div>
-          <div class="upd-meta">Updated: <b>${esc(DATA.updated_at)}</b></div>
-        </section>
 
         <section class="card toolbar">
           <div class="ctrl-row">
@@ -1757,7 +1799,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
         <section class="card chart-card" id="chart-card-sec">
           <div class="section-hdr">
-            <span>Expected Goal Involvement vs Average Rating · ${esc(tfMeta.label)} · ${ui.scope === "pl" ? "Premier League Only" : "All Leagues"}</span>
+            <span>Expected Goal Involvement vs Average Rating · ${esc(tfMeta.label)} · ${ui.scope === "pl" ? "Premier League Only" : "All Leagues"} (${activeRows.length} players)</span>
             <span class="tabular">${ui.autoClean ? `Min ≥${minMins}m · Avg ≥${minAvg}m` : `Custom ≥${minMins}m`} · Hover / Tap dot</span>
           </div>
           <div class="chart-legend">
@@ -2086,20 +2128,30 @@ def main() -> None:
         st.session_state["xgi_team_id_input"] = st.session_state["tr_team_id"]
         st.session_state["_xgi_synced_tid"] = st.session_state["tr_team_id"]
 
-    with st.container(key="xgi_ctrl_bar"):
-        with st.form("xgi_team_form", clear_on_submit=False):
-            tc1, tc2, tc3 = st.columns([2.1, 0.85, 1.05], vertical_alignment="center")
-            with tc1:
-                st.text_input(
-                    "FPL Manager ID",
-                    placeholder="Enter FPL Manager ID to highlight My Team (e.g. 123456)",
-                    label_visibility="collapsed",
-                    key="xgi_team_id_input",
-                )
-            with tc2:
-                load_team_clicked = st.form_submit_button("Load Team", type="primary", width="stretch")
-            with tc3:
-                clear_transfers_clicked = st.form_submit_button("Clear Transfers", width="stretch")
+    updated_str = _format_updated_ts(meta.get("scraped_at")) or "—"
+    with st.container(key="xgi_nav_bar"):
+        c_title, c_team, c_upd = st.columns([2.5, 1.85, 1.05], vertical_alignment="center")
+        with c_title:
+            st.markdown(
+                f'<div class="xgi-nav-left"><span class="xgi-pl-emblem" style="-webkit-mask-image:url(\'{PL_ICON_URI}\');mask-image:url(\'{PL_ICON_URI}\');"></span><span class="xgi-nav-title">FPL xGI Rating Graph</span></div>',
+                unsafe_allow_html=True,
+            )
+        with c_team:
+            with st.form("xgi_team_form", clear_on_submit=False):
+                tc1, tc2, tc3 = st.columns([1.45, 0.60, 0.42], vertical_alignment="center")
+                with tc1:
+                    st.text_input(
+                        "Team ID",
+                        placeholder="Team ID (My Team)",
+                        label_visibility="collapsed",
+                        key="xgi_team_id_input",
+                    )
+                with tc2:
+                    load_team_clicked = st.form_submit_button("Load", type="secondary", width="stretch")
+                with tc3:
+                    clear_transfers_clicked = st.form_submit_button("↺", type="secondary", help="Clear simulated transfers across all FPL pages", width="stretch")
+        with c_upd:
+            st.markdown(f'<div class="tr-upd-meta">Updated: <b>{updated_str}</b></div>', unsafe_allow_html=True)
 
     if clear_transfers_clicked:
         st.session_state["tr_clear_swaps_nonce"] = int(st.session_state.get("tr_clear_swaps_nonce", 0)) + 1
