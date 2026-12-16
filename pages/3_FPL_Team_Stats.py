@@ -6,6 +6,7 @@ import sys
 import pandas as pd
 import requests
 import streamlit as st
+import streamlit.components.v1 as components
 
 st.set_page_config(
     page_title="FPL Team Stats",
@@ -1268,7 +1269,7 @@ def main() -> None:
     }
     bundle_json = json.dumps(bundle, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
     html_str = HTML_TEMPLATE.replace("__BUNDLE_JSON__", bundle_json)
-    st.html(html_str, unsafe_allow_javascript=True)
+    components.html(html_str, height=1150, scrolling=False)
 
 
 if __name__ == "__main__":

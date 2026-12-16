@@ -7,6 +7,7 @@ import sys
 import pandas as pd
 import requests
 import streamlit as st
+import streamlit.components.v1 as components
 
 st.set_page_config(
     page_title="FPL Player Stats",
@@ -1856,24 +1857,24 @@ HTML_TEMPLATE = r"""<!doctype html>
 def main() -> None:
     _inject_page_chrome_css()
 
-    qp_tid = None
-    try:
-        qp_val = st.query_params.get("team_id")
-        if qp_val is not None:
-            qp_str = str(qp_val).strip()
-            if qp_str == "clear":
-                st.session_state["fpl_shared_team_id"] = ""
-                try:
-                    del st.query_params["team_id"]
-                except Exception:
-                    pass
-            elif qp_str.isdigit() and int(qp_str) > 0:
-                qp_tid = str(int(qp_str))
-                st.session_state["fpl_shared_team_id"] = qp_tid
-    except Exception:
-        pass
+    qp_tid = str(st.query_params.get("team_id", "") or "").strip()
+    if qp_tid == "clear":
+        st.session_state["tr_team_id"] = ""
+        st.session_state["oa_team_id_input"] = ""
+        st.session_state["tr_team_id_input"] = ""
+        try:
+            if "team_id" in st.query_params:
+                del st.query_params["team_id"]
+        except Exception:
+            pass
+    elif qp_tid.isdigit() and int(qp_tid) > 0:
+        st.session_state["tr_team_id"] = str(int(qp_tid))
+        st.session_state["oa_team_id_input"] = st.session_state["tr_team_id"]
+        st.session_state["tr_team_id_input"] = st.session_state["tr_team_id"]
+    elif "tr_team_id" not in st.session_state:
+        st.session_state["tr_team_id"] = ""
 
-    active_tid = _safe_str(qp_tid or st.session_state.get("fpl_shared_team_id", ""))
+    active_tid = _safe_str(st.session_state.get("tr_team_id", ""))
     my_team_data = None
     my_team_err = None
     if active_tid.isdigit() and int(active_tid) > 0:
@@ -1900,7 +1901,7 @@ def main() -> None:
     }
     bundle_json = json.dumps(bundle, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
     html_str = HTML_TEMPLATE.replace("__BUNDLE_JSON__", bundle_json)
-    st.html(html_str, unsafe_allow_javascript=True)
+    components.html(html_str, height=1300, scrolling=False)
 
 
 if __name__ == "__main__":
