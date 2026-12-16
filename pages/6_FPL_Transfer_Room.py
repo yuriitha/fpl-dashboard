@@ -640,7 +640,7 @@ def build_activity_series(hourly_df: pd.DataFrame, fine_df: pd.DataFrame) -> dic
                     ]
             hourly_out = {"ts": ts_labels, "series": h_series}
 
-    # 2) Exact 10-minute series (up to 72h) from pipeline snapshots
+    # 2) Deduplicated ~15-minute true FPL API updates (up to 72h, skipping unchanged cache hits)
     fine_out = {"ts": [], "series": {}}
     if not fine_df.empty:
         fdf = fine_df[["ts", "id", "tin", "tout"]].copy()
@@ -649,25 +649,36 @@ def build_activity_series(hourly_df: pd.DataFrame, fine_df: pd.DataFrame) -> dic
         if not fdf.empty:
             t_max = fdf["ts"].max()
             fdf = fdf[fdf["ts"] >= t_max - pd.Timedelta(hours=72)]
-            ts_unique_10 = sorted(fdf["ts"].unique())
-            if len(ts_unique_10) >= 2:
-                ts_idx_10 = {t: i for i, t in enumerate(ts_unique_10)}
-                f_labels = [pd.Timestamp(t).strftime("%Y-%m-%dT%H:%M") for t in ts_unique_10]
-                fdf["in_10"] = fdf.groupby("id")["tin"].diff().fillna(0).clip(lower=0).astype(int)
-                fdf["out_10"] = fdf.groupby("id")["tout"].diff().fillna(0).clip(lower=0).astype(int)
-                fdf["ts_i"] = fdf["ts"].map(ts_idx_10).astype(int)
+            ts_totals = fdf.groupby("ts")["tin"].sum().sort_index()
+            if len(ts_totals) >= 2:
+                keep_mask = [True] + [
+                    bool(ts_totals.iloc[i] > ts_totals.iloc[i - 1])
+                    for i in range(1, len(ts_totals))
+                ]
+                kept_ts = list(ts_totals.index[keep_mask])
+                if len(kept_ts) >= 2:
+                    fdf = fdf[fdf["ts"].isin(kept_ts)].sort_values(["id", "ts"]).copy()
+                    fdf["in_15"] = fdf.groupby("id")["tin"].diff().fillna(0).clip(lower=0).astype(int)
+                    fdf["out_15"] = fdf.groupby("id")["tout"].diff().fillna(0).clip(lower=0).astype(int)
+                    # Drop baseline timestamp so index 0 is the first real ~15m update
+                    base_ts = kept_ts[0]
+                    update_ts = kept_ts[1:]
+                    ts_idx_15 = {t: i for i, t in enumerate(update_ts)}
+                    f_labels = [pd.Timestamp(t).strftime("%Y-%m-%dT%H:%M") for t in update_ts]
+                    fdf = fdf[fdf["ts"] > base_ts].copy()
+                    fdf["ts_i"] = fdf["ts"].map(ts_idx_15).astype(int)
 
-                f_series: dict[str, list[list[int]]] = {}
-                for pid, grp in fdf.groupby("id"):
-                    active = grp[(grp["in_10"] > 0) | (grp["out_10"] > 0)]
-                    if not active.empty:
-                        f_series[str(int(pid))] = [
-                            [int(r.ts_i), int(r.in_10), int(r.out_10)]
-                            for r in active.itertuples(index=False)
-                        ]
-                fine_out = {"ts": f_labels, "series": f_series}
+                    f_series: dict[str, list[list[int]]] = {}
+                    for pid, grp in fdf.groupby("id"):
+                        active = grp[(grp["in_15"] > 0) | (grp["out_15"] > 0)]
+                        if not active.empty:
+                            f_series[str(int(pid))] = [
+                                [int(r.ts_i), int(r.in_15), int(r.out_15)]
+                                for r in active.itertuples(index=False)
+                            ]
+                    fine_out = {"ts": f_labels, "series": f_series}
 
-    return {"hourly": hourly_out, "fine10": fine_out}
+    return {"hourly": hourly_out, "fine15": fine_out}
 
 
 HTML_TEMPLATE = r"""<!DOCTYPE html>
@@ -1126,7 +1137,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     const actRoot = DATA.activity || {};
     const actHourly = actRoot.hourly || { ts: [], series: {} };
-    const actFine10 = actRoot.fine10 || { ts: [], series: {} };
+    const actFine15 = actRoot.fine15 || { ts: [], series: {} };
 
     const phRoot = DATA.price_history || {};
     const availGws = phRoot.available_gws || [];
@@ -1151,9 +1162,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       histSearch: "",
       // Transfer activity
       actPlayers: [],
-      actMode: "hourly",   // fine10 | hourly | cumulative
+      actMode: "hourly",   // fine15 | hourly | cumulative
       actWindow: (actHourly.ts || []).length <= 30 ? 24 : 168,
-      actWin10: 24,        // 6 | 12 | 24 | 48 (hours)
+      actWin15: 24,        // 6 | 12 | 24 | 48 (hours)
       leadTab: "in24",     // in24 | out24 | netIn | netOut
       actSearch: "",
       actTeam: "ALL",
@@ -1816,12 +1827,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     function expandPlayerWindow(pid) {
-      const isFine = ui.actMode === "fine10";
-      const src = isFine ? actFine10 : actHourly;
+      const isFine = ui.actMode === "fine15";
+      const src = isFine ? actFine15 : actHourly;
       const ts = src.ts || [];
       const n = ts.length;
       if (n === 0) return [];
-      const binsCount = isFine ? (ui.actWin10 * 6) : ui.actWindow;
+      const binsCount = isFine ? (ui.actWin15 * 4) : ui.actWindow;
       const startIdx = Math.max(0, n - binsCount);
       const pts = [];
       for (let i = startIdx; i < n; i++) {
@@ -1854,10 +1865,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     function buildActivityChartSVG(selectedIds) {
-      const isFine = ui.actMode === "fine10";
+      const isFine = ui.actMode === "fine15";
       const isHourly = ui.actMode === "hourly";
       const isFlow = isFine || isHourly;
-      const src = isFine ? actFine10 : actHourly;
+      const src = isFine ? actFine15 : actHourly;
       if ((src.ts || []).length < 2 || selectedIds.length === 0) {
         return `<div class="empty-box">Collecting snapshots — check back after the next 10-minute update.</div>`;
       }
@@ -1949,7 +1960,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         bodyHtml += `<polyline fill="none" stroke="var(--red)" stroke-width="1.4" vector-effect="non-scaling-stroke" points="${outPath}" />`;
         bodyHtml += `<polyline fill="none" stroke="var(--primary)" stroke-width="1.6" vector-effect="non-scaling-stroke" points="${netPath}" />`;
       } else {
-        const netLbl = isFine ? "Net/10m" : (isHourly ? "Net/hr" : "Cum. Net");
+        const netLbl = isFine ? "Net/15m" : (isHourly ? "Net/hr" : "Cum. Net");
         seriesList.forEach((s, si) => {
           const col = CMP_COLORS[si % CMP_COLORS.length];
           const poly = s.pts.map((pt, i) => `${xOf(i).toFixed(1)},${yOf(isFlow ? pt.netH : pt.cumNet).toFixed(1)}`).join(" ");
@@ -1964,14 +1975,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         hoverHtml += `<rect class="act-hit" data-i="${i}" x="${rx.toFixed(1)}" y="${pad.t}" width="${sliceW.toFixed(1)}" height="${ch}" fill="transparent" />`;
       }
 
-      const unitLbl = isFine ? "10m" : "hr";
+      const unitLbl = isFine ? "15m" : "hr";
       let legendHtml = "";
       if (single && isFlow) {
         legendHtml = `<span style="color:var(--green);font-weight:700;">■ In / ${unitLbl}</span> &nbsp; <span style="color:var(--red);font-weight:700;">■ Out / ${unitLbl}</span> &nbsp; <span style="color:var(--text);font-weight:700;">— Net / ${unitLbl}</span>`;
       } else if (single && !isFlow) {
         legendHtml = `<span style="color:var(--green);font-weight:700;">— Cum. In</span> &nbsp; <span style="color:var(--red);font-weight:700;">— Cum. Out</span> &nbsp; <span style="color:var(--primary);font-weight:700;">— Cum. Net</span>`;
       } else {
-        const netLbl = isFine ? "Net/10m" : (isHourly ? "Net/hr" : "Cum. Net");
+        const netLbl = isFine ? "Net/15m" : (isHourly ? "Net/hr" : "Cum. Net");
         legendHtml = seriesList.map((s, si) =>
           `<span style="color:${CMP_COLORS[si % CMP_COLORS.length]};font-weight:700;">— ${esc(s.player ? s.player.name : s.pid)} (${netLbl})</span>`
         ).join(" &nbsp; ");
@@ -1999,7 +2010,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const primaryPts = primary ? expandPlayerWindow(primary.id) : [];
       const peakIn = primaryPts.reduce((mx, pt) => Math.max(mx, pt.inH), 0);
       const peakOut = primaryPts.reduce((mx, pt) => Math.max(mx, pt.outH), 0);
-      const isFine = ui.actMode === "fine10";
+      const isFine = ui.actMode === "fine15";
 
       const playerSelectOpts = [...PLAYERS]
         .sort((a, b) => (b.in24 + b.out24) - (a.in24 + a.out24))
@@ -2057,7 +2068,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       const winButtons = isFine
         ? [[6,"6h"],[12,"12h"],[24,"24h"],[48,"48h"]].map(([hrs, lbl]) =>
-            `<button type="button" class="pill-btn ${ui.actWin10 === hrs ? "active" : ""}" data-awin10="${hrs}">${lbl}</button>`
+            `<button type="button" class="pill-btn ${ui.actWin15 === hrs ? "active" : ""}" data-awin15="${hrs}">${lbl}</button>`
           ).join("")
         : [[24,"24h"],[72,"3d"],[168,"7d"],[336,"14d"]].map(([hrs, lbl]) =>
             `<button type="button" class="pill-btn ${ui.actWindow === hrs ? "active" : ""}" data-awin="${hrs}">${lbl}</button>`
@@ -2074,7 +2085,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               </select>
             </div>
             <div class="ctrl-group">
-              <button type="button" class="pill-btn ${ui.actMode === "fine10" ? "active" : ""}" data-amode="fine10">10m Flow</button>
+              <button type="button" class="pill-btn ${ui.actMode === "fine15" ? "active" : ""}" data-amode="fine15">15m Flow</button>
               <button type="button" class="pill-btn ${ui.actMode === "hourly" ? "active" : ""}" data-amode="hourly">Hourly Flow</button>
               <button type="button" class="pill-btn ${ui.actMode === "cumulative" ? "active" : ""}" data-amode="cumulative">Cumulative / Net</button>
               <span style="width:4px;"></span>
@@ -2100,9 +2111,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 <div class="kpi-sub tabular">Progress: ${fmtSignedPct(primary.pcp, 1)}</div>
               </div>
               <div class="card kpi-card">
-                <div class="kpi-lbl"><span>Window Peak / ${isFine ? "10m" : "hr"}</span><span>PEAK</span></div>
+                <div class="kpi-lbl"><span>Window Peak / ${isFine ? "15m" : "hr"}</span><span>PEAK</span></div>
                 <div class="kpi-val tabular" style="font-size:17px;">+${fmtNum(peakIn)} / -${fmtNum(peakOut)}</div>
-                <div class="kpi-sub tabular">${isFine ? (actFine10.ts || []).length + " 10m bins" : (actHourly.ts || []).length + " hourly bins"}</div>
+                <div class="kpi-sub tabular">${isFine ? (actFine15.ts || []).length + " 15m updates" : (actHourly.ts || []).length + " hourly bins"}</div>
               </div>
             </div>
           ` : ""}
@@ -2231,8 +2242,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       document.querySelectorAll("[data-awin]").forEach(btn => {
         btn.addEventListener("click", () => { ui.actWindow = parseInt(btn.dataset.awin, 10); render(); });
       });
-      document.querySelectorAll("[data-awin10]").forEach(btn => {
-        btn.addEventListener("click", () => { ui.actWin10 = parseInt(btn.dataset.awin10, 10); render(); });
+      document.querySelectorAll("[data-awin15]").forEach(btn => {
+        btn.addEventListener("click", () => { ui.actWin15 = parseInt(btn.dataset.awin15, 10); render(); });
       });
       document.querySelectorAll("[data-ltab]").forEach(btn => {
         btn.addEventListener("click", () => { ui.leadTab = btn.dataset.ltab; render(); });
@@ -2314,8 +2325,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const len = sList[0] ? sList[0].pts.length : 0;
         const padL = 58, padR = 16, W = 920;
         const cw = W - padL - padR;
-        const isFlow = ui.actMode === "hourly" || ui.actMode === "fine10";
-        const uLbl = ui.actMode === "fine10" ? "10m" : "hr";
+        const isFlow = ui.actMode === "hourly" || ui.actMode === "fine15";
+        const uLbl = ui.actMode === "fine15" ? "15m" : "hr";
 
         wrap.querySelectorAll(".act-hit").forEach(rect => {
           rect.addEventListener("mouseenter", () => {
