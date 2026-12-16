@@ -306,7 +306,7 @@ def _build_css() -> str:
     }
 
     rules = [
-        'a[data-testid="stSidebarNavLink"] { display: flex !important; align-items: center !important; }',
+        'a[data-testid="stSidebarNavLink"] { display: flex !important; align-items: center !important; min-height: 32px !important; height: 32px !important; padding-top: 0 !important; padding-bottom: 0 !important; }',
         (
             'a[data-testid="stSidebarNavLink"]::before {'
             ' content: ""; display: inline-block; width: 18px; height: 13.5px; min-width: 18px;'
@@ -320,7 +320,7 @@ def _build_css() -> str:
             f'{_PL_FIRST_TEXT_AFTER_SELECTORS} {{'
             f' content: "FPL Main Hub"; display: block; flex: 1 1 auto; min-width: 0;'
             f' font-family: inherit; font-size: 0.875rem; font-weight: 400;'
-            f' color: inherit; line-height: 1.6; white-space: nowrap;'
+            f' color: inherit; line-height: 1.4; white-space: nowrap;'
             f' overflow: hidden; text-overflow: ellipsis; }}'
         ),
         f"{_PL_FIRST_TEXT_AFTER_ACTIVE_SELECTORS} {{ font-weight: 600 !important; }}",

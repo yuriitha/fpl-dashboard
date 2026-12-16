@@ -22,7 +22,7 @@ if _ROOT_DIR not in sys.path:
 
 import sidebar_icons
 
-if "line-height: 1.6; white-space: nowrap;" not in getattr(sidebar_icons, "_SIDEBAR_ICONS_CSS", ""):
+if "height: 32px !important;" not in getattr(sidebar_icons, "_SIDEBAR_ICONS_CSS", ""):
     importlib.reload(sidebar_icons)
 sidebar_icons.inject_sidebar_icons()
 
@@ -394,19 +394,41 @@ def build_bundle(
             ev = int(r["event_num"])
             hs = _safe_str(r.get("team_h_short")).upper()
             as_ = _safe_str(r.get("team_a_short")).upper()
+            m_h_xg = _safe_float(r.get("home_xg"))
+            m_a_xg = _safe_float(r.get("away_xg"))
+            m_h_cs = _safe_float(r.get("home_cs"))
+            m_a_cs = _safe_float(r.get("away_cs"))
+            m_h_xg_f = _safe_float(r.get("home_xg_fdr"), 1.0)
+            m_a_xg_f = _safe_float(r.get("away_xg_fdr"), 1.0)
+            m_h_cs_f = _safe_float(r.get("home_cs_fdr"), 1.0)
+            m_a_cs_f = _safe_float(r.get("away_cs_fdr"), 1.0)
             odds_m = pair_to_odds.get((hs, as_))
             if odds_m is not None:
                 h_xg, h_cs = odds_m[0]
                 a_xg, a_cs = odds_m[1]
+                h_xg_f = round(m_h_xg_f * (h_xg / m_h_xg), 2) if m_h_xg > 0 else round(m_h_xg_f, 2)
+                h_cs_f = round(m_h_cs_f * (h_cs / m_h_cs), 2) if m_h_cs > 0 else round(m_h_cs_f, 2)
+                a_xg_f = round(m_a_xg_f * (a_xg / m_a_xg), 2) if m_a_xg > 0 else round(m_a_xg_f, 2)
+                a_cs_f = round(m_a_cs_f * (a_cs / m_a_cs), 2) if m_a_cs > 0 else round(m_a_cs_f, 2)
             else:
-                h_xg = round(_safe_float(r.get("home_xg")), 2)
-                a_xg = round(_safe_float(r.get("away_xg")), 2)
-                h_cs = round(_safe_float(r.get("home_cs")), 1)
-                a_cs = round(_safe_float(r.get("away_cs")), 1)
+                h_xg = round(m_h_xg, 2)
+                a_xg = round(m_a_xg, 2)
+                h_cs = round(m_h_cs, 1)
+                a_cs = round(m_a_cs, 1)
+                h_xg_f = round(m_h_xg_f, 2)
+                a_xg_f = round(m_a_xg_f, 2)
+                h_cs_f = round(m_h_cs_f, 2)
+                a_cs_f = round(m_a_cs_f, 2)
             if hs in club_runs:
-                club_runs[hs].append({"gw": ev, "opp": as_, "home": 1, "xg": h_xg, "cs": h_cs})
+                club_runs[hs].append({
+                    "gw": ev, "opp": as_, "home": 1,
+                    "xg": h_xg, "cs": h_cs, "xg_fdr": h_xg_f, "cs_fdr": h_cs_f,
+                })
             if as_ in club_runs:
-                club_runs[as_].append({"gw": ev, "opp": hs, "home": 0, "xg": a_xg, "cs": a_cs})
+                club_runs[as_].append({
+                    "gw": ev, "opp": hs, "home": 0,
+                    "xg": a_xg, "cs": a_cs, "xg_fdr": a_xg_f, "cs_fdr": a_cs_f,
+                })
 
     swings_list = []
     club_avg_xg: dict[str, float] = {}
@@ -414,8 +436,10 @@ def build_bundle(
         if not fx_list:
             continue
         fx_6 = fx_list[:6]
-        avg_xg = sum(x["xg"] for x in fx_list) / len(fx_list)
-        avg_cs = sum(x["cs"] for x in fx_list) / len(fx_list)
+        avg_xg = sum(x["xg"] for x in fx_6) / len(fx_6)
+        avg_cs = sum(x["cs"] for x in fx_6) / len(fx_6)
+        avg_xg_fdr = sum(x["xg_fdr"] for x in fx_6) / len(fx_6)
+        avg_cs_fdr = sum(x["cs_fdr"] for x in fx_6) / len(fx_6)
         tot_xg = sum(x["xg"] for x in fx_6)
         tot_cs = sum(x["cs"] for x in fx_6) / 100.0
         club_avg_xg[code] = avg_xg
@@ -423,6 +447,8 @@ def build_bundle(
             "team": code,
             "avg_xg": round(avg_xg, 2),
             "avg_cs": round(avg_cs, 1),
+            "avg_xg_fdr": round(avg_xg_fdr, 2),
+            "avg_cs_fdr": round(avg_cs_fdr, 2),
             "tot_xg": round(tot_xg, 1),
             "tot_cs": round(tot_cs, 2),
             "fx": fx_6,
@@ -579,6 +605,7 @@ def build_bundle(
         "next_deadline_kyiv": dl_kyiv_short,
         "teams": teams_meta,
         "gw_fixtures": gw_fixtures,
+        "swings_all": swings_list,
         "swings_att": swings_att,
         "swings_def": swings_def,
         "captaincy": cap_cands[:6],
@@ -1127,6 +1154,8 @@ HTML_TEMPLATE = r"""<!doctype html>
       themeSig: "",
       priceTab: "up",    // up | dn
       txTab: "in",       // in | out
+      attRunMode: "abs", // abs | fdr
+      defRunMode: "abs", // abs | fdr
       bottomTab: "inj",  // inj | sp
       injScope: "rel",   // rel | you
     };
@@ -1283,7 +1312,12 @@ HTML_TEMPLATE = r"""<!doctype html>
       }
     }
 
-    function runPillStyle(val, isAtt) {
+    function runPillStyle(val, isAtt, isFdr = false) {
+      if (isFdr) {
+        if (val >= 1.08) return "background:var(--green-soft);color:var(--green);";
+        if (val <= 0.92) return "background:var(--red-soft);color:var(--red);";
+        return "background:var(--card-2);border:1px solid var(--border);color:var(--text);";
+      }
       if (isAtt) {
         if (val >= 1.85) return "background:var(--green-soft);color:var(--green);";
         if (val <= 1.10) return "background:var(--red-soft);color:var(--red);";
@@ -1446,29 +1480,55 @@ HTML_TEMPLATE = r"""<!doctype html>
         `;
       }).join("");
 
-      // 6-GW Swings
-      const renderRuns = (list, isAtt) => list.map(row => {
-        const totVal = isAtt
-          ? Number(row.tot_xg ?? ((row.fx || []).reduce((s, x) => s + Number(x.xg || 0), 0))).toFixed(1)
-          : Number(row.tot_cs ?? ((row.fx || []).reduce((s, x) => s + Number(x.cs || 0), 0) / 100)).toFixed(2);
-        return `
-          <tr>
-            <td class="l"><div class="p-cell">${crestHTML(row.team, 20)}<span class="p-name">${esc(TEAMS[row.team]?.name || row.team)}</span></div></td>
-            <td class="ctr tabular" style="font-weight:800;color:var(--primary);">${isAtt ? row.avg_xg.toFixed(2) : row.avg_cs.toFixed(0) + "%"}</td>
-            <td class="ctr tabular hide-sm c-muted" style="font-weight:700;">${totVal}</td>
-            <td>
-              <div class="run-pills">
-                ${row.fx.map(fx => `
-                  <span class="run-pill" style="${runPillStyle(isAtt ? fx.xg : fx.cs, isAtt)}" title="GW${fx.gw}: ${fx.opp} (${fx.home ? "H" : "A"}) · ${fx.xg.toFixed(2)} xG / ${fx.cs.toFixed(0)}% CS">
-                    <span class="run-opp">${fx.home ? fx.opp.toUpperCase() : fx.opp.toLowerCase()}</span>
-                    <span class="run-val tabular">${isAtt ? fx.xg.toFixed(2) : fx.cs.toFixed(0) + "%"}</span>
-                  </span>
-                `).join("")}
-              </div>
-            </td>
-          </tr>
-        `;
-      }).join("");
+      // 6-GW Swings (Abs vs Pure FDR relative calendar)
+      const renderRuns = (isAtt) => {
+        const isFdr = (isAtt ? ui.attRunMode : ui.defRunMode) === "fdr";
+        const src = Array.isArray(DATA.swings_all) && DATA.swings_all.length
+          ? DATA.swings_all
+          : (isAtt ? (DATA.swings_att || []) : (DATA.swings_def || []));
+        const sortKey = isAtt
+          ? (isFdr ? "avg_xg_fdr" : "avg_xg")
+          : (isFdr ? "avg_cs_fdr" : "avg_cs");
+        const list = [...src].sort((a, b) => Number(b[sortKey] || 0) - Number(a[sortKey] || 0)).slice(0, 8);
+        return list.map(row => {
+          const priVal = isAtt
+            ? (isFdr ? Number(row.avg_xg_fdr || 1).toFixed(2) : Number(row.avg_xg || 0).toFixed(2))
+            : (isFdr ? Number(row.avg_cs_fdr || 1).toFixed(2) : Number(row.avg_cs || 0).toFixed(0) + "%");
+          const secVal = isFdr
+            ? (isAtt ? Number(row.avg_xg || 0).toFixed(2) : Number(row.avg_cs || 0).toFixed(0) + "%")
+            : (isAtt
+              ? Number(row.tot_xg ?? ((row.fx || []).reduce((s, x) => s + Number(x.xg || 0), 0))).toFixed(1)
+              : Number(row.tot_cs ?? ((row.fx || []).reduce((s, x) => s + Number(x.cs || 0), 0) / 100)).toFixed(2));
+          return `
+            <tr>
+              <td class="l"><div class="p-cell">${crestHTML(row.team, 20)}<span class="p-name">${esc(TEAMS[row.team]?.name || row.team)}</span></div></td>
+              <td class="ctr tabular" style="font-weight:800;color:var(--primary);">${priVal}</td>
+              <td class="ctr tabular hide-sm c-muted" style="font-weight:700;">${secVal}</td>
+              <td>
+                <div class="run-pills">
+                  ${(row.fx || []).map(fx => {
+                    const chipMetric = isFdr
+                      ? Number(isAtt ? fx.xg_fdr : fx.cs_fdr || 1)
+                      : Number(isAtt ? fx.xg : fx.cs || 0);
+                    const chipText = isFdr
+                      ? chipMetric.toFixed(2)
+                      : (isAtt ? Number(fx.xg || 0).toFixed(2) : Number(fx.cs || 0).toFixed(0) + "%");
+                    const fdrTip = isAtt
+                      ? `Att FDR ${Number(fx.xg_fdr || 1).toFixed(2)}`
+                      : `Def FDR ${Number(fx.cs_fdr || 1).toFixed(2)}`;
+                    return `
+                      <span class="run-pill" style="${runPillStyle(chipMetric, isAtt, isFdr)}" title="GW${fx.gw}: ${fx.opp} (${fx.home ? "H" : "A"}) · ${Number(fx.xg || 0).toFixed(2)} xG / ${Number(fx.cs || 0).toFixed(0)}% CS · ${fdrTip}">
+                        <span class="run-opp">${fx.home ? fx.opp.toUpperCase() : fx.opp.toLowerCase()}</span>
+                        <span class="run-val tabular">${chipText}</span>
+                      </span>
+                    `;
+                  }).join("")}
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join("");
+      };
 
       // Bottom Card: Injuries or Set Pieces
       let bottomBodyHtml = "";
@@ -1658,22 +1718,28 @@ HTML_TEMPLATE = r"""<!doctype html>
           <section class="card sec-card">
             <div class="sec-hdr">
               <span>Best Attacking Runs · GW${DATA.next_gw}–GW${DATA.next_gw + 5}</span>
-              <span class="c-muted">Avg xG/GW</span>
+              <div class="seg">
+                <button type="button" class="${ui.attRunMode === "abs" ? "active" : ""}" data-arun="abs">Abs</button>
+                <button type="button" class="${ui.attRunMode === "fdr" ? "active" : ""}" data-arun="fdr">Pure FDR</button>
+              </div>
             </div>
             <table class="mini-tbl runs-tbl">
-              <thead><tr><th class="l">Club</th><th class="ctr">xG/GW</th><th class="ctr hide-sm">6-GW xG</th><th class="l">Next 6 Opponents</th></tr></thead>
-              <tbody>${renderRuns(DATA.swings_att || [], true)}</tbody>
+              <thead><tr><th class="l">Club</th><th class="ctr">${ui.attRunMode === "fdr" ? "Att FDR" : "xG/GW"}</th><th class="ctr hide-sm">${ui.attRunMode === "fdr" ? "xG/GW" : "6-GW xG"}</th><th class="l">Next 6 Opponents</th></tr></thead>
+              <tbody>${renderRuns(true)}</tbody>
             </table>
           </section>
 
           <section class="card sec-card">
             <div class="sec-hdr">
               <span>Best Defensive Runs · GW${DATA.next_gw}–GW${DATA.next_gw + 5}</span>
-              <span class="c-muted">Avg CS%</span>
+              <div class="seg">
+                <button type="button" class="${ui.defRunMode === "abs" ? "active" : ""}" data-drun="abs">Abs</button>
+                <button type="button" class="${ui.defRunMode === "fdr" ? "active" : ""}" data-drun="fdr">Pure FDR</button>
+              </div>
             </div>
             <table class="mini-tbl runs-tbl">
-              <thead><tr><th class="l">Club</th><th class="ctr">CS%</th><th class="ctr hide-sm">6-GW xCS</th><th class="l">Next 6 Opponents</th></tr></thead>
-              <tbody>${renderRuns(DATA.swings_def || [], false)}</tbody>
+              <thead><tr><th class="l">Club</th><th class="ctr">${ui.defRunMode === "fdr" ? "Def FDR" : "CS%"}</th><th class="ctr hide-sm">${ui.defRunMode === "fdr" ? "CS%" : "6-GW xCS"}</th><th class="l">Next 6 Opponents</th></tr></thead>
+              <tbody>${renderRuns(false)}</tbody>
             </table>
           </section>
         </div>
@@ -1705,6 +1771,8 @@ HTML_TEMPLATE = r"""<!doctype html>
     function bindEvents() {
       document.querySelectorAll("[data-ptab]").forEach(b => b.addEventListener("click", () => { ui.priceTab = b.dataset.ptab; render(); }));
       document.querySelectorAll("[data-ttab]").forEach(b => b.addEventListener("click", () => { ui.txTab = b.dataset.ttab; render(); }));
+      document.querySelectorAll("[data-arun]").forEach(b => b.addEventListener("click", () => { ui.attRunMode = b.dataset.arun; render(); }));
+      document.querySelectorAll("[data-drun]").forEach(b => b.addEventListener("click", () => { ui.defRunMode = b.dataset.drun; render(); }));
       document.querySelectorAll("[data-btab]").forEach(b => b.addEventListener("click", () => { ui.bottomTab = b.dataset.btab; render(); }));
       document.querySelectorAll("[data-isc]").forEach(b => b.addEventListener("click", () => { ui.injScope = b.dataset.isc; render(); }));
 
