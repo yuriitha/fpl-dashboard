@@ -1362,6 +1362,57 @@ HTML_TEMPLATE = r"""<!doctype html>
     border-top: 1px solid var(--border);
     background: var(--card);
   }
+  .my-team-cap-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    padding-bottom: 9px;
+    margin-bottom: 9px;
+    border-bottom: 1px dashed var(--border);
+  }
+  .my-team-cap-grp {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--muted);
+  }
+  .my-team-cap-sel {
+    padding: 4px 8px;
+    font-size: 11.8px;
+    min-width: 155px;
+    max-width: 220px;
+  }
+  .swap-role-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .swap-role-btn {
+    border: 1px solid var(--border);
+    background: var(--card-2);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 6px 9px;
+    font-size: 11.8px;
+    font-weight: 800;
+    cursor: pointer;
+    font-family: inherit;
+    transition: border-color 0.12s ease, background 0.12s ease, color 0.12s ease;
+  }
+  .swap-role-btn:hover { border-color: var(--primary); color: var(--primary); }
+  .swap-role-btn.is-active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: var(--primary-fg);
+  }
+  .swap-role-btn.is-vc.is-active {
+    background: var(--amber);
+    border-color: var(--amber);
+    color: #fff;
+  }
   .my-team-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1444,6 +1495,9 @@ HTML_TEMPLATE = r"""<!doctype html>
   @media (max-width: 640px) {
     .my-team-hdr { padding: 7px 9px; font-size: 10.5px; }
     .my-team-body { padding: 8px 9px; }
+    .my-team-cap-bar { gap: 6px 10px; padding-bottom: 7px; margin-bottom: 7px; }
+    .my-team-cap-grp { flex: 1 1 135px; justify-content: space-between; font-size: 10.5px; }
+    .my-team-cap-sel { min-width: 0; width: 100%; flex: 1 1 auto; font-size: 11px; padding: 3.5px 6px; }
     .my-team-grid { grid-template-columns: 1fr; gap: 7px; }
     .my-team-pos-list {
       display: grid;
@@ -2412,10 +2466,14 @@ HTML_TEMPLATE = r"""<!doctype html>
       return `<img src="https://flagcdn.com/w40/${slug}.png" srcset="https://flagcdn.com/w80/${slug}.png 2x" width="${w}" height="${h}" alt="${title}" title="${title}" style="object-fit:cover;vertical-align:-2px;border-radius:2px;box-shadow:0 0 0 1px rgba(15,23,42,0.12);margin-right:6px;flex-shrink:0;" onerror="this.style.display='none'" />`;
     }
 
-    // Build My Team lookup maps with persistent swap overrides (synced with Transfer Room)
+    // Build My Team lookup maps with persistent swap + Captain/VC overrides
     function swapKeys(mt) {
       const suffix = `${mt.entry_id}_gw${mt.picks_gw}`;
-      return { store: `tr_swaps_v1_${suffix}`, nonce: `tr_swaps_nonce_${suffix}` };
+      return {
+        store: `tr_swaps_v1_${suffix}`,
+        nonce: `tr_swaps_nonce_${suffix}`,
+        cap: `oa_cap_v1_${suffix}`,
+      };
     }
     function getSquadSwaps(mt) {
       if (!mt) return {};
@@ -2425,6 +2483,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         const seenNonce = Number(localStorage.getItem(keys.nonce) || "0");
         if (srvNonce > seenNonce) {
           localStorage.removeItem(keys.store);
+          localStorage.removeItem(keys.cap);
           localStorage.setItem(keys.nonce, String(srvNonce));
           return {};
         }
@@ -2449,10 +2508,49 @@ HTML_TEMPLATE = r"""<!doctype html>
       } catch (_) {}
       rebuildPickMaps();
     }
+    function getCapOverride(mt) {
+      if (!mt) return {};
+      const keys = swapKeys(mt);
+      try {
+        const raw = localStorage.getItem(keys.cap);
+        const obj = raw ? JSON.parse(raw) : {};
+        return (obj && typeof obj === "object") ? obj : {};
+      } catch (_) {
+        return {};
+      }
+    }
+    function saveCapOverride(mt, role, playerId) {
+      if (!mt || !playerId) return;
+      const keys = swapKeys(mt);
+      const ov = getCapOverride(mt);
+      const pid = Number(playerId);
+      const curCapEntry = Object.values(livePickMap).find(pk => pk && pk.is_captain);
+      const curVcEntry = Object.values(livePickMap).find(pk => pk && pk.is_vice_captain);
+      const curCapId = curCapEntry ? Number(curCapEntry.element) : null;
+      const curVcId = curVcEntry ? Number(curVcEntry.element) : null;
+
+      if (role === "cap") {
+        ov.cap = pid;
+        if (curVcId === pid && curCapId && curCapId !== pid) ov.vc = curCapId;
+        else if (ov.vc === pid) delete ov.vc;
+      } else if (role === "vc") {
+        ov.vc = pid;
+        if (curCapId === pid && curVcId && curVcId !== pid) ov.cap = curVcId;
+        else if (ov.cap === pid) delete ov.cap;
+      }
+      try {
+        if (ov.cap || ov.vc) localStorage.setItem(keys.cap, JSON.stringify(ov));
+        else localStorage.removeItem(keys.cap);
+      } catch (_) {}
+      rebuildPickMaps();
+    }
     function clearSquadSwaps(mt) {
       if (!mt) return;
       const keys = swapKeys(mt);
-      try { localStorage.removeItem(keys.store); } catch (_) {}
+      try {
+        localStorage.removeItem(keys.store);
+        localStorage.removeItem(keys.cap);
+      } catch (_) {}
       rebuildPickMaps();
     }
 
@@ -2460,6 +2558,7 @@ HTML_TEMPLATE = r"""<!doctype html>
     let livePickMap = {};
     let origIdByCurId = {};
     let swappedOrigSet = new Set();
+    let hasCapOverride = false;
     let hasTeam = false;
 
     function rebuildPickMaps() {
@@ -2467,11 +2566,16 @@ HTML_TEMPLATE = r"""<!doctype html>
       livePickMap = {};
       origIdByCurId = {};
       swappedOrigSet = new Set();
+      hasCapOverride = false;
       if (!MY_TEAM) {
         hasTeam = false;
         return;
       }
       const swaps = getSquadSwaps(MY_TEAM);
+      let origCapId = null;
+      let origVcId = null;
+      let origCapMult = 2;
+
       (MY_TEAM.picks || []).forEach(pk => {
         const origId = Number(pk.element);
         const repId = swaps[String(origId)];
@@ -2484,9 +2588,51 @@ HTML_TEMPLATE = r"""<!doctype html>
         const origId = Number(pk.element);
         const repId = swaps[String(origId)];
         const curId = (repId && PMAP[repId]) ? Number(repId) : origId;
-        livePickMap[curId] = { ...pk, element: curId };
+        const copy = { ...pk, element: curId };
+        livePickMap[curId] = copy;
         if (!origIdByCurId[curId]) origIdByCurId[curId] = origId;
+        if (copy.is_captain) {
+          origCapId = curId;
+          if (Number(copy.multiplier || 0) >= 3) origCapMult = 3;
+        }
+        if (copy.is_vice_captain) origVcId = curId;
       });
+
+      const capOv = getCapOverride(MY_TEAM);
+      if (capOv.cap && livePickMap[capOv.cap]) {
+        const newCapId = Number(capOv.cap);
+        Object.values(livePickMap).forEach(pk => {
+          if (pk.is_captain && Number(pk.element) !== newCapId) {
+            pk.is_captain = false;
+            if (Number(pk.multiplier || 0) >= 2) pk.multiplier = 1;
+          }
+        });
+        Object.values(squadPickMap).forEach(pk => {
+          if (pk.is_captain && Number(pk.element) !== newCapId) pk.is_captain = false;
+        });
+        livePickMap[newCapId].is_captain = true;
+        livePickMap[newCapId].is_vice_captain = false;
+        livePickMap[newCapId].multiplier = origCapMult;
+        if (squadPickMap[newCapId]) {
+          squadPickMap[newCapId].is_captain = true;
+          squadPickMap[newCapId].is_vice_captain = false;
+        }
+        if (newCapId !== origCapId) hasCapOverride = true;
+      }
+      if (capOv.vc && livePickMap[capOv.vc]) {
+        const newVcId = Number(capOv.vc);
+        if (!livePickMap[newVcId].is_captain) {
+          Object.values(livePickMap).forEach(pk => {
+            if (Number(pk.element) !== newVcId) pk.is_vice_captain = false;
+          });
+          Object.values(squadPickMap).forEach(pk => {
+            if (Number(pk.element) !== newVcId) pk.is_vice_captain = false;
+          });
+          livePickMap[newVcId].is_vice_captain = true;
+          if (squadPickMap[newVcId]) squadPickMap[newVcId].is_vice_captain = true;
+          if (newVcId !== origVcId) hasCapOverride = true;
+        }
+      }
       hasTeam = Object.keys(squadPickMap).length > 0;
     }
     rebuildPickMaps();
@@ -2676,8 +2822,12 @@ HTML_TEMPLATE = r"""<!doctype html>
         : "";
 
       const swapCnt = swappedOrigSet.size;
-      const clearSwapsBtn = swapCnt > 0
-        ? `<button type="button" class="pill-btn" id="btn-clear-swaps" title="Restore original squad">Clear Transfers (${swapCnt})</button>`
+      const hasEdits = (swapCnt > 0 || hasCapOverride);
+      const clearLabel = swapCnt > 0
+        ? (hasCapOverride ? `Clear Changes (${swapCnt})` : `Clear Transfers (${swapCnt})`)
+        : "Reset C / VC";
+      const clearSwapsBtn = hasEdits
+        ? `<button type="button" class="pill-btn" id="btn-clear-swaps" title="Restore original squad &amp; captain">${clearLabel}</button>`
         : "";
 
       const teamHeader = MY_TEAM ? `
@@ -2743,34 +2893,67 @@ HTML_TEMPLATE = r"""<!doctype html>
     function renderMyTeamDrawerHtml(meta) {
       if (!hasTeam) return "";
       const swapCnt = swappedOrigSet.size;
+      const hasEdits = (swapCnt > 0 || hasCapOverride);
       const chev = ui.squadDrawerOpen ? "▴" : "▾";
-      const clearBtn = swapCnt > 0
-        ? `<button type="button" class="pill-btn" data-drawer-clear="1" style="padding:2px 8px;font-size:10.5px;text-transform:none;letter-spacing:0;">Clear Transfers (${swapCnt})</button>`
+      const clearLabel = swapCnt > 0
+        ? (hasCapOverride ? `Clear Changes (${swapCnt})` : `Clear Transfers (${swapCnt})`)
+        : "Reset C / VC";
+      const clearBtn = hasEdits
+        ? `<button type="button" class="pill-btn" data-drawer-clear="1" style="padding:2px 8px;font-size:10.5px;text-transform:none;letter-spacing:0;">${clearLabel}</button>`
         : "";
-      const swapBadge = swapCnt > 0
-        ? `<span class="badge b-cap" style="text-transform:none;letter-spacing:0;">${swapCnt} ${swapCnt === 1 ? "swap" : "swaps"}</span>`
-        : "";
+      const badges = [];
+      if (swapCnt > 0) badges.push(`<span class="badge b-cap" style="text-transform:none;letter-spacing:0;">${swapCnt} ${swapCnt === 1 ? "swap" : "swaps"}</span>`);
+      if (hasCapOverride) badges.push(`<span class="badge b-ml" style="text-transform:none;letter-spacing:0;">C/VC</span>`);
+      const swapBadge = badges.join(" ");
 
       let bodyHtml = "";
       if (ui.squadDrawerOpen) {
         const posOrder = ["GK", "DEF", "MID", "FW"];
         const groups = { GK: [], DEF: [], MID: [], FW: [] };
+        const allItems = [];
         Object.entries(squadPickMap).forEach(([idStr, pk]) => {
           const p = PMAP[Number(idStr)];
           if (!p || !groups[p.pos]) return;
-          groups[p.pos].push({
+          const item = {
             p,
             posOrd: Number(pk.position || 99),
             origId: origIdByCurId[p.id] || p.id,
             bp: benchPctFor(p, meta),
-          });
+          };
+          groups[p.pos].push(item);
+          allItems.push(item);
         });
         posOrder.forEach(k => groups[k].sort((a, b) => a.posOrd - b.posOrd));
+        allItems.sort((a, b) => (posOrder.indexOf(a.p.pos) - posOrder.indexOf(b.p.pos)) || (a.posOrd - b.posOrd));
+
+        const curCapPick = Object.values(livePickMap).find(pk => pk && pk.is_captain);
+        const curVcPick = Object.values(livePickMap).find(pk => pk && pk.is_vice_captain);
+        const curCapId = curCapPick ? Number(curCapPick.element) : null;
+        const curVcId = curVcPick ? Number(curVcPick.element) : null;
+
+        const capOptsHtml = allItems.map(x =>
+          `<option value="${x.p.id}" ${x.p.id === curCapId ? "selected" : ""}>${esc(x.p.name)} (${esc(x.p.team)} · ${esc(x.p.pos)})</option>`
+        ).join("");
+        const vcOptsHtml = allItems.map(x =>
+          `<option value="${x.p.id}" ${x.p.id === curVcId ? "selected" : ""}>${esc(x.p.name)} (${esc(x.p.team)} · ${esc(x.p.pos)})</option>`
+        ).join("");
 
         const swapIconSvg = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5.5h9.5l-2.5-2.5"/><path d="M13 10.5H3.5L6 13"/></svg>`;
 
         bodyHtml = `
           <div class="my-team-body">
+            <div class="my-team-cap-bar">
+              <label class="my-team-cap-grp">
+                <span class="badge b-cap">C</span>
+                <span>Captain</span>
+                <select class="sel my-team-cap-sel" id="sel-my-cap">${capOptsHtml}</select>
+              </label>
+              <label class="my-team-cap-grp">
+                <span class="badge b-bench">VC</span>
+                <span>Vice</span>
+                <select class="sel my-team-cap-sel" id="sel-my-vc">${vcOptsHtml}</select>
+              </label>
+            </div>
             <div class="my-team-grid">
               ${posOrder.map(pos => `
                 <div>
@@ -5161,6 +5344,20 @@ HTML_TEMPLATE = r"""<!doctype html>
           }
         });
       });
+      const selMyCap = document.getElementById("sel-my-cap");
+      if (selMyCap && MY_TEAM) {
+        selMyCap.addEventListener("change", () => {
+          saveCapOverride(MY_TEAM, "cap", Number(selMyCap.value));
+          render();
+        });
+      }
+      const selMyVc = document.getElementById("sel-my-vc");
+      if (selMyVc && MY_TEAM) {
+        selMyVc.addEventListener("change", () => {
+          saveCapOverride(MY_TEAM, "vc", Number(selMyVc.value));
+          render();
+        });
+      }
       document.querySelectorAll("[data-swap-orig]").forEach(btn => {
         btn.addEventListener("click", ev => {
           ev.stopPropagation();
@@ -5500,6 +5697,16 @@ HTML_TEMPLATE = r"""<!doctype html>
         .filter(p => p.pos === targetPos && !squadPickMap[p.id])
         .sort((a, b) => (benchPctFor(b, meta) - benchPctFor(a, meta)) || (b.pts - a.pts));
 
+      const curLv = livePickMap[curId];
+      const isCurCap = Boolean(curLv && curLv.is_captain);
+      const isCurVc = Boolean(curLv && curLv.is_vice_captain);
+      const roleRowHtml = `
+        <div class="swap-role-row">
+          <button type="button" class="swap-role-btn ${isCurCap ? "is-active" : ""}" id="btn-set-cap">${isCurCap ? "Captain (C) ✓" : "Set Captain (C)"}</button>
+          <button type="button" class="swap-role-btn is-vc ${isCurVc ? "is-active" : ""}" id="btn-set-vc">${isCurVc ? "Vice-Captain (VC) ✓" : "Set Vice (VC)"}</button>
+        </div>
+      `;
+
       const restoreHtml = (origId !== curId && origP)
         ? `<button type="button" class="swap-restore" id="swap-restore-btn">Restore original: ${esc(origP.name)} (${esc(origP.team)} · £${origP.cost.toFixed(1)}m)</button>`
         : "";
@@ -5507,10 +5714,11 @@ HTML_TEMPLATE = r"""<!doctype html>
       modal.innerHTML = `
         <div class="swap-dialog" role="dialog" aria-modal="true">
           <div class="swap-dlg-hdr">
-            <span>Replace ${esc(curP.name)} (${esc(targetPos)})</span>
+            <span>${esc(curP.name)} (${esc(targetPos)}) · Manage Pick</span>
             <button type="button" class="swap-dlg-close" id="swap-dlg-close" title="Close">×</button>
           </div>
           <div class="swap-dlg-body">
+            ${roleRowHtml}
             ${restoreHtml}
             <input type="text" class="inp" id="swap-search-inp" placeholder="Search ${esc(targetPos)} by name or club..." autocomplete="off" />
             <div class="swap-list" id="swap-opt-list"></div>
@@ -5519,6 +5727,22 @@ HTML_TEMPLATE = r"""<!doctype html>
       `;
       modal.classList.add("open");
 
+      const setCapBtn = document.getElementById("btn-set-cap");
+      if (setCapBtn) {
+        setCapBtn.addEventListener("click", () => {
+          saveCapOverride(MY_TEAM, "cap", curId);
+          closeSwapModal();
+          render();
+        });
+      }
+      const setVcBtn = document.getElementById("btn-set-vc");
+      if (setVcBtn) {
+        setVcBtn.addEventListener("click", () => {
+          saveCapOverride(MY_TEAM, "vc", curId);
+          closeSwapModal();
+          render();
+        });
+      }
       const listEl = document.getElementById("swap-opt-list");
       const searchEl = document.getElementById("swap-search-inp");
       const renderList = (query) => {
