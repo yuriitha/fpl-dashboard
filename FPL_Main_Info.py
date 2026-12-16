@@ -22,7 +22,7 @@ if _ROOT_DIR not in sys.path:
 
 import sidebar_icons
 
-if "min-height: 2rem" not in getattr(sidebar_icons, "_SIDEBAR_ICONS_CSS", ""):
+if "line-height: 1.6; white-space: nowrap;" not in getattr(sidebar_icons, "_SIDEBAR_ICONS_CSS", ""):
     importlib.reload(sidebar_icons)
 sidebar_icons.inject_sidebar_icons()
 
