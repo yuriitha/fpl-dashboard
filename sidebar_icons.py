@@ -265,9 +265,9 @@ _PL_FIRST_SELECTORS = (
 
 def _slug_selectors(slug: str) -> str:
     return (
-        f'a[data-testid="stSidebarNavLink"][href$="/{slug}"]::before,'
-        f'a[data-testid="stSidebarNavLink"][href*="/{slug}?"]::before,'
-        f'a[data-testid="stSidebarNavLink"][href*="/{slug}#"]::before'
+        f'a[data-testid="stSidebarNavLink"][href$="/{slug}" i]::before,'
+        f'a[data-testid="stSidebarNavLink"][href*="/{slug}?" i]::before,'
+        f'a[data-testid="stSidebarNavLink"][href*="/{slug}#" i]::before'
     )
 
 

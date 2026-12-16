@@ -1,8 +1,8 @@
+import importlib
 import json
 import math
 import os
 import sys
-from datetime import datetime
 
 import numpy as np
 import pandas as pd
@@ -18,11 +18,13 @@ st.set_page_config(
 
 _ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _ROOT_DIR not in sys.path:
-    _sys.path.insert(0, _ROOT_DIR)
+    sys.path.insert(0, _ROOT_DIR)
 
-from sidebar_icons import inject_sidebar_icons
+import sidebar_icons
 
-inject_sidebar_icons()
+if "FPL_Transfer_Room" not in getattr(sidebar_icons, "_SIDEBAR_ICONS_CSS", ""):
+    importlib.reload(sidebar_icons)
+sidebar_icons.inject_sidebar_icons()
 
 API_BASE = os.getenv("FANTASY_API_BASE", "http://198.244.151.163:8000")
 LOCAL_STREAMLIT_DIR = "/opt/streamlit"
@@ -68,13 +70,22 @@ TABS = [
     ("activity", "Transfer Activity"),
 ]
 TAB_KEYS = [t[0] for t in TABS]
-TAB_LABELS = {k: lbl for k, lbl in TABS}
 
 
 def _inject_page_chrome_css() -> None:
     st.markdown(
         """
     <style>
+        :root {
+            --tr-card: #ffffff;
+            --tr-card-2: #f1f4f9;
+            --tr-border: rgba(49, 51, 63, 0.16);
+            --tr-text: #1e293b;
+            --tr-muted: #555867;
+            --tr-primary: #0284c7;
+            --tr-primary-fg: #ffffff;
+            --tr-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+        }
         html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
             overscroll-behavior: none !important;
         }
@@ -83,7 +94,7 @@ def _inject_page_chrome_css() -> None:
         }
         .block-container,
         [data-testid="stMainBlockContainer"] {
-            padding-top: 3.1rem !important;
+            padding-top: 3.4rem !important;
             padding-bottom: 1rem !important;
             padding-left: 1.5rem !important;
             padding-right: 1.5rem !important;
@@ -103,13 +114,13 @@ def _inject_page_chrome_css() -> None:
             }
             .block-container,
             [data-testid="stMainBlockContainer"] {
-                padding-top: 2.6rem !important;
+                padding-top: 2.8rem !important;
             }
         }
         @media (max-width: 640px) {
             .block-container,
             [data-testid="stMainBlockContainer"] {
-                padding-top: 3.2rem !important;
+                padding-top: 3.4rem !important;
                 padding-left: 0.35rem !important;
                 padding-right: 0.35rem !important;
             }
@@ -122,57 +133,104 @@ def _inject_page_chrome_css() -> None:
         div[data-testid="stElementContainer"]:has(iframe[title="st.iframe"]) {
             margin-top: -0.35rem !important;
         }
-        /* Top segmented control polish matching league_dashboard pill style */
-        div[data-testid="stSegmentedControl"] {
-            width: 100%;
+
+        /* Nav bar matching league_dashboard.py .card.nav-bar */
+        .st-key-tr_nav_bar {
+            background: var(--tr-card) !important;
+            border: 1px solid var(--tr-border) !important;
+            border-radius: 12px !important;
+            box-shadow: var(--tr-shadow) !important;
+            padding: 8px 12px !important;
+            max-width: 1560px !important;
+            margin: 0 auto 4px auto !important;
         }
-        div[data-testid="stSegmentedControl"] > div[role="radiogroup"] {
+        .st-key-tr_nav_bar [data-testid="stHorizontalBlock"] {
+            align-items: center !important;
+            gap: 8px !important;
+        }
+        .st-key-tr_tabs_row [data-testid="stHorizontalBlock"] {
+            display: flex !important;
+            flex-wrap: wrap !important;
             gap: 6px !important;
-            background: transparent !important;
-            padding: 0 !important;
         }
-        div[data-testid="stSegmentedControl"] button {
+        .st-key-tr_tabs_row [data-testid="stColumn"] {
+            width: auto !important;
+            flex: 0 0 auto !important;
+            min-width: 0 !important;
+        }
+        .st-key-tr_tabs_row button {
             border-radius: 8px !important;
-            font-weight: 700 !important;
+            padding: 7px 14px !important;
+            min-height: 0 !important;
+            height: auto !important;
+            line-height: 1.35 !important;
             font-size: 13px !important;
-            padding: 6px 14px !important;
+            font-weight: 700 !important;
+            white-space: nowrap !important;
+            transition: all 0.15s ease !important;
+            box-shadow: none !important;
         }
-        .tr-upd-pill {
-            display: inline-flex;
-            align-items: center;
-            justify-content: flex-end;
-            gap: 6px;
-            font-size: 12px;
+        .st-key-tr_tabs_row button[kind="secondary"] {
+            border: 1px solid var(--tr-border) !important;
+            background: var(--tr-card-2) !important;
+            color: var(--tr-muted) !important;
+        }
+        .st-key-tr_tabs_row button[kind="secondary"]:hover {
+            color: var(--tr-text) !important;
+            border-color: var(--tr-primary) !important;
+            background: var(--tr-card-2) !important;
+        }
+        .st-key-tr_tabs_row button[kind="primary"] {
+            background: var(--tr-primary) !important;
+            color: var(--tr-primary-fg) !important;
+            border: 1px solid var(--tr-primary) !important;
+        }
+        .st-key-tr_tabs_row button[kind="primary"] p,
+        .st-key-tr_tabs_row button[kind="primary"] span {
+            color: var(--tr-primary-fg) !important;
+        }
+        .st-key-tr_tabs_row button p {
+            font-size: 13px !important;
+            font-weight: 700 !important;
+            margin: 0 !important;
+        }
+        .tr-upd-meta {
+            font-size: 11.5px;
             font-weight: 600;
-            opacity: 0.78;
+            color: var(--tr-muted);
             white-space: nowrap;
+            text-align: right;
             width: 100%;
-            padding-top: 6px;
         }
-        .tr-upd-dot {
-            width: 7px;
-            height: 7px;
-            border-radius: 999px;
-            background: #10b981;
-            display: inline-block;
-            flex-shrink: 0;
+
+        /* My Team ID form card matching league_dashboard card styling */
+        .st-key-tr_myteam_bar {
+            max-width: 1560px !important;
+            margin: 0 auto 2px auto !important;
         }
         @media (max-width: 640px) {
-            div[data-testid="stSegmentedControl"] > div[role="radiogroup"] {
+            .st-key-tr_nav_bar {
+                padding: 7px 8px !important;
+            }
+            .st-key-tr_tabs_row [data-testid="stHorizontalBlock"] {
                 display: grid !important;
                 grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
                 gap: 5px !important;
             }
-            div[data-testid="stSegmentedControl"] button {
-                font-size: 11.5px !important;
-                padding: 6px 8px !important;
+            .st-key-tr_tabs_row [data-testid="stColumn"],
+            .st-key-tr_tabs_row button {
                 width: 100% !important;
             }
-            .tr-upd-pill {
-                justify-content: flex-start;
-                font-size: 11px;
-                padding-top: 0;
-                padding-left: 2px;
+            .st-key-tr_tabs_row button {
+                padding: 6px 6px !important;
+                font-size: 11.2px !important;
+            }
+            .st-key-tr_tabs_row button p {
+                font-size: 11.2px !important;
+            }
+            .tr-upd-meta {
+                text-align: left;
+                font-size: 10px;
             }
         }
     </style>
@@ -336,6 +394,23 @@ def load_transfers_history_df() -> pd.DataFrame:
 
 
 @st.cache_data(ttl=180)
+def load_transfers_fine_df() -> pd.DataFrame:
+    try:
+        df = pd.read_parquet(f"{API_BASE}/fpl_transfers_history_fine")
+        if df is not None:
+            return df
+    except Exception:
+        pass
+    local_p = os.path.join(LOCAL_STREAMLIT_DIR, "fpl_transfers_history_fine.parquet")
+    if os.path.exists(local_p):
+        try:
+            return pd.read_parquet(local_p)
+        except Exception:
+            pass
+    return pd.DataFrame(columns=["ts", "id", "tin", "tout", "cost", "pcp"])
+
+
+@st.cache_data(ttl=180)
 def load_price_history() -> dict:
     try:
         r = requests.get(f"{API_BASE}/fpl_price_history", timeout=10)
@@ -343,12 +418,30 @@ def load_price_history() -> dict:
             return r.json()
     except Exception:
         pass
-    out = {"current_gw": None, "daily_events": [], "gw_movers": [], "season_movers": []}
+    out = {
+        "current_gw": None,
+        "daily_events": [],
+        "gw_movers": [],
+        "season_movers": [],
+        "by_gw": {},
+        "available_gws": [],
+    }
     ph_p = os.path.join(LOCAL_STREAMLIT_DIR, "fpl_price_changes_history.json")
     if os.path.exists(ph_p):
         try:
             with open(ph_p, "r", encoding="utf-8") as f:
                 out["daily_events"] = json.load(f).get("events", []) or []
+        except Exception:
+            pass
+    gw_p = os.path.join(LOCAL_STREAMLIT_DIR, "fpl_gw_price_history.json")
+    if os.path.exists(gw_p):
+        try:
+            with open(gw_p, "r", encoding="utf-8") as f:
+                gdata = json.load(f)
+            out["by_gw"] = gdata.get("by_gw", {}) or {}
+            out["available_gws"] = sorted(
+                [int(k) for k in out["by_gw"].keys() if str(k).isdigit()], reverse=True
+            )
         except Exception:
             pass
     return out
@@ -370,10 +463,11 @@ def load_my_team(entry_id: int) -> tuple[dict | None, str | None]:
 
 
 @st.cache_data(ttl=180)
-def build_sparkline_map(th_df: pd.DataFrame) -> dict[int, list[float]]:
-    if th_df.empty or "pcp" not in th_df.columns:
+def build_sparkline_map(fine_df: pd.DataFrame, hourly_df: pd.DataFrame) -> dict[int, list[float]]:
+    src = fine_df if not fine_df.empty else hourly_df
+    if src.empty or "pcp" not in src.columns:
         return {}
-    df = th_df[["id", "ts", "pcp"]].copy()
+    df = src[["id", "ts", "pcp"]].copy()
     df["ts"] = pd.to_datetime(df["ts"], errors="coerce")
     df = df.dropna(subset=["ts", "id", "pcp"]).sort_values(["id", "ts"])
     if df.empty:
@@ -384,7 +478,10 @@ def build_sparkline_map(th_df: pd.DataFrame) -> dict[int, list[float]]:
     for pid, grp in df.groupby("id"):
         vals = [round(float(v), 1) for v in grp["pcp"].tolist() if pd.notna(v) and not math.isinf(float(v))]
         if len(vals) >= 2:
-            sparks[int(pid)] = vals[-24:]
+            if len(vals) > 24:
+                step = len(vals) / 24.0
+                vals = [vals[min(len(vals) - 1, int(round(i * step)))] for i in range(24)]
+            sparks[int(pid)] = vals
     return sparks
 
 
@@ -433,32 +530,69 @@ def build_players_payload(df: pd.DataFrame, spark_map: dict[int, list[float]]) -
 
 
 @st.cache_data(ttl=180)
-def build_activity_series(th_df: pd.DataFrame) -> dict:
-    if th_df.empty:
-        return {"ts": [], "series": {}}
-    df = th_df[["ts", "id", "tin", "tout"]].copy()
-    df["ts"] = pd.to_datetime(df["ts"], errors="coerce")
-    df = df.dropna(subset=["ts", "id"]).sort_values(["id", "ts"])
-    if df.empty:
-        return {"ts": [], "series": {}}
+def build_activity_series(hourly_df: pd.DataFrame, fine_df: pd.DataFrame) -> dict:
+    # 1) Hourly 14d series
+    hourly_out = {"ts": [], "series": {}}
+    if not hourly_df.empty:
+        df = hourly_df[["ts", "id", "tin", "tout"]].copy()
+        df["ts"] = pd.to_datetime(df["ts"], errors="coerce")
+        df = df.dropna(subset=["ts", "id"]).sort_values(["id", "ts"])
+        if not df.empty:
+            ts_unique = sorted(df["ts"].unique())
+            ts_idx_map = {t: i for i, t in enumerate(ts_unique)}
+            ts_labels = [pd.Timestamp(t).strftime("%Y-%m-%dT%H:%M") for t in ts_unique]
+            df["in_hr"] = df.groupby("id")["tin"].diff().fillna(0).clip(lower=0).astype(int)
+            df["out_hr"] = df.groupby("id")["tout"].diff().fillna(0).clip(lower=0).astype(int)
+            df["ts_i"] = df["ts"].map(ts_idx_map).astype(int)
 
-    ts_unique = sorted(df["ts"].unique())
-    ts_idx_map = {t: i for i, t in enumerate(ts_unique)}
-    ts_labels = [pd.Timestamp(t).strftime("%Y-%m-%dT%H:%M") for t in ts_unique]
+            h_series: dict[str, list[list[int]]] = {}
+            for pid, grp in df.groupby("id"):
+                active = grp[(grp["in_hr"] > 0) | (grp["out_hr"] > 0)]
+                if not active.empty:
+                    h_series[str(int(pid))] = [
+                        [int(r.ts_i), int(r.in_hr), int(r.out_hr)]
+                        for r in active.itertuples(index=False)
+                    ]
+            hourly_out = {"ts": ts_labels, "series": h_series}
 
-    df["in_hr"] = df.groupby("id")["tin"].diff().fillna(0).clip(lower=0).astype(int)
-    df["out_hr"] = df.groupby("id")["tout"].diff().fillna(0).clip(lower=0).astype(int)
-    df["ts_i"] = df["ts"].map(ts_idx_map).astype(int)
+    # 2) Uniform 15-minute series (up to 72h) via linear interpolation of 10-min cumulative snapshots
+    fine_out = {"ts": [], "series": {}}
+    if not fine_df.empty:
+        fdf = fine_df[["ts", "id", "tin", "tout"]].copy()
+        fdf["ts"] = pd.to_datetime(fdf["ts"], errors="coerce")
+        fdf = fdf.dropna(subset=["ts", "id"]).sort_values(["id", "ts"])
+        if not fdf.empty:
+            t_max = fdf["ts"].max().floor("15min")
+            t_min = max(fdf["ts"].min().ceil("15min"), t_max - pd.Timedelta(hours=72))
+            if t_max > t_min:
+                grid = pd.date_range(t_min, t_max, freq="15min")
+                epoch = pd.Timestamp("1970-01-01")
+                grid_sec = (grid - epoch).total_seconds().to_numpy(dtype=float)
+                fdf["sec"] = (fdf["ts"] - epoch).dt.total_seconds().to_numpy(dtype=float)
 
-    series: dict[str, list[list[int]]] = {}
-    for pid, grp in df.groupby("id"):
-        active = grp[(grp["in_hr"] > 0) | (grp["out_hr"] > 0)]
-        if not active.empty:
-            series[str(int(pid))] = [
-                [int(r.ts_i), int(r.in_hr), int(r.out_hr)]
-                for r in active.itertuples(index=False)
-            ]
-    return {"ts": ts_labels, "series": series}
+                f_labels = [t.strftime("%Y-%m-%dT%H:%M") for t in grid]
+                f_series: dict[str, list[list[int]]] = {}
+                for pid, grp in fdf.groupby("id"):
+                    if len(grp) < 2:
+                        continue
+                    g_sec = grp["sec"].to_numpy(dtype=float)
+                    tin_interp = np.interp(grid_sec, g_sec, grp["tin"].to_numpy(dtype=float))
+                    tout_interp = np.interp(grid_sec, g_sec, grp["tout"].to_numpy(dtype=float))
+                    in_15 = np.round(np.diff(tin_interp, prepend=tin_interp[0])).clip(min=0).astype(int)
+                    out_15 = np.round(np.diff(tout_interp, prepend=tout_interp[0])).clip(min=0).astype(int)
+                    # Mask bins before the player's first snapshot
+                    before_mask = grid_sec <= g_sec[0]
+                    in_15[before_mask] = 0
+                    out_15[before_mask] = 0
+                    nz = np.where((in_15 > 0) | (out_15 > 0))[0]
+                    if len(nz) > 0:
+                        f_series[str(int(pid))] = [
+                            [int(idx), int(in_15[idx]), int(out_15[idx])]
+                            for idx in nz
+                        ]
+                fine_out = {"ts": f_labels, "series": f_series}
+
+    return {"hourly": hourly_out, "fine15": fine_out}
 
 
 HTML_TEMPLATE = r"""<!DOCTYPE html>
@@ -471,9 +605,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     --bg: #ffffff;
     --card: #ffffff;
     --card-2: #f1f4f9;
-    --border: rgba(15, 23, 42, 0.13);
+    --border: rgba(49, 51, 63, 0.15);
     --text: #1e293b;
-    --muted: #64748b;
+    --muted: #555867;
     --primary: #0284c7;
     --primary-fg: #ffffff;
     --green: #059669;
@@ -496,7 +630,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .tabular { font-variant-numeric: tabular-nums; }
   .shell {
     width: 100%;
-    max-width: 100%;
+    max-width: 1560px;
+    margin: 0 auto;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -547,6 +682,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .c-red { color: var(--red); }
   .c-amber { color: var(--amber); }
   .c-primary { color: var(--primary); }
+  .c-muted { color: var(--muted); }
 
   /* Filter Toolbar */
   .toolbar {
@@ -635,7 +771,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     display: flex;
     align-items: center;
     gap: 9px;
-    min-width: 165px;
+    min-width: 160px;
   }
   .crest-ico {
     position: relative;
@@ -665,11 +801,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .badge {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
     padding: 1px 6px;
     border-radius: 999px;
-    font-size: 10px;
+    font-size: 9.8px;
     font-weight: 700;
+    letter-spacing: 0.02em;
   }
   .b-lock { background: var(--amber-soft); color: var(--amber); }
   .b-cal { background: var(--card-2); color: var(--muted); border: 1px solid var(--border); }
@@ -682,17 +818,16 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     flex-direction: column;
     align-items: flex-end;
     gap: 3px;
-    min-width: 115px;
+    min-width: 110px;
   }
   .prog-val { font-weight: 800; font-size: 12.5px; }
   .prog-track {
-    width: 112px;
+    width: 108px;
     height: 6px;
     border-radius: 999px;
     background: var(--card-2);
     border: 1px solid var(--border);
     overflow: hidden;
-    position: relative;
   }
   .prog-fill {
     height: 100%;
@@ -748,7 +883,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     gap: 8px;
   }
   .banner-warn { background: var(--amber-soft); color: var(--amber); border: 1px solid rgba(245,158,11,0.3); }
-  .banner-info { background: var(--card-2); color: var(--text); border: 1px solid var(--border); }
   .empty-box {
     padding: 32px 18px;
     text-align: center;
@@ -757,7 +891,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
   .section-hdr {
     padding: 9px 12px;
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.04em;
@@ -836,6 +970,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
   .cmp-x:hover { opacity: 1; }
   .svg-wrap { position: relative; width: 100%; }
+  .act-svg {
+    width: 100%;
+    height: auto;
+    min-height: 330px;
+    display: block;
+  }
   .chart-tip {
     position: absolute;
     pointer-events: none;
@@ -847,7 +987,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     font-size: 11.5px;
     z-index: 20;
     display: none;
-    min-width: 155px;
+    min-width: 165px;
   }
   .show-more-bar {
     padding: 10px;
@@ -870,6 +1010,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .prog-wrap { min-width: 78px; }
     .prog-track { width: 74px; }
     .p-cell { min-width: 130px; gap: 7px; }
+    .act-svg { min-height: 270px; }
   }
 </style>
 </head>
@@ -881,6 +1022,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     const PMAP = Object.fromEntries(PLAYERS.map(p => [p.id, p]));
     const TEAMS = DATA.teams || {};
     const TAB = DATA.tab || "prices";
+
+    const actRoot = DATA.activity || {};
+    const actHourly = actRoot.hourly || { ts: [], series: {} };
+    const actFine15 = actRoot.fine15 || { ts: [], series: {} };
+
+    const phRoot = DATA.price_history || {};
+    const availGws = phRoot.available_gws || [];
+    const defGw = phRoot.current_gw || (availGws.length ? availGws[0] : null);
 
     const ui = {
       isLight: true,
@@ -895,25 +1044,29 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       showAll: false,
       expandedId: null,
       // Price history
-      histView: (DATA.price_history && DATA.price_history.daily_events && DATA.price_history.daily_events.length > 0) ? "daily" : "gw",
+      histView: (phRoot.daily_events && phRoot.daily_events.length > 0) ? "daily" : "gw",
+      histGw: defGw ? String(defGw) : "",
       histDir: "all",
       histSearch: "",
       // Transfer activity
       actPlayers: [],
-      actMode: "hourly",   // hourly | cumulative
-      actWindow: 168,      // 24 | 72 | 168 | 336
+      actMode: "hourly",   // fine15 | hourly | cumulative
+      actWindow: (actHourly.ts || []).length <= 30 ? 24 : 168,
+      actWin15: 24,        // 6 | 12 | 24 | 48 (hours)
       leadTab: "in24",     // in24 | out24 | netIn | netOut
       actSearch: "",
       actTeam: "ALL",
     };
 
-    // Default player for Transfer Activity chart: highest net / total 24h transfers
     if (PLAYERS.length > 0) {
       const topDefault = [...PLAYERS].sort((a, b) => (b.in24 + b.out24) - (a.in24 + a.out24))[0];
       if (topDefault) ui.actPlayers = [topDefault.id];
     }
-    const actData = DATA.activity || { ts: [], series: {} };
-    if ((actData.ts || []).length <= 30) ui.actWindow = 24;
+
+    const CMP_COLORS = [
+      "#0284c7", "#d97706", "#7c3aed", "#059669", "#e11d48",
+      "#0891b2", "#ca8a04", "#9333ea", "#16a34a", "#dc2626"
+    ];
 
     function esc(s) {
       return String(s ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
@@ -979,16 +1132,23 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const changed = info.sig !== ui.themeSig;
       ui.themeSig = info.sig;
       ui.isLight = info.isLight;
+
+      const cardCol = info.isLight ? "#ffffff" : "#161b26";
+      const borderCol = info.isLight ? "rgba(49, 51, 63, 0.16)" : "rgba(250, 250, 250, 0.16)";
+      const mutedCol = info.isLight ? "#555867" : "#94a3b8";
+      const priCol = info.isLight ? "#0284c7" : "#38bdf8";
+      const priFg = info.isLight ? "#ffffff" : "#082f49";
+
       const r = document.documentElement.style;
       r.setProperty("--bg", info.bgStr);
       r.setProperty("--text", info.textStr);
       r.setProperty("--card-2", info.secStr);
+      r.setProperty("--card", cardCol);
+      r.setProperty("--border", borderCol);
+      r.setProperty("--muted", mutedCol);
+      r.setProperty("--primary", priCol);
+      r.setProperty("--primary-fg", priFg);
       if (info.isLight) {
-        r.setProperty("--card", "#ffffff");
-        r.setProperty("--border", "rgba(49, 51, 63, 0.15)");
-        r.setProperty("--muted", "#555867");
-        r.setProperty("--primary", "#0284c7");
-        r.setProperty("--primary-fg", "#ffffff");
         r.setProperty("--green", "#059669");
         r.setProperty("--green-soft", "rgba(5, 150, 105, 0.13)");
         r.setProperty("--amber", "#b45309");
@@ -996,11 +1156,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         r.setProperty("--red", "#be123c");
         r.setProperty("--red-soft", "rgba(190, 18, 60, 0.13)");
       } else {
-        r.setProperty("--card", "#161b26");
-        r.setProperty("--border", "rgba(250, 250, 250, 0.15)");
-        r.setProperty("--muted", "#94a3b8");
-        r.setProperty("--primary", "#38bdf8");
-        r.setProperty("--primary-fg", "#082f49");
         r.setProperty("--green", "#10b981");
         r.setProperty("--green-soft", "rgba(16, 185, 129, 0.16)");
         r.setProperty("--amber", "#fbbf24");
@@ -1008,6 +1163,19 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         r.setProperty("--red", "#fb7185");
         r.setProperty("--red-soft", "rgba(251, 113, 133, 0.16)");
       }
+
+      // Sync exact nav-bar tokens to Streamlit parent document
+      try {
+        const pr = window.parent.document.documentElement.style;
+        pr.setProperty("--tr-card", cardCol);
+        pr.setProperty("--tr-card-2", info.secStr);
+        pr.setProperty("--tr-border", borderCol);
+        pr.setProperty("--tr-text", info.textStr);
+        pr.setProperty("--tr-muted", mutedCol);
+        pr.setProperty("--tr-primary", priCol);
+        pr.setProperty("--tr-primary-fg", priFg);
+      } catch (_) {}
+
       if (shouldRerender && changed) render();
     }
 
@@ -1033,7 +1201,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     function sparklineSVG(arr, pcp) {
       if (!arr || arr.length < 2) {
-        return `<span style="color:var(--muted);font-size:11px;" title="24h sparkline collects hourly snapshots">—</span>`;
+        return `<span style="color:var(--muted);font-size:11px;" title="24h sparkline accumulates as snapshots run every 10 minutes">—</span>`;
       }
       const w = 64, h = 22, pad = 2;
       const mn = Math.min(...arr), mx = Math.max(...arr);
@@ -1047,7 +1215,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const isPos = delta > 0.05 || (Math.abs(delta) <= 0.05 && pcp >= 0);
       const col = isPos ? "var(--green)" : "var(--red)";
       return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="display:block;margin:0 auto;">
-        <polyline fill="none" stroke="${col}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" points="${pts}" />
+        <polyline fill="none" stroke="${col}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" points="${pts}" />
       </svg>`;
     }
 
@@ -1096,15 +1264,22 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return Math.abs(p.pp1) >= 100 || Math.abs(p.l1) >= 4 || Math.abs(p.pcp) >= 97;
     }
 
+    function sortPlayersList(list) {
+      return [...list].sort((a, b) => {
+        let va = a[ui.sortCol], vb = b[ui.sortCol];
+        if (ui.sortCol === "name") {
+          return ui.sortAsc ? String(va).localeCompare(String(vb)) : String(vb).localeCompare(String(va));
+        }
+        va = Number(va || 0); vb = Number(vb || 0);
+        return ui.sortAsc ? va - vb : vb - va;
+      });
+    }
+
     function renderPlayerRows(list, opts = {}) {
       const showAllLimit = opts.limit ? list.slice(0, opts.limit) : list;
       const showCapMap = opts.capMap || null;
-      const benchSplit = opts.benchSplit || false;
       let html = "";
-      showAllLimit.forEach((p, idx) => {
-        if (benchSplit && idx === 11) {
-          html += `<tr><td colspan="9" class="section-hdr">Substitutes</td></tr>`;
-        }
+      showAllLimit.forEach(p => {
         const posPct = Math.min(100, Math.abs(p.pcp));
         const isPos = p.pcp >= 0;
         const fc = forecastInfo(p);
@@ -1112,9 +1287,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const capBadge = capInfo && capInfo.is_captain
           ? `<span class="badge b-cap">C</span>`
           : (capInfo && capInfo.is_vice_captain ? `<span class="badge b-cap" style="opacity:0.78">VC</span>` : "");
-        const lockBadge = p.lock ? `<span class="badge b-lock" title="Locked until ${esc(p.lock)}">🔒</span>` : "";
-        const calBadge = p.cal ? `<span class="badge b-cal" title="Calibrating">⏳</span>` : "";
+        const lockBadge = p.lock ? `<span class="badge b-lock" title="Locked until ${esc(p.lock)}">Locked</span>` : "";
+        const calBadge = p.cal ? `<span class="badge b-cal" title="Calibrating">Calib</span>` : "";
         const injBadge = (p.news || p.inj) ? `<span class="badge b-inj" title="${esc(p.inj || p.news)}">!</span>` : "";
+        const netCls = p.net24 > 0 ? "c-green" : (p.net24 < 0 ? "c-red" : "c-muted");
 
         html += `
           <tr class="p-row" data-pid="${p.id}">
@@ -1142,20 +1318,21 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             </td>
             <td class="num tabular hide-md ${p.in24 > 0 ? "c-green" : ""}">${fmtNum(p.in24)}</td>
             <td class="num tabular hide-md ${p.out24 > 0 ? "c-red" : ""}">${fmtNum(p.out24)}</td>
+            <td class="num tabular hide-md ${netCls}" style="font-weight:700;">${fmtSignedInt(p.net24)}</td>
             <td class="num tabular hide-md">${p.sel.toFixed(1)}%</td>
-            <td class="num tabular hide-md">${p.t10k.toFixed(1)}%</td>
+            <td class="num tabular hide-md">${p.t100k.toFixed(1)}%</td>
           </tr>
         `;
         if (ui.expandedId === p.id) {
           html += `
             <tr class="det-row">
-              <td colspan="9">
+              <td colspan="10">
                 <div class="det-grid">
                   <div class="det-item"><span class="det-k">Full Name</span><span class="det-v">${esc(p.full)} (${esc(p.ppos || p.pos)})</span></div>
                   <div class="det-item"><span class="det-k">Day 1 / 2 / 3 Forecast</span><span class="det-v tabular">${fmtSignedPct(p.pp1)} (${p.l1}) · ${fmtSignedPct(p.pp2)} (${p.l2}) · ${fmtSignedPct(p.pp3)} (${p.l3})</span></div>
                   <div class="det-item"><span class="det-k">24h Transfers (In / Out / Net)</span><span class="det-v tabular">+${fmtNum(p.in24)} / -${fmtNum(p.out24)} / ${fmtSignedInt(p.net24)}</span></div>
                   <div class="det-item"><span class="det-k">GW Transfers (In / Out)</span><span class="det-v tabular">+${fmtNum(p.inev)} / -${fmtNum(p.outev)}</span></div>
-                  <div class="det-item"><span class="det-k">Ownership (All / T10k / T100k)</span><span class="det-v tabular">${p.sel.toFixed(1)}% / ${p.t10k.toFixed(1)}% / ${p.t100k.toFixed(1)}%</span></div>
+                  <div class="det-item"><span class="det-k">Ownership (All / T100k / T10k)</span><span class="det-v tabular">${p.sel.toFixed(1)}% / ${p.t100k.toFixed(1)}% / ${p.t10k.toFixed(1)}%</span></div>
                   ${p.lock ? `<div class="det-item"><span class="det-k">Locked Until</span><span class="det-v c-amber">${esc(p.lock)}</span></div>` : ""}
                   ${(p.inj || p.news) ? `<div class="det-item"><span class="det-k">Status / News</span><span class="det-v c-red">${esc(p.inj ? (p.inj + (p.ret ? " (" + p.ret + ")" : "")) : p.news)}</span></div>` : ""}
                 </div>
@@ -1172,6 +1349,23 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return `<th class="sortable ${cls}" data-sort="${col}">${label}${arrow}</th>`;
     }
 
+    function playerTableHeaders() {
+      return `
+        <tr>
+          ${thSort("name", "Player")}
+          <th class="ctr hide-sm">24h Trend</th>
+          ${thSort("pcp", "Progress", "num")}
+          ${thSort("hr", "Per hr", "num hide-sm")}
+          ${thSort("pp1", "Forecast", "ctr")}
+          ${thSort("in24", "In 24", "num hide-md")}
+          ${thSort("out24", "Out 24", "num hide-md")}
+          ${thSort("net24", "Net 24", "num hide-md")}
+          ${thSort("sel", "Sel%", "num hide-md")}
+          ${thSort("t100k", "Top 100k", "num hide-md")}
+        </tr>
+      `;
+    }
+
     function renderPriceChangesTab() {
       const risesTonight = PLAYERS.filter(p => (p.pp1 >= 100 || p.l1 >= 4) && p.pp1 > 0).length;
       const fallsTonight = PLAYERS.filter(p => (p.pp1 <= -100 || p.l1 <= -4) && p.pp1 < 0).length;
@@ -1181,7 +1375,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         `<option value="${c}" ${ui.team === c ? "selected" : ""}>${c}</option>`
       ).join("");
 
-      let list = PLAYERS.filter(p => {
+      const filtered = PLAYERS.filter(p => {
         if (ui.dir === "risers" && p.pcp <= 0) return false;
         if (ui.dir === "fallers" && p.pcp >= 0) return false;
         if (ui.dir === "tonight" && !isTonight(p)) return false;
@@ -1194,15 +1388,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         }
         return true;
       });
-
-      list.sort((a, b) => {
-        let va = a[ui.sortCol], vb = b[ui.sortCol];
-        if (ui.sortCol === "name") {
-          return ui.sortAsc ? String(va).localeCompare(String(vb)) : String(vb).localeCompare(String(va));
-        }
-        va = Number(va || 0); vb = Number(vb || 0);
-        return ui.sortAsc ? va - vb : vb - va;
-      });
+      const list = sortPlayersList(filtered);
 
       const limit = (ui.showAll || ui.search || ui.team !== "ALL" || ui.dir === "tonight" || ui.dir === "locked") ? 0 : 80;
       const rowsHtml = renderPlayerRows(list, { limit });
@@ -1220,12 +1406,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             <div class="kpi-sub">Near or below -100% threshold</div>
           </div>
           <div class="card kpi-card clickable ${ui.dir === "locked" ? "active-kpi" : ""}" data-kpi-dir="locked">
-            <div class="kpi-lbl"><span>Price Locked</span><span>🔒</span></div>
+            <div class="kpi-lbl"><span>Price Locked</span><span>LOCK</span></div>
             <div class="kpi-val c-amber tabular">${lockedCount}</div>
             <div class="kpi-sub">Protected until flag clears</div>
           </div>
           <div class="card kpi-card">
-            <div class="kpi-lbl"><span>Next Price Change</span><span>⏱</span></div>
+            <div class="kpi-lbl"><span>Next Price Change</span><span>UTC 01:30</span></div>
             <div class="kpi-val c-primary tabular" id="countdown-val">${nextPriceWindowText()}</div>
             <div class="kpi-sub">${PLAYERS.length} players tracked · GW${DATA.current_gw || "-"}</div>
           </div>
@@ -1252,21 +1438,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         <div class="card">
           <div class="tbl-wrap">
             <table class="tr-tbl">
-              <thead>
-                <tr>
-                  ${thSort("name", "Player")}
-                  <th class="ctr hide-sm">24h Trend</th>
-                  ${thSort("pcp", "Progress", "num")}
-                  ${thSort("hr", "Per hr", "num hide-sm")}
-                  ${thSort("pp1", "Forecast", "ctr")}
-                  ${thSort("in24", "In 24", "num hide-md")}
-                  ${thSort("out24", "Out 24", "num hide-md")}
-                  ${thSort("sel", "Sel%", "num hide-md")}
-                  ${thSort("t10k", "Top 10k", "num hide-md")}
-                </tr>
-              </thead>
+              <thead>${playerTableHeaders()}</thead>
               <tbody>
-                ${rowsHtml || `<tr><td colspan="9" class="empty-box">No players match your filters.</td></tr>`}
+                ${rowsHtml || `<tr><td colspan="10" class="empty-box">No players match your filters.</td></tr>`}
               </tbody>
             </table>
           </div>
@@ -1287,25 +1461,26 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const mt = DATA.my_team;
       const err = DATA.my_team_error;
       if (err) {
-        return `<div class="card"><div class="banner banner-warn">⚠️ Could not load Manager ID: ${esc(err)}</div></div>`;
+        return `<div class="card"><div class="banner banner-warn">Could not load Manager ID: ${esc(err)}</div></div>`;
       }
       if (!mt) {
         return `
           <div class="card empty-box">
             Enter your official <b>FPL Manager ID</b> above and click <b>Load Team</b> to inspect price-change risk for your squad.<br/>
-            <span style="font-size:11.5px;">Tip: if Free Hit is active in the current Gameweek, your permanent squad from the previous Gameweek is loaded automatically.</span>
+            <span style="font-size:11.5px;">If Free Hit is active in the current Gameweek, your permanent squad from the previous Gameweek is loaded automatically.</span>
           </div>
         `;
       }
-      const picks = [...(mt.picks || [])].sort((a, b) => a.position - b.position);
+      const picks = [...(mt.picks || [])];
       const capMap = Object.fromEntries(picks.map(pk => [pk.element, pk]));
-      const squadPlayers = picks.map(pk => PMAP[pk.element]).filter(Boolean);
+      const squadRaw = picks.map(pk => PMAP[pk.element]).filter(Boolean);
+      const squadPlayers = sortPlayersList(squadRaw);
 
       const nearRise = squadPlayers.filter(p => p.pcp >= 75 || p.pp1 >= 90).length;
       const nearFall = squadPlayers.filter(p => p.pcp <= -75 || p.pp1 <= -90).length;
 
       const fhBanner = mt.free_hit_active
-        ? `<div class="banner banner-warn">⚡ Free Hit active in GW${mt.current_gw} — showing your permanent <b>GW${mt.picks_gw}</b> squad (price changes apply to your permanent squad).</div>`
+        ? `<div class="banner banner-warn"><span class="badge b-lock">FH</span> Free Hit active in GW${mt.current_gw} — showing your permanent <b>GW${mt.picks_gw}</b> squad.</div>`
         : "";
 
       return `
@@ -1317,7 +1492,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             <div class="kpi-sub tabular">Pts: ${fmtNum(mt.overall_points)} · Rank: ${fmtNum(mt.overall_rank)}</div>
           </div>
           <div class="card kpi-card">
-            <div class="kpi-lbl"><span>Squad Value &amp; Bank</span><span>£</span></div>
+            <div class="kpi-lbl"><span>Squad Value &amp; Bank</span><span>GBP</span></div>
             <div class="kpi-val tabular">£${Number(mt.team_value || 0).toFixed(1)}m</div>
             <div class="kpi-sub tabular">In the bank: £${Number(mt.bank || 0).toFixed(1)}m</div>
           </div>
@@ -1334,25 +1509,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         </div>
 
         <div class="card">
-          <div class="section-hdr">Starting XI · ${squadPlayers.length} Players Loaded (click row for forecast &amp; transfers)</div>
+          <div class="section-hdr">${squadPlayers.length} Squad Players · Sorted by Progress (click column header to re-sort)</div>
           <div class="tbl-wrap">
             <table class="tr-tbl">
-              <thead>
-                <tr>
-                  <th>Player</th>
-                  <th class="ctr hide-sm">24h Trend</th>
-                  <th class="num">Progress</th>
-                  <th class="num hide-sm">Per hr</th>
-                  <th class="ctr">Forecast</th>
-                  <th class="num hide-md">In 24</th>
-                  <th class="num hide-md">Out 24</th>
-                  <th class="num hide-md">Sel%</th>
-                  <th class="num hide-md">Top 10k</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${renderPlayerRows(squadPlayers, { capMap, benchSplit: true })}
-              </tbody>
+              <thead>${playerTableHeaders()}</thead>
+              <tbody>${renderPlayerRows(squadPlayers, { capMap })}</tbody>
             </table>
           </div>
         </div>
@@ -1360,11 +1521,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     function renderPriceHistoryTab() {
-      const ph = DATA.price_history || {};
+      const ph = phRoot;
       const daily = ph.daily_events || [];
-      const gwMovers = ph.gw_movers || [];
+      const byGw = ph.by_gw || {};
       const seasonMovers = ph.season_movers || [];
       const curGw = ph.current_gw || DATA.current_gw || "-";
+      const gwChoices = availGws.length ? availGws : (curGw !== "-" ? [curGw] : []);
 
       const q = ui.histSearch.toLowerCase();
       const filterItem = (item, deltaKey) => {
@@ -1375,15 +1537,31 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         return true;
       };
 
+      const renderMoverItem = (x, isRise, deltaVal, showOldCost) => `
+        <div class="hist-item">
+          <div style="display:flex;align-items:center;gap:8px;">
+            ${crestHTML(x.team, 18)}
+            <div>
+              <b>${esc(x.web_name)}</b>
+              <span style="font-size:11px;color:var(--muted);margin-left:4px;">${esc(x.team)} · ${esc(x.pos)}</span>
+            </div>
+          </div>
+          <div class="tabular" style="font-weight:700;">
+            ${showOldCost ? `<span style="color:var(--muted);">£${Number(x.old_cost).toFixed(1)}m → </span>` : ""}
+            <span class="${isRise ? "c-green" : "c-red"}">£${Number(showOldCost ? x.new_cost : x.now_cost).toFixed(1)}m (${isRise ? "+" : ""}£${Number(deltaVal).toFixed(1)}m)</span>
+          </div>
+        </div>
+      `;
+
       let contentHtml = "";
       if (ui.histView === "daily") {
         const filtered = daily.filter(e => filterItem(e, "delta"));
         if (filtered.length === 0) {
           contentHtml = `
             <div class="card empty-box">
-              <b>Daily Price Change Log starts recording automatically from today.</b><br/>
-              Every nightly FPL price rise &amp; fall will appear here grouped by date.<br/><br/>
-              <button type="button" class="pill-btn active" id="btn-switch-gw-movers">View GW${curGw} &amp; Season Price Movers →</button>
+              <b>Daily Price Change Log is active and records every nightly rise &amp; fall going forward.</b><br/>
+              Past gameweek and full-season changes are available right now in <b>GW Movers</b> and <b>Season Movers</b>.<br/><br/>
+              <button type="button" class="pill-btn active" id="btn-switch-gw-movers">Open GW${ui.histGw || curGw} Movers</button>
             </div>
           `;
         } else {
@@ -1397,21 +1575,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             const evs = byDate[d];
             const rises = evs.filter(x => x.delta > 0);
             const falls = evs.filter(x => x.delta < 0);
-            const rowHTML = (x, isRise) => `
-              <div class="hist-item">
-                <div style="display:flex;align-items:center;gap:8px;">
-                  ${crestHTML(x.team, 18)}
-                  <div>
-                    <b>${esc(x.web_name)}</b>
-                    <span style="font-size:11px;color:var(--muted);margin-left:4px;">${esc(x.team)} · ${esc(x.pos)}</span>
-                  </div>
-                </div>
-                <div class="tabular" style="font-weight:700;">
-                  <span style="color:var(--muted);">£${Number(x.old_cost).toFixed(1)}m → </span>
-                  <span class="${isRise ? "c-green" : "c-red"}">£${Number(x.new_cost).toFixed(1)}m (${isRise ? "+" : ""}£${Number(x.delta).toFixed(1)}m)</span>
-                </div>
-              </div>
-            `;
             return `
               <div class="card hist-day-card">
                 <div class="hist-day-hdr">
@@ -1421,64 +1584,79 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 <div class="hist-cols">
                   <div>
                     <div class="hist-col-hdr c-green">▲ Price Rises (${rises.length})</div>
-                    <div class="hist-list">${rises.length ? rises.map(x => rowHTML(x, true)).join("") : `<div style="font-size:12px;color:var(--muted);">No rises recorded</div>`}</div>
+                    <div class="hist-list">${rises.length ? rises.map(x => renderMoverItem(x, true, x.delta, true)).join("") : `<div style="font-size:12px;color:var(--muted);">No rises recorded</div>`}</div>
                   </div>
                   <div>
                     <div class="hist-col-hdr c-red">▼ Price Falls (${falls.length})</div>
-                    <div class="hist-list">${falls.length ? falls.map(x => rowHTML(x, false)).join("") : `<div style="font-size:12px;color:var(--muted);">No falls recorded</div>`}</div>
+                    <div class="hist-list">${falls.length ? falls.map(x => renderMoverItem(x, false, x.delta, true)).join("") : `<div style="font-size:12px;color:var(--muted);">No falls recorded</div>`}</div>
                   </div>
                 </div>
               </div>
             `;
           }).join("");
         }
-      } else {
-        const isGw = ui.histView === "gw";
-        const deltaKey = isGw ? "gw_change" : "season_change";
-        const rawList = isGw ? gwMovers : seasonMovers;
+      } else if (ui.histView === "gw") {
+        const selGw = ui.histGw || (gwChoices.length ? String(gwChoices[0]) : String(curGw));
+        const rawList = byGw[selGw] || (String(selGw) === String(curGw) ? (ph.gw_movers || []) : []);
+        const deltaKey = (rawList[0] && rawList[0].delta !== undefined) ? "delta" : "gw_change";
+        const showOld = deltaKey === "delta";
         const filtered = rawList.filter(item => filterItem(item, deltaKey));
         const rises = filtered.filter(x => x[deltaKey] > 0);
         const falls = filtered.filter(x => x[deltaKey] < 0).sort((a, b) => a[deltaKey] - b[deltaKey]);
-        const rowHTML = (x, isRise) => `
-          <div class="hist-item">
-            <div style="display:flex;align-items:center;gap:8px;">
-              ${crestHTML(x.team, 18)}
-              <div>
-                <b>${esc(x.web_name)}</b>
-                <span style="font-size:11px;color:var(--muted);margin-left:4px;">${esc(x.team)} · ${esc(x.pos)}</span>
-              </div>
-            </div>
-            <div class="tabular" style="font-weight:700;">
-              <span>£${Number(x.now_cost).toFixed(1)}m</span>
-              <span class="${isRise ? "c-green" : "c-red"}" style="margin-left:6px;">(${isRise ? "+" : ""}£${Number(x[deltaKey]).toFixed(1)}m)</span>
-            </div>
-          </div>
-        `;
         contentHtml = `
           <div class="card hist-day-card">
             <div class="hist-day-hdr">
-              <span>${isGw ? `GW${curGw} Price Movers` : "Season Total Price Movers"}</span>
+              <span>Gameweek ${esc(selGw)} Price Movers</span>
               <span style="font-size:12px;color:var(--muted);">${rises.length} Risers · ${falls.length} Fallers</span>
             </div>
             <div class="hist-cols">
               <div>
                 <div class="hist-col-hdr c-green">▲ Risers (${rises.length})</div>
-                <div class="hist-list">${rises.length ? rises.map(x => rowHTML(x, true)).join("") : `<div style="font-size:12px;color:var(--muted);">None</div>`}</div>
+                <div class="hist-list">${rises.length ? rises.map(x => renderMoverItem(x, true, x[deltaKey], showOld)).join("") : `<div style="font-size:12px;color:var(--muted);">None</div>`}</div>
               </div>
               <div>
                 <div class="hist-col-hdr c-red">▼ Fallers (${falls.length})</div>
-                <div class="hist-list">${falls.length ? falls.map(x => rowHTML(x, false)).join("") : `<div style="font-size:12px;color:var(--muted);">None</div>`}</div>
+                <div class="hist-list">${falls.length ? falls.map(x => renderMoverItem(x, false, x[deltaKey], showOld)).join("") : `<div style="font-size:12px;color:var(--muted);">None</div>`}</div>
+              </div>
+            </div>
+          </div>
+        `;
+      } else {
+        const filtered = seasonMovers.filter(item => filterItem(item, "season_change"));
+        const rises = filtered.filter(x => x.season_change > 0);
+        const falls = filtered.filter(x => x.season_change < 0).sort((a, b) => a.season_change - b.season_change);
+        contentHtml = `
+          <div class="card hist-day-card">
+            <div class="hist-day-hdr">
+              <span>Season Total Price Movers</span>
+              <span style="font-size:12px;color:var(--muted);">${rises.length} Risers · ${falls.length} Fallers</span>
+            </div>
+            <div class="hist-cols">
+              <div>
+                <div class="hist-col-hdr c-green">▲ Risers (${rises.length})</div>
+                <div class="hist-list">${rises.length ? rises.map(x => renderMoverItem(x, true, x.season_change, false)).join("") : `<div style="font-size:12px;color:var(--muted);">None</div>`}</div>
+              </div>
+              <div>
+                <div class="hist-col-hdr c-red">▼ Fallers (${falls.length})</div>
+                <div class="hist-list">${falls.length ? falls.map(x => renderMoverItem(x, false, x.season_change, false)).join("") : `<div style="font-size:12px;color:var(--muted);">None</div>`}</div>
               </div>
             </div>
           </div>
         `;
       }
 
+      const gwSelectHtml = ui.histView === "gw" && gwChoices.length ? `
+        <select class="sel" id="hist-gw-sel">
+          ${gwChoices.map(g => `<option value="${g}" ${String(ui.histGw) === String(g) ? "selected" : ""}>GW ${g}</option>`).join("")}
+        </select>
+      ` : "";
+
       return `
         <div class="card toolbar">
           <div class="ctrl-group">
             <button type="button" class="pill-btn ${ui.histView === "daily" ? "active" : ""}" data-hview="daily">Daily Log (${daily.length})</button>
-            <button type="button" class="pill-btn ${ui.histView === "gw" ? "active" : ""}" data-hview="gw">GW${curGw} Movers (${gwMovers.length})</button>
+            <button type="button" class="pill-btn ${ui.histView === "gw" ? "active" : ""}" data-hview="gw">GW Movers</button>
+            ${gwSelectHtml}
             <button type="button" class="pill-btn ${ui.histView === "season" ? "active" : ""}" data-hview="season">Season Movers (${seasonMovers.length})</button>
           </div>
           <div class="ctrl-group">
@@ -1493,21 +1671,24 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     function expandPlayerWindow(pid) {
-      const ts = actData.ts || [];
+      const isFine = ui.actMode === "fine15";
+      const src = isFine ? actFine15 : actHourly;
+      const ts = src.ts || [];
       const n = ts.length;
       if (n === 0) return [];
-      const startIdx = Math.max(0, n - ui.actWindow);
+      const binsCount = isFine ? (ui.actWin15 * 4) : ui.actWindow;
+      const startIdx = Math.max(0, n - binsCount);
       const pts = [];
       for (let i = startIdx; i < n; i++) {
         pts.push({ idx: i, label: ts[i], inH: 0, outH: 0, netH: 0 });
       }
-      const sparse = (actData.series || {})[String(pid)] || [];
-      for (const [ti, inh, outh] of sparse) {
+      const sparse = (src.series || {})[String(pid)] || [];
+      for (const [ti, inv, outv] of sparse) {
         if (ti >= startIdx && ti < n) {
           const p = pts[ti - startIdx];
-          p.inH = inh;
-          p.outH = outh;
-          p.netH = inh - outh;
+          p.inH = inv;
+          p.outH = outv;
+          p.netH = inv - outv;
         }
       }
       let cIn = 0, cOut = 0;
@@ -1527,12 +1708,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return `${d.slice(5)} ${hm}`;
     }
 
-    const CMP_COLORS = ["#0284c7", "#d97706", "#7c3aed"];
-
     function buildActivityChartSVG(selectedIds) {
-      const tsAll = actData.ts || [];
-      if (tsAll.length < 2 || selectedIds.length === 0) {
-        return `<div class="empty-box">Collecting hourly transfer snapshots — check back after the next hourly update.</div>`;
+      const isFine = ui.actMode === "fine15";
+      const isHourly = ui.actMode === "hourly";
+      const isFlow = isFine || isHourly;
+      const src = isFine ? actFine15 : actHourly;
+      if ((src.ts || []).length < 2 || selectedIds.length === 0) {
+        return `<div class="empty-box">Collecting snapshots — check back after the next 10-minute update.</div>`;
       }
 
       const seriesList = selectedIds.map(pid => ({
@@ -1543,17 +1725,16 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const len = seriesList[0].pts.length;
       if (len === 0) return `<div class="empty-box">No transfer points in this window.</div>`;
 
-      const W = 880, H = 270;
+      const W = 920, H = 400;
       const pad = { l: 58, r: 16, t: 18, b: 32 };
       const cw = W - pad.l - pad.r;
       const ch = H - pad.t - pad.b;
       const single = seriesList.length === 1;
-      const isHourly = ui.actMode === "hourly";
 
       let minY = 0, maxY = 10;
       if (single) {
         for (const pt of seriesList[0].pts) {
-          if (isHourly) {
+          if (isFlow) {
             maxY = Math.max(maxY, pt.inH);
             minY = Math.min(minY, -pt.outH);
           } else {
@@ -1564,7 +1745,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       } else {
         for (const s of seriesList) {
           for (const pt of s.pts) {
-            const v = isHourly ? pt.netH : pt.cumNet;
+            const v = isFlow ? pt.netH : pt.cumNet;
             maxY = Math.max(maxY, v);
             minY = Math.min(minY, v);
           }
@@ -1579,8 +1760,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const xOf = idx => pad.l + (len === 1 ? cw / 2 : (idx / (len - 1)) * cw);
       const yZero = yOf(0);
 
-      // Grid lines
-      const gridTicks = 4;
+      const gridTicks = 5;
       let gridHtml = "";
       for (let g = 0; g <= gridTicks; g++) {
         const val = minY + (g / gridTicks) * (maxY - minY);
@@ -1589,51 +1769,49 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const lbl = Math.abs(val) >= 1000 ? `${(val / 1000).toFixed(1)}k` : Math.round(val);
         gridHtml += `<text x="${pad.l - 7}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="10.5" font-weight="600">${lbl}</text>`;
       }
-      // Zero axis
       gridHtml += `<line x1="${pad.l}" y1="${yZero.toFixed(1)}" x2="${W - pad.r}" y2="${yZero.toFixed(1)}" stroke="var(--muted)" stroke-opacity="0.45" />`;
 
-      // X ticks (up to 6)
-      const xStep = Math.max(1, Math.floor(len / 5));
+      const xStep = Math.max(1, Math.floor(len / 6));
       for (let i = 0; i < len; i += xStep) {
         const x = xOf(i);
         gridHtml += `<text x="${x.toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-weight="600">${fmtAxisLabel(seriesList[0].pts[i].label)}</text>`;
       }
 
       let bodyHtml = "";
-      if (single && isHourly) {
+      if (single && isFlow) {
         const pts = seriesList[0].pts;
-        const barW = Math.max(2.5, Math.min(18, (cw / len) * 0.66));
+        const barW = Math.max(2, Math.min(16, (cw / len) * 0.65));
         for (let i = 0; i < len; i++) {
           const x = xOf(i) - barW / 2;
           const pt = pts[i];
           if (pt.inH > 0) {
             const yTop = yOf(pt.inH);
-            bodyHtml += `<rect x="${x.toFixed(1)}" y="${yTop.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(1, yZero - yTop).toFixed(1)}" rx="1.5" fill="var(--green)" fill-opacity="0.78" />`;
+            bodyHtml += `<rect x="${x.toFixed(1)}" y="${yTop.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(1, yZero - yTop).toFixed(1)}" rx="1.2" fill="var(--green)" fill-opacity="0.72" />`;
           }
           if (pt.outH > 0) {
             const yBot = yOf(-pt.outH);
-            bodyHtml += `<rect x="${x.toFixed(1)}" y="${yZero.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(1, yBot - yZero).toFixed(1)}" rx="1.5" fill="var(--red)" fill-opacity="0.78" />`;
+            bodyHtml += `<rect x="${x.toFixed(1)}" y="${yZero.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(1, yBot - yZero).toFixed(1)}" rx="1.2" fill="var(--red)" fill-opacity="0.72" />`;
           }
         }
         const netPath = pts.map((pt, i) => `${xOf(i).toFixed(1)},${yOf(pt.netH).toFixed(1)}`).join(" ");
-        bodyHtml += `<polyline fill="none" stroke="var(--text)" stroke-width="1.8" stroke-opacity="0.85" points="${netPath}" />`;
-      } else if (single && !isHourly) {
+        bodyHtml += `<polyline fill="none" stroke="var(--text)" stroke-width="1.35" vector-effect="non-scaling-stroke" stroke-opacity="0.85" points="${netPath}" />`;
+      } else if (single && !isFlow) {
         const pts = seriesList[0].pts;
         const inPath = pts.map((pt, i) => `${xOf(i).toFixed(1)},${yOf(pt.cumIn).toFixed(1)}`).join(" ");
         const outPath = pts.map((pt, i) => `${xOf(i).toFixed(1)},${yOf(-pt.cumOut).toFixed(1)}`).join(" ");
         const netPath = pts.map((pt, i) => `${xOf(i).toFixed(1)},${yOf(pt.cumNet).toFixed(1)}`).join(" ");
-        bodyHtml += `<polyline fill="none" stroke="var(--green)" stroke-width="2" points="${inPath}" />`;
-        bodyHtml += `<polyline fill="none" stroke="var(--red)" stroke-width="2" points="${outPath}" />`;
-        bodyHtml += `<polyline fill="none" stroke="var(--primary)" stroke-width="2.4" points="${netPath}" />`;
+        bodyHtml += `<polyline fill="none" stroke="var(--green)" stroke-width="1.4" vector-effect="non-scaling-stroke" points="${inPath}" />`;
+        bodyHtml += `<polyline fill="none" stroke="var(--red)" stroke-width="1.4" vector-effect="non-scaling-stroke" points="${outPath}" />`;
+        bodyHtml += `<polyline fill="none" stroke="var(--primary)" stroke-width="1.6" vector-effect="non-scaling-stroke" points="${netPath}" />`;
       } else {
+        const netLbl = isFine ? "Net/15m" : (isHourly ? "Net/hr" : "Cum. Net");
         seriesList.forEach((s, si) => {
           const col = CMP_COLORS[si % CMP_COLORS.length];
-          const poly = s.pts.map((pt, i) => `${xOf(i).toFixed(1)},${yOf(isHourly ? pt.netH : pt.cumNet).toFixed(1)}`).join(" ");
-          bodyHtml += `<polyline fill="none" stroke="${col}" stroke-width="2.2" points="${poly}" />`;
+          const poly = s.pts.map((pt, i) => `${xOf(i).toFixed(1)},${yOf(isFlow ? pt.netH : pt.cumNet).toFixed(1)}`).join(" ");
+          bodyHtml += `<polyline fill="none" stroke="${col}" stroke-width="1.4" vector-effect="non-scaling-stroke" points="${poly}" />`;
         });
       }
 
-      // Hover targets
       let hoverHtml = `<line id="act-xhair" x1="-10" y1="${pad.t}" x2="-10" y2="${H - pad.b}" stroke="var(--primary)" stroke-width="1" stroke-dasharray="3,3" style="display:none;" />`;
       const sliceW = cw / len;
       for (let i = 0; i < len; i++) {
@@ -1641,25 +1819,26 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         hoverHtml += `<rect class="act-hit" data-i="${i}" x="${rx.toFixed(1)}" y="${pad.t}" width="${sliceW.toFixed(1)}" height="${ch}" fill="transparent" />`;
       }
 
-      // Legend
+      const unitLbl = isFine ? "15m" : "hr";
       let legendHtml = "";
-      if (single && isHourly) {
-        legendHtml = `<span style="color:var(--green);font-weight:700;">■ In / hr</span> &nbsp; <span style="color:var(--red);font-weight:700;">■ Out / hr</span> &nbsp; <span style="color:var(--text);font-weight:700;">— Net / hr</span>`;
-      } else if (single && !isHourly) {
+      if (single && isFlow) {
+        legendHtml = `<span style="color:var(--green);font-weight:700;">■ In / ${unitLbl}</span> &nbsp; <span style="color:var(--red);font-weight:700;">■ Out / ${unitLbl}</span> &nbsp; <span style="color:var(--text);font-weight:700;">— Net / ${unitLbl}</span>`;
+      } else if (single && !isFlow) {
         legendHtml = `<span style="color:var(--green);font-weight:700;">— Cum. In</span> &nbsp; <span style="color:var(--red);font-weight:700;">— Cum. Out</span> &nbsp; <span style="color:var(--primary);font-weight:700;">— Cum. Net</span>`;
       } else {
+        const netLbl = isFine ? "Net/15m" : (isHourly ? "Net/hr" : "Cum. Net");
         legendHtml = seriesList.map((s, si) =>
-          `<span style="color:${CMP_COLORS[si % CMP_COLORS.length]};font-weight:700;">— ${esc(s.player ? s.player.name : s.pid)} (${isHourly ? "Net/hr" : "Cum. Net"})</span>`
+          `<span style="color:${CMP_COLORS[si % CMP_COLORS.length]};font-weight:700;">— ${esc(s.player ? s.player.name : s.pid)} (${netLbl})</span>`
         ).join(" &nbsp; ");
       }
 
       return `
         <div style="font-size:11.5px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
           <div>${legendHtml}</div>
-          <div style="color:var(--muted);">Hover chart for exact hourly numbers</div>
+          <div style="color:var(--muted);">Hover chart for exact interval numbers</div>
         </div>
         <div class="svg-wrap" id="act-svg-wrap">
-          <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;">
+          <svg class="act-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
             ${gridHtml}
             ${bodyHtml}
             ${hoverHtml}
@@ -1675,6 +1854,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const primaryPts = primary ? expandPlayerWindow(primary.id) : [];
       const peakIn = primaryPts.reduce((mx, pt) => Math.max(mx, pt.inH), 0);
       const peakOut = primaryPts.reduce((mx, pt) => Math.max(mx, pt.outH), 0);
+      const isFine = ui.actMode === "fine15";
 
       const playerSelectOpts = [...PLAYERS]
         .sort((a, b) => (b.in24 + b.out24) - (a.in24 + a.out24))
@@ -1711,7 +1891,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       else leaders.sort((a, b) => a.net24 - b.net24);
 
       const leaderRows = leaders.slice(0, 40).map((p, i) => `
-        <tr class="p-row" data-act-pid="${p.id}" title="Click to view 14-day chart">
+        <tr class="p-row" data-act-pid="${p.id}" title="Click to load in chart">
           <td class="ctr tabular" style="color:var(--muted);font-weight:700;">${i + 1}</td>
           <td>
             <div class="p-cell">
@@ -1730,23 +1910,30 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         </tr>
       `).join("");
 
+      const winButtons = isFine
+        ? [[6,"6h"],[12,"12h"],[24,"24h"],[48,"48h"]].map(([hrs, lbl]) =>
+            `<button type="button" class="pill-btn ${ui.actWin15 === hrs ? "active" : ""}" data-awin15="${hrs}">${lbl}</button>`
+          ).join("")
+        : [[24,"24h"],[72,"3d"],[168,"7d"],[336,"14d"]].map(([hrs, lbl]) =>
+            `<button type="button" class="pill-btn ${ui.actWindow === hrs ? "active" : ""}" data-awin="${hrs}">${lbl}</button>`
+          ).join("");
+
       return `
         <div class="card chart-card" id="act-chart-anchor">
           <div class="chart-head">
             <div class="chip-row">
               ${chipsHtml}
-              <select class="sel" id="act-add-player" style="max-width:230px;">
-                <option value="">${selIds.length < 3 ? "+ Select / Compare player (max 3)" : "Replace player..."}</option>
+              <select class="sel" id="act-add-player" style="max-width:250px;">
+                <option value="">${selIds.length < 10 ? `+ Compare player (${selIds.length}/10)` : "Max 10 players selected"}</option>
                 ${playerSelectOpts}
               </select>
             </div>
             <div class="ctrl-group">
+              <button type="button" class="pill-btn ${ui.actMode === "fine15" ? "active" : ""}" data-amode="fine15">15m Flow</button>
               <button type="button" class="pill-btn ${ui.actMode === "hourly" ? "active" : ""}" data-amode="hourly">Hourly Flow</button>
               <button type="button" class="pill-btn ${ui.actMode === "cumulative" ? "active" : ""}" data-amode="cumulative">Cumulative / Net</button>
               <span style="width:4px;"></span>
-              ${[[24,"24h"],[72,"3d"],[168,"7d"],[336,"14d"]].map(([hrs, lbl]) =>
-                `<button type="button" class="pill-btn ${ui.actWindow === hrs ? "active" : ""}" data-awin="${hrs}">${lbl}</button>`
-              ).join("")}
+              ${winButtons}
             </div>
           </div>
 
@@ -1763,14 +1950,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 <div class="kpi-sub tabular">GW Total: -${fmtNum(primary.outev)}</div>
               </div>
               <div class="card kpi-card">
-                <div class="kpi-lbl"><span>Net 24h</span><span>⇄</span></div>
+                <div class="kpi-lbl"><span>Net 24h</span><span>NET</span></div>
                 <div class="kpi-val tabular ${primary.net24 >= 0 ? "c-green" : "c-red"}">${fmtSignedInt(primary.net24)}</div>
                 <div class="kpi-sub tabular">Progress: ${fmtSignedPct(primary.pcp, 1)}</div>
               </div>
               <div class="card kpi-card">
-                <div class="kpi-lbl"><span>Window Peak / hr</span><span>⚡</span></div>
+                <div class="kpi-lbl"><span>Window Peak / ${isFine ? "15m" : "hr"}</span><span>PEAK</span></div>
                 <div class="kpi-val tabular" style="font-size:17px;">+${fmtNum(peakIn)} / -${fmtNum(peakOut)}</div>
-                <div class="kpi-sub tabular">${(actData.ts || []).length} hourly snapshots stored</div>
+                <div class="kpi-sub tabular">${isFine ? (actFine15.ts || []).length + " 15m bins" : (actHourly.ts || []).length + " hourly bins"}</div>
               </div>
             </div>
           ` : ""}
@@ -1874,6 +2061,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       document.querySelectorAll("[data-hview]").forEach(btn => {
         btn.addEventListener("click", () => { ui.histView = btn.dataset.hview; render(); });
       });
+      const gwSel = document.getElementById("hist-gw-sel");
+      if (gwSel) gwSel.addEventListener("change", () => { ui.histGw = gwSel.value; render(); });
       document.querySelectorAll("[data-hdir]").forEach(btn => {
         btn.addEventListener("click", () => { ui.histDir = btn.dataset.hdir; render(); });
       });
@@ -1897,6 +2086,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       document.querySelectorAll("[data-awin]").forEach(btn => {
         btn.addEventListener("click", () => { ui.actWindow = parseInt(btn.dataset.awin, 10); render(); });
       });
+      document.querySelectorAll("[data-awin15]").forEach(btn => {
+        btn.addEventListener("click", () => { ui.actWin15 = parseInt(btn.dataset.awin15, 10); render(); });
+      });
       document.querySelectorAll("[data-ltab]").forEach(btn => {
         btn.addEventListener("click", () => { ui.leadTab = btn.dataset.ltab; render(); });
       });
@@ -1905,9 +2097,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         actAdd.addEventListener("change", () => {
           const pid = parseInt(actAdd.value, 10);
           if (!pid) return;
-          if (!ui.actPlayers.includes(pid)) {
-            if (ui.actPlayers.length >= 3) ui.actPlayers = [ui.actPlayers[0], ui.actPlayers[1], pid];
-            else ui.actPlayers.push(pid);
+          if (!ui.actPlayers.includes(pid) && ui.actPlayers.length < 10) {
+            ui.actPlayers.push(pid);
           }
           render();
         });
@@ -1949,11 +2140,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const selIds = ui.actPlayers.filter(id => PMAP[id]);
         const sList = selIds.map(pid => ({ pid, player: PMAP[pid], pts: expandPlayerWindow(pid) }));
         const len = sList[0] ? sList[0].pts.length : 0;
-        const padL = 58, padR = 16, W = 880;
+        const padL = 58, padR = 16, W = 920;
         const cw = W - padL - padR;
+        const isFlow = ui.actMode === "hourly" || ui.actMode === "fine15";
+        const uLbl = ui.actMode === "fine15" ? "15m" : "hr";
 
         wrap.querySelectorAll(".act-hit").forEach(rect => {
-          rect.addEventListener("mouseenter", ev => {
+          rect.addEventListener("mouseenter", () => {
             const i = parseInt(rect.dataset.i, 10);
             if (!len || !sList[0].pts[i]) return;
             const xSvg = padL + (len === 1 ? cw / 2 : (i / (len - 1)) * cw);
@@ -1962,13 +2155,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             let rows = "";
             if (sList.length === 1) {
               const pt = sList[0].pts[i];
-              rows = ui.actMode === "hourly"
-                ? `<div class="c-green">In/hr: +${fmtNum(pt.inH)}</div><div class="c-red">Out/hr: -${fmtNum(pt.outH)}</div><div><b>Net/hr: ${fmtSignedInt(pt.netH)}</b></div>`
+              rows = isFlow
+                ? `<div class="c-green">In/${uLbl}: +${fmtNum(pt.inH)}</div><div class="c-red">Out/${uLbl}: -${fmtNum(pt.outH)}</div><div><b>Net/${uLbl}: ${fmtSignedInt(pt.netH)}</b></div>`
                 : `<div class="c-green">Cum In: +${fmtNum(pt.cumIn)}</div><div class="c-red">Cum Out: -${fmtNum(pt.cumOut)}</div><div class="c-primary"><b>Cum Net: ${fmtSignedInt(pt.cumNet)}</b></div>`;
             } else {
               rows = sList.map((s, si) => {
                 const pt = s.pts[i];
-                const v = ui.actMode === "hourly" ? pt.netH : pt.cumNet;
+                const v = isFlow ? pt.netH : pt.cumNet;
                 return `<div style="color:${CMP_COLORS[si % CMP_COLORS.length]};font-weight:700;">${esc(s.player.name)}: ${fmtSignedInt(v)}</div>`;
               }).join("");
             }
@@ -1979,7 +2172,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             const box = wrap.getBoundingClientRect();
             const relX = ev.clientX - box.left;
             const relY = ev.clientY - box.top;
-            const left = relX > box.width * 0.65 ? relX - 165 : relX + 12;
+            const left = relX > box.width * 0.65 ? relX - 175 : relX + 12;
             tip.style.left = Math.max(4, left) + "px";
             tip.style.top = Math.max(4, relY - 35) + "px";
           });
@@ -2030,42 +2223,44 @@ def main() -> None:
     meta = load_fpl_metadata()
     updated_str = _format_updated_ts(meta.get("scraped_at"))
 
-    # Persist tab & team_id in URL query params
     qp_tab = st.query_params.get("tab", "prices")
     if qp_tab not in TAB_KEYS:
         qp_tab = "prices"
+    if "tr_active_tab" not in st.session_state or st.session_state["tr_active_tab"] not in TAB_KEYS:
+        st.session_state["tr_active_tab"] = qp_tab
+    active_tab = st.session_state["tr_active_tab"]
 
-    if st.session_state.get("tr_nav_tab") not in TAB_LABELS.values():
-        st.session_state["tr_nav_tab"] = TAB_LABELS[qp_tab]
+    with st.container(key="tr_nav_bar"):
+        c_nav, c_upd = st.columns([4.4, 1.2], vertical_alignment="center")
+        with c_nav:
+            with st.container(key="tr_tabs_row"):
+                t_cols = st.columns(len(TABS))
+                for col, (t_key, t_lbl) in zip(t_cols, TABS):
+                    with col:
+                        if st.button(
+                            t_lbl,
+                            key=f"tr_tab_btn_{t_key}",
+                            type="primary" if active_tab == t_key else "secondary",
+                        ):
+                            st.session_state["tr_active_tab"] = t_key
+                            st.query_params["tab"] = t_key
+                            st.rerun()
+        with c_upd:
+            if updated_str:
+                st.markdown(
+                    f'<div class="tr-upd-meta">Updated: {updated_str}</div>',
+                    unsafe_allow_html=True,
+                )
 
-    c_nav, c_upd = st.columns([4.2, 1.3], vertical_alignment="center")
-    with c_nav:
-        selected_label = st.segmented_control(
-            "Transfer Room Navigation",
-            options=[lbl for _, lbl in TABS],
-            label_visibility="collapsed",
-            key="tr_nav_tab",
-        )
-    if selected_label is None:
-        st.session_state["tr_nav_tab"] = TAB_LABELS[qp_tab]
-        st.rerun()
-
-    active_tab = next((k for k, lbl in TABS if lbl == selected_label), qp_tab)
     if st.query_params.get("tab") != active_tab:
         st.query_params["tab"] = active_tab
-
-    with c_upd:
-        if updated_str:
-            st.markdown(
-                f'<div class="tr-upd-pill"><span class="tr-upd-dot"></span>Updated: {updated_str}</div>',
-                unsafe_allow_html=True,
-            )
 
     try:
         df_players = load_players_df()
         teams_meta = load_team_meta()
         th_df = load_transfers_history_df()
-        spark_map = build_sparkline_map(th_df)
+        fine_df = load_transfers_fine_df()
+        spark_map = build_sparkline_map(fine_df, th_df)
         players_payload = build_players_payload(df_players, spark_map)
     except Exception as e:
         st.error(f"Помилка завантаження даних FPL Transfer Room: {e}")
@@ -2075,19 +2270,20 @@ def main() -> None:
     my_team_err = None
     if active_tab == "myteam":
         saved_tid = st.query_params.get("team_id", "")
-        with st.form("my_team_form", clear_on_submit=False):
-            f_col1, f_col2, f_col3 = st.columns([2.2, 0.9, 0.7], vertical_alignment="bottom")
-            with f_col1:
-                tid_input = st.text_input(
-                    "FPL Manager ID",
-                    value=str(saved_tid),
-                    placeholder="e.g. 123456",
-                    label_visibility="collapsed",
-                )
-            with f_col2:
-                load_clicked = st.form_submit_button("Load Team", type="primary", width="stretch")
-            with f_col3:
-                clear_clicked = st.form_submit_button("Clear", width="stretch")
+        with st.container(key="tr_myteam_bar"):
+            with st.form("my_team_form", clear_on_submit=False):
+                f_col1, f_col2, f_col3 = st.columns([2.4, 0.9, 0.7], vertical_alignment="bottom")
+                with f_col1:
+                    tid_input = st.text_input(
+                        "FPL Manager ID",
+                        value=str(saved_tid),
+                        placeholder="Enter FPL Manager ID (e.g. 123456)",
+                        label_visibility="collapsed",
+                    )
+                with f_col2:
+                    load_clicked = st.form_submit_button("Load Team", type="primary", width="stretch")
+                with f_col3:
+                    clear_clicked = st.form_submit_button("Clear", width="stretch")
 
         if clear_clicked:
             if "team_id" in st.query_params:
@@ -2105,7 +2301,7 @@ def main() -> None:
             my_team_data, my_team_err = load_my_team(int(str(saved_tid).strip()))
 
     price_history_data = load_price_history() if active_tab == "history" else None
-    activity_data = build_activity_series(th_df) if active_tab == "activity" else None
+    activity_data = build_activity_series(th_df, fine_df) if active_tab == "activity" else None
 
     bundle = {
         "tab": active_tab,
