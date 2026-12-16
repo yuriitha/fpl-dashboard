@@ -1,0 +1,2306 @@
+import importlib
+import json
+import math
+import os
+import sys
+
+import pandas as pd
+import requests
+import streamlit as st
+import streamlit.components.v1 as components
+
+st.set_page_config(
+    page_title="FPL Ownership Analysis",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+
+_ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _ROOT_DIR not in sys.path:
+    sys.path.insert(0, _ROOT_DIR)
+
+import sidebar_icons
+
+if "FPL_Ownership_Analysis" not in getattr(sidebar_icons, "_SIDEBAR_ICONS_CSS", ""):
+    importlib.reload(sidebar_icons)
+sidebar_icons.inject_sidebar_icons()
+
+API_BASE = os.getenv("FANTASY_API_BASE", "http://198.244.151.163:8000")
+LOCAL_STREAMLIT_DIR = "/opt/streamlit"
+
+PL_FOTMOB_IDS = {
+    "ARS": 9825,
+    "AVL": 10252,
+    "BOU": 8678,
+    "BRE": 9937,
+    "BHA": 10204,
+    "CHE": 8455,
+    "COV": 8669,
+    "CRY": 9826,
+    "EVE": 8668,
+    "FUL": 9879,
+    "HUL": 8667,
+    "IPS": 9902,
+    "LEE": 8463,
+    "LIV": 8650,
+    "MCI": 8456,
+    "MUN": 10260,
+    "NEW": 10261,
+    "NFO": 10203,
+    "SUN": 8472,
+    "TOT": 8586,
+}
+
+PL_COLOR_OVERRIDES = {
+    "COV": ("#2b82c9", "#6bb5ea"),
+    "HUL": ("#c76f00", "#fd9416"),
+    "MCI": ("#2e7db8", "#76b4e5"),
+    "LIV": ("#911712", "#e02424"),
+    "CHE": ("#051495", "#2563eb"),
+    "AVL": ("#7D1142", "#c43c76"),
+    "CRY": ("#0055A5", "#1d7be0"),
+    "IPS": ("#0333A0", "#2974e6"),
+}
+
+TABS = [
+    ("players", "Player Ownership"),
+    ("clubs", "Club Exposure"),
+]
+TAB_KEYS = [t[0] for t in TABS]
+
+OWN_COLS = [
+    "top_1k", "top_10k", "top_50k", "top_100k", "top_250k", "top_500k",
+    "top_1k_eo", "top_10k_eo", "top_50k_eo", "top_100k_eo", "top_250k_eo", "top_500k_eo",
+]
+
+
+def _inject_page_chrome_css() -> None:
+    st.markdown(
+        """
+    <style>
+        :root {
+            --tr-card: #ffffff;
+            --tr-card-2: #f1f4f9;
+            --tr-border: rgba(49, 51, 63, 0.16);
+            --tr-text: #1e293b;
+            --tr-muted: #555867;
+            --tr-primary: #0284c7;
+            --tr-primary-fg: #ffffff;
+            --tr-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+        }
+        html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
+            overscroll-behavior: none !important;
+        }
+        [data-testid="stHeaderActionElements"], a.header-anchor {
+            display: none !important;
+        }
+        .block-container,
+        [data-testid="stMainBlockContainer"] {
+            padding-top: 3.4rem !important;
+            padding-bottom: 1rem !important;
+            padding-left: 1.5rem !important;
+            padding-right: 1.5rem !important;
+            max-width: 100% !important;
+        }
+        @media (min-width: 641px) {
+            header[data-testid="stHeader"] {
+                background: transparent !important;
+                height: 2.5rem !important;
+                pointer-events: none !important;
+            }
+            header[data-testid="stHeader"] button,
+            header[data-testid="stHeader"] a,
+            [data-testid="stToolbar"],
+            [data-testid="stSidebarCollapsedControl"] {
+                pointer-events: auto !important;
+            }
+            .block-container,
+            [data-testid="stMainBlockContainer"] {
+                padding-top: 2.8rem !important;
+            }
+        }
+        @media (max-width: 640px) {
+            .block-container,
+            [data-testid="stMainBlockContainer"] {
+                padding-top: 3.4rem !important;
+                padding-left: 0.35rem !important;
+                padding-right: 0.35rem !important;
+            }
+        }
+        iframe[title="st.iframe"] {
+            width: 100% !important;
+            border: none !important;
+            background: transparent !important;
+        }
+        div[data-testid="stElementContainer"]:has(iframe[title="st.iframe"]) {
+            margin-top: -0.35rem !important;
+        }
+
+        /* Nav bar matching league_dashboard.py & FPL Transfer Room */
+        .st-key-oa_nav_bar {
+            background: var(--tr-card) !important;
+            border: 1px solid var(--tr-border) !important;
+            border-radius: 12px !important;
+            box-shadow: var(--tr-shadow) !important;
+            padding: 8px 12px !important;
+            max-width: 1560px !important;
+            margin: 0 auto 4px auto !important;
+            font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+        }
+        .st-key-oa_nav_bar [data-testid="stVerticalBlock"] {
+            gap: 0 !important;
+        }
+        .st-key-oa_nav_bar [data-testid="stHorizontalBlock"] {
+            align-items: center !important;
+            gap: 8px !important;
+        }
+        .st-key-oa_tabs_row [data-testid="stHorizontalBlock"] {
+            display: flex !important;
+            flex-wrap: wrap !important;
+            gap: 6px !important;
+        }
+        .st-key-oa_tabs_row [data-testid="stColumn"] {
+            width: auto !important;
+            flex: 0 0 auto !important;
+            min-width: 0 !important;
+        }
+        .st-key-oa_tabs_row button {
+            border-radius: 8px !important;
+            padding: 0 14px !important;
+            min-height: 34px !important;
+            height: 34px !important;
+            line-height: 1.35 !important;
+            font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+            font-size: 13px !important;
+            font-weight: 700 !important;
+            white-space: nowrap !important;
+            transition: all 0.15s ease !important;
+            box-shadow: none !important;
+        }
+        .st-key-oa_tabs_row button[kind="secondary"],
+        .st-key-oa_tabs_row [data-testid="stBaseButton-secondary"] {
+            border: 1px solid var(--tr-border) !important;
+            background: var(--tr-card-2) !important;
+            color: var(--tr-muted) !important;
+        }
+        .st-key-oa_tabs_row button[kind="secondary"]:hover,
+        .st-key-oa_tabs_row [data-testid="stBaseButton-secondary"]:hover {
+            color: var(--tr-text) !important;
+            border-color: var(--tr-primary) !important;
+            background: var(--tr-card-2) !important;
+        }
+        .st-key-oa_tabs_row button[kind="primary"],
+        .st-key-oa_tabs_row [data-testid="stBaseButton-primary"] {
+            background: var(--tr-primary) !important;
+            color: var(--tr-primary-fg) !important;
+            border: 1px solid var(--tr-primary) !important;
+        }
+        .st-key-oa_tabs_row button[kind="primary"] p,
+        .st-key-oa_tabs_row button[kind="primary"] span,
+        .st-key-oa_tabs_row [data-testid="stBaseButton-primary"] p,
+        .st-key-oa_tabs_row [data-testid="stBaseButton-primary"] span {
+            color: var(--tr-primary-fg) !important;
+        }
+        .st-key-oa_tabs_row button p {
+            font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+            font-size: 13px !important;
+            font-weight: 700 !important;
+            margin: 0 !important;
+            line-height: 1.35 !important;
+        }
+        .st-key-oa_nav_bar [data-testid="stElementContainer"] {
+            margin: 0 !important;
+        }
+        .st-key-oa_nav_bar [data-testid="stMarkdownContainer"],
+        .st-key-oa_nav_bar [data-testid="stMarkdownContainer"] p {
+            margin: 0 !important;
+            padding: 0 !important;
+            line-height: 1.4 !important;
+        }
+        .tr-upd-meta {
+            font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+            font-size: 12px !important;
+            font-weight: 400 !important;
+            color: var(--tr-muted);
+            white-space: nowrap;
+            text-align: right;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 4px;
+            width: 100%;
+            min-height: 34px !important;
+            line-height: 1.4 !important;
+        }
+        .tr-upd-meta b {
+            color: var(--tr-text);
+            font-size: 12px !important;
+            font-weight: 700 !important;
+        }
+
+        /* Control card bar (Manager ID + Mini-League selector) */
+        .st-key-oa_ctrl_bar {
+            max-width: 1560px !important;
+            margin: 0 auto 4px auto !important;
+            background: var(--tr-card) !important;
+            border: 1px solid var(--tr-border) !important;
+            border-radius: 12px !important;
+            box-shadow: var(--tr-shadow) !important;
+            padding: 10px 12px !important;
+        }
+        .st-key-oa_ctrl_bar [data-testid="stVerticalBlock"] {
+            gap: 8px !important;
+        }
+        .st-key-oa_ctrl_bar [data-testid="stForm"] {
+            border: none !important;
+            padding: 0 !important;
+            background: transparent !important;
+            box-shadow: none !important;
+        }
+        .st-key-oa_ctrl_bar [data-testid="stHorizontalBlock"] {
+            align-items: center !important;
+            gap: 8px !important;
+        }
+        .st-key-oa_ctrl_bar [data-testid="stTextInputRootElement"],
+        .st-key-oa_ctrl_bar [data-testid="stTextInputRootElement"] > div,
+        .st-key-oa_ctrl_bar [data-baseweb="input"],
+        .st-key-oa_ctrl_bar [data-baseweb="base-input"],
+        .st-key-oa_ctrl_bar [data-baseweb="select"] > div {
+            background: var(--tr-card-2) !important;
+            border: 1px solid var(--tr-border) !important;
+            border-radius: 8px !important;
+            box-shadow: none !important;
+            outline: none !important;
+            min-height: 38px !important;
+            color: var(--tr-text) !important;
+        }
+        .st-key-oa_ctrl_bar [data-testid="stTextInputRootElement"]:focus-within,
+        .st-key-oa_ctrl_bar [data-baseweb="input"]:focus-within,
+        .st-key-oa_ctrl_bar [data-baseweb="select"] > div:focus-within {
+            border-color: var(--tr-primary) !important;
+            box-shadow: 0 0 0 1px var(--tr-primary) !important;
+        }
+        .st-key-oa_ctrl_bar [data-testid="stTextInputRootElement"] > div:focus-within,
+        .st-key-oa_ctrl_bar [data-baseweb="base-input"]:focus-within {
+            border-color: transparent !important;
+            box-shadow: none !important;
+        }
+        .st-key-oa_ctrl_bar input {
+            background: transparent !important;
+            color: var(--tr-text) !important;
+            font-weight: 600 !important;
+            font-size: 13px !important;
+            caret-color: var(--tr-primary) !important;
+        }
+        .st-key-oa_ctrl_bar input::placeholder {
+            color: var(--tr-muted) !important;
+            opacity: 0.8 !important;
+        }
+        .st-key-oa_ctrl_bar [data-baseweb="select"] span {
+            color: var(--tr-text) !important;
+            font-weight: 600 !important;
+            font-size: 13px !important;
+        }
+        .st-key-oa_ctrl_bar [data-testid="stFormSubmitButton"] button,
+        .st-key-oa_ctrl_bar [data-testid="stButton"] button {
+            border-radius: 8px !important;
+            padding: 7px 14px !important;
+            min-height: 38px !important;
+            font-size: 13px !important;
+            font-weight: 700 !important;
+            box-shadow: none !important;
+            transition: all 0.15s ease !important;
+        }
+        .st-key-oa_ctrl_bar button[kind*="primary"],
+        .st-key-oa_ctrl_bar [data-testid="stBaseButton-primaryFormSubmit"],
+        .st-key-oa_ctrl_bar [data-testid="stBaseButton-primary"] {
+            background: var(--tr-primary) !important;
+            color: var(--tr-primary-fg) !important;
+            border: 1px solid var(--tr-primary) !important;
+        }
+        .st-key-oa_ctrl_bar button[kind*="primary"] p,
+        .st-key-oa_ctrl_bar [data-testid="stBaseButton-primaryFormSubmit"] p,
+        .st-key-oa_ctrl_bar [data-testid="stBaseButton-primary"] p {
+            color: var(--tr-primary-fg) !important;
+            font-weight: 700 !important;
+        }
+        .st-key-oa_ctrl_bar button[kind*="secondary"],
+        .st-key-oa_ctrl_bar [data-testid="stBaseButton-secondaryFormSubmit"],
+        .st-key-oa_ctrl_bar [data-testid="stBaseButton-secondary"] {
+            background: var(--tr-card-2) !important;
+            color: var(--tr-muted) !important;
+            border: 1px solid var(--tr-border) !important;
+        }
+        .st-key-oa_ctrl_bar button[kind*="secondary"]:hover,
+        .st-key-oa_ctrl_bar [data-testid="stBaseButton-secondaryFormSubmit"]:hover,
+        .st-key-oa_ctrl_bar [data-testid="stBaseButton-secondary"]:hover {
+            color: var(--tr-text) !important;
+            border-color: var(--tr-primary) !important;
+        }
+        .st-key-oa_ctrl_bar button p {
+            font-size: 13px !important;
+            font-weight: 700 !important;
+            margin: 0 !important;
+        }
+        @media (max-width: 640px) {
+            .st-key-oa_nav_bar {
+                padding: 7px 8px !important;
+            }
+            .st-key-oa_tabs_row [data-testid="stHorizontalBlock"] {
+                display: grid !important;
+                grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+                gap: 5px !important;
+            }
+            .st-key-oa_tabs_row [data-testid="stColumn"],
+            .st-key-oa_tabs_row [data-testid="stVerticalBlock"],
+            .st-key-oa_tabs_row [data-testid="stElementContainer"],
+            .st-key-oa_tabs_row [data-testid="stButton"],
+            .st-key-oa_tabs_row button {
+                width: 100% !important;
+                max-width: 100% !important;
+                min-width: 0 !important;
+            }
+            .st-key-oa_tabs_row button {
+                display: flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                text-align: center !important;
+                padding: 0 6px !important;
+                min-height: 30px !important;
+                height: 30px !important;
+                font-size: 11.2px !important;
+            }
+            .st-key-oa_tabs_row button p {
+                font-size: 11.2px !important;
+            }
+            .tr-upd-meta {
+                justify-content: flex-start;
+                text-align: left;
+                font-size: 9.8px !important;
+                min-height: 0 !important;
+                padding-top: 2px;
+            }
+            .tr-upd-meta b {
+                font-size: 9.8px !important;
+            }
+        }
+    </style>
+    """,
+        unsafe_allow_html=True,
+    )
+
+
+def _format_updated_ts(dt_raw) -> str:
+    dt = pd.to_datetime(dt_raw, errors="coerce")
+    if pd.isna(dt):
+        return ""
+    add_min = (5 - (dt.minute % 5)) % 5
+    dt_rounded = dt.replace(second=0, microsecond=0) + pd.Timedelta(minutes=add_min)
+    return f"{dt_rounded.strftime('%a')}, {dt_rounded.day} {dt_rounded.strftime('%b %H:%M')}"
+
+
+def _safe_float(val, default: float = 0.0, ndigits: int | None = None) -> float:
+    try:
+        v = float(val)
+        if math.isnan(v) or math.isinf(v):
+            return default
+        return round(v, ndigits) if ndigits is not None else v
+    except Exception:
+        return default
+
+
+def _safe_int(val, default: int = 0) -> int:
+    try:
+        v = float(val)
+        if math.isnan(v) or math.isinf(v):
+            return default
+        return int(round(v))
+    except Exception:
+        return default
+
+
+def _safe_str(val, default: str = "") -> str:
+    if val is None or (isinstance(val, float) and math.isnan(val)):
+        return default
+    s = str(val).strip()
+    return default if s.lower() in ("none", "nan", "nat") else s
+
+
+@st.cache_data(ttl=86400)
+def load_team_meta() -> dict[str, dict]:
+    by_code: dict[str, dict] = {}
+    candidates = [
+        os.path.join(_ROOT_DIR, "team_colors.csv"),
+        os.path.join(LOCAL_STREAMLIT_DIR, "team_colors.csv"),
+        os.path.join(_ROOT_DIR, "..", "Team Strength Model", "team_colors.csv"),
+    ]
+    color_rows: dict[str, tuple[str, str, str]] = {}
+    for p in candidates:
+        if os.path.exists(p):
+            try:
+                df_c = pd.read_csv(p)
+                for _, r in df_c.iterrows():
+                    abbr = _safe_str(r.get("abbr")).upper()
+                    if abbr in PL_FOTMOB_IDS:
+                        fid = PL_FOTMOB_IDS[abbr]
+                        raw_fid = r.get("fotmob_id")
+                        if pd.notna(raw_fid) and int(float(raw_fid)) != fid:
+                            continue
+                        color_rows[abbr] = (
+                            _safe_str(r.get("team_name"), abbr),
+                            _safe_str(r.get("color_light"), "#0284c7"),
+                            _safe_str(r.get("color_dark"), "#38bdf8"),
+                        )
+                if color_rows:
+                    break
+            except Exception:
+                pass
+
+    for code, fid in PL_FOTMOB_IDS.items():
+        name, cl, cd = color_rows.get(code, (code, "#0284c7", "#38bdf8"))
+        if code in PL_COLOR_OVERRIDES:
+            cl, cd = PL_COLOR_OVERRIDES[code]
+        by_code[code] = {
+            "code": code,
+            "name": name,
+            "color_light": cl,
+            "color_dark": cd,
+            "logo": f"https://images.fotmob.com/image_resources/logo/teamlogo/{fid}.png",
+        }
+    return by_code
+
+
+@st.cache_data(ttl=180)
+def load_fpl_metadata() -> dict:
+    try:
+        r = requests.get(f"{API_BASE}/fpl_metadata", timeout=8)
+        if r.ok:
+            return r.json()
+    except Exception:
+        pass
+    local_p = os.path.join(LOCAL_STREAMLIT_DIR, "fpl_metadata.json")
+    if os.path.exists(local_p):
+        try:
+            with open(local_p, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
+    return {}
+
+
+@st.cache_data(ttl=180)
+def load_players_df() -> pd.DataFrame:
+    try:
+        df = pd.read_parquet(f"{API_BASE}/fpl_players")
+    except Exception:
+        local_paths = [
+            os.path.join(_ROOT_DIR, "streamlit", "fpl_players.parquet"),
+            os.path.join(LOCAL_STREAMLIT_DIR, "fpl_players.parquet"),
+        ]
+        df = None
+        for lp in local_paths:
+            if os.path.exists(lp):
+                df = pd.read_parquet(lp)
+                break
+        if df is None:
+            raise FileNotFoundError("Could not load fpl_players.parquet from API or local disk")
+
+    missing_cols = [c for c in OWN_COLS if c not in df.columns]
+    empty_eo = not missing_cols and all((df[c].fillna(0) == 0).all() for c in OWN_COLS if c.endswith("_eo"))
+    if missing_cols or empty_eo:
+        for op in [
+            os.path.join(_ROOT_DIR, "streamlit", "fpl_ownership.csv"),
+            os.path.join(LOCAL_STREAMLIT_DIR, "fpl_ownership.csv"),
+        ]:
+            if os.path.exists(op):
+                try:
+                    df_own = pd.read_csv(op)
+                    if "fpl_id" in df_own.columns and "id" in df.columns:
+                        for c in OWN_COLS:
+                            if c in df_own.columns:
+                                df[c] = df["id"].map(dict(zip(df_own["fpl_id"], df_own[c]))).fillna(0.0)
+                    break
+                except Exception:
+                    pass
+    for c in OWN_COLS:
+        if c not in df.columns:
+            df[c] = 0.0
+    return df
+
+
+@st.cache_data(ttl=120)
+def load_my_team(entry_id: int) -> tuple[dict | None, str | None]:
+    try:
+        r = requests.get(f"{API_BASE}/fpl_my_team/{entry_id}", timeout=15)
+        if r.ok:
+            return r.json(), None
+        try:
+            detail = r.json().get("detail") or f"HTTP {r.status_code}"
+        except Exception:
+            detail = f"HTTP {r.status_code}"
+        return None, detail
+    except Exception as e:
+        return None, str(e)
+
+
+@st.cache_data(ttl=1800)
+def load_minileague_ownership(league_id: int, gw: int | None = None) -> tuple[dict | None, str | None]:
+    try:
+        params = {"gw": int(gw)} if gw else {}
+        r = requests.get(f"{API_BASE}/fpl_minileague_ownership/{league_id}", params=params, timeout=30)
+        if r.ok:
+            return r.json(), None
+        try:
+            detail = r.json().get("detail") or f"HTTP {r.status_code}"
+        except Exception:
+            detail = f"HTTP {r.status_code}"
+        return None, detail
+    except Exception as e:
+        return None, str(e)
+
+
+def build_players_payload(df: pd.DataFrame) -> tuple[list[dict], bool]:
+    eo_cols = ["top_1k_eo", "top_10k_eo", "top_50k_eo", "top_100k_eo", "top_250k_eo", "top_500k_eo"]
+    has_global_eo = any(
+        c in df.columns and float(pd.to_numeric(df[c], errors="coerce").fillna(0).sum()) > 0
+        for c in eo_cols
+    )
+    players = []
+    for _, r in df.iterrows():
+        pid = _safe_int(r.get("id"))
+        if pid <= 0:
+            continue
+        players.append({
+            "id": pid,
+            "name": _safe_str(r.get("web_name") or r.get("full_name")),
+            "full": _safe_str(r.get("full_name") or r.get("web_name")),
+            "team": _safe_str(r.get("team_short_name")).upper(),
+            "pos": _safe_str(r.get("element_type")).upper(),
+            "ppos": _safe_str(r.get("Play Pos")),
+            "cost": _safe_float(r.get("now_cost"), 0.0, 1),
+            "pts": _safe_int(r.get("total_points"), 0),
+            "all": _safe_float(r.get("selected_by_percent"), 0.0, 1),
+            "t1k": _safe_float(r.get("top_1k"), 0.0, 1),
+            "t10k": _safe_float(r.get("top_10k"), 0.0, 1),
+            "t50k": _safe_float(r.get("top_50k"), 0.0, 1),
+            "t100k": _safe_float(r.get("top_100k"), 0.0, 1),
+            "t250k": _safe_float(r.get("top_250k"), 0.0, 1),
+            "t500k": _safe_float(r.get("top_500k"), 0.0, 1),
+            "t1k_eo": _safe_float(r.get("top_1k_eo"), 0.0, 1),
+            "t10k_eo": _safe_float(r.get("top_10k_eo"), 0.0, 1),
+            "t50k_eo": _safe_float(r.get("top_50k_eo"), 0.0, 1),
+            "t100k_eo": _safe_float(r.get("top_100k_eo"), 0.0, 1),
+            "t250k_eo": _safe_float(r.get("top_250k_eo"), 0.0, 1),
+            "t500k_eo": _safe_float(r.get("top_500k_eo"), 0.0, 1),
+        })
+    return players, has_global_eo
+
+
+HTML_TEMPLATE = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<style>
+  :root {
+    --bg: #ffffff;
+    --card: #ffffff;
+    --card-2: #f1f4f9;
+    --border: rgba(49, 51, 63, 0.15);
+    --text: #1e293b;
+    --muted: #555867;
+    --primary: #0284c7;
+    --primary-fg: #ffffff;
+    --green: #059669;
+    --green-soft: rgba(5, 150, 105, 0.13);
+    --amber: #b45309;
+    --amber-soft: rgba(180, 83, 9, 0.13);
+    --red: #be123c;
+    --red-soft: rgba(190, 18, 60, 0.13);
+    --shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 13.5px;
+    line-height: 1.4;
+    overflow-x: hidden;
+  }
+  .tabular { font-variant-numeric: tabular-nums; }
+  .shell {
+    width: 100%;
+    max-width: 1560px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 2px 1px 14px 1px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+  }
+  .tbl-card { overflow: hidden; }
+
+  /* KPI Grid */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .kpi-card {
+    padding: 11px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    cursor: default;
+    transition: border-color 0.15s ease, transform 0.12s ease;
+  }
+  .kpi-card.clickable { cursor: pointer; }
+  .kpi-card.clickable:hover { border-color: var(--primary); transform: translateY(-1px); }
+  .kpi-card.active-kpi { border-color: var(--primary); background: var(--card-2); }
+  .kpi-lbl {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .kpi-val {
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .kpi-sub {
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .c-green { color: var(--green); }
+  .c-red { color: var(--red); }
+  .c-amber { color: var(--amber); }
+  .c-primary { color: var(--primary); }
+  .c-muted { color: var(--muted); }
+
+  /* Toolbar */
+  .toolbar {
+    padding: 10px 12px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .ctrl-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .bench-lbl {
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    margin-right: 2px;
+  }
+  .pill-btn {
+    border: 1px solid var(--border);
+    background: var(--card-2);
+    color: var(--muted);
+    padding: 5px 11px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.14s ease;
+    white-space: nowrap;
+  }
+  .pill-btn:hover { color: var(--text); border-color: var(--primary); }
+  .pill-btn.active {
+    background: var(--primary);
+    color: var(--primary-fg);
+    border-color: var(--primary);
+  }
+  .pill-btn.green.active { background: var(--green); border-color: var(--green); color: #fff; }
+  .pill-btn.red.active { background: var(--red); border-color: var(--red); color: #fff; }
+  .pill-btn.ml-pill { max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+  .seg {
+    display: inline-flex;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 2px;
+    gap: 2px;
+  }
+  .seg button {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .seg button.active {
+    background: var(--primary);
+    color: var(--primary-fg);
+  }
+  .inp, .sel {
+    border: 1px solid var(--border);
+    background: var(--card-2);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 12.5px;
+    font-weight: 600;
+    font-family: inherit;
+    outline: none;
+  }
+  .inp:focus, .sel:focus { border-color: var(--primary); }
+  .inp-search { min-width: 190px; }
+
+  /* Banners & Info */
+  .banner {
+    padding: 9px 13px;
+    border-radius: 10px;
+    font-size: 12.2px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .banner-warn { background: var(--amber-soft); color: var(--amber); border: 1px solid rgba(245,158,11,0.3); }
+  .banner-info { background: var(--card); color: var(--muted); border: 1px solid var(--border); box-shadow: var(--shadow); }
+  .team-hdr {
+    padding: 12px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .team-hdr-title { font-size: 15px; font-weight: 800; }
+  .team-hdr-sub { font-size: 12px; color: var(--muted); font-weight: 600; }
+
+  /* Tables */
+  .tbl-wrap { overflow-x: auto; }
+  table.tr-tbl {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.8px;
+  }
+  table.tr-tbl th {
+    text-align: left;
+    padding: 9px 10px;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+    user-select: none;
+  }
+  table.tr-tbl th.sortable { cursor: pointer; }
+  table.tr-tbl th.sortable:hover { color: var(--text); }
+  table.tr-tbl th.num, table.tr-tbl td.num { text-align: right; }
+  table.tr-tbl th.ctr, table.tr-tbl td.ctr { text-align: center; }
+  table.tr-tbl tr.grp-head th {
+    padding: 6px 10px;
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    background: var(--card-2);
+    border-bottom: 1px solid var(--border);
+  }
+  .grp-sep { border-left: 1px solid var(--border); }
+  table.tr-tbl tbody tr.p-row {
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    transition: background 0.1s ease;
+  }
+  table.tr-tbl tbody tr.p-row:hover { background: var(--card-2); }
+  table.tr-tbl tbody tr.p-row.owned-row { background: rgba(2, 132, 199, 0.045); }
+  table.tr-tbl tbody tr.p-row.owned-row:hover { background: var(--card-2); }
+  table.tr-tbl td {
+    padding: 8px 10px;
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+  .p-cell {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 160px;
+  }
+  .crest-ico {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+  }
+  .crest-img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+  }
+  .team-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 999px;
+    display: inline-block;
+    flex-shrink: 0;
+  }
+  .p-meta { display: flex; flex-direction: column; line-height: 1.25; }
+  .p-name { font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 5px; }
+  .p-sub { font-size: 11px; color: var(--muted); font-weight: 600; }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 9.8px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+  .b-cap { background: var(--primary); color: var(--primary-fg); }
+  .b-xi { background: var(--green-soft); color: var(--green); }
+  .b-bench { background: var(--card-2); color: var(--muted); border: 1px solid var(--border); }
+  .b-ml { background: var(--amber-soft); color: var(--amber); }
+
+  /* Ownership bar */
+  .own-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin: 0 auto;
+    gap: 3px;
+    min-width: 96px;
+  }
+  .own-val { font-weight: 800; font-size: 12.5px; }
+  .own-track {
+    width: 94px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+  .own-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #0284c7, #38bdf8);
+  }
+  .diff-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 66px;
+    padding: 3px 8px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 800;
+    border: 1px solid transparent;
+  }
+  .diff-pos { background: var(--green-soft); color: var(--green); border-color: rgba(16,185,129,0.28); }
+  .diff-neg { background: var(--red-soft); color: var(--red); border-color: rgba(244,63,94,0.28); }
+  .diff-neu { background: var(--card-2); color: var(--muted); border-color: var(--border); }
+
+  /* Expandable detail rows */
+  tr.det-row td {
+    background: var(--card-2);
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    white-space: normal;
+  }
+  .det-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    align-items: center;
+    font-size: 12px;
+  }
+  .det-item { display: flex; flex-direction: column; gap: 1px; }
+  .det-k { font-size: 10.5px; color: var(--muted); font-weight: 700; text-transform: uppercase; }
+  .det-v { font-weight: 700; }
+
+  .club-det-cols {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .club-det-box {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 8px 10px;
+  }
+  .club-det-hdr {
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  .club-chip-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .club-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    border-radius: 7px;
+    font-size: 11.5px;
+    font-weight: 700;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+  }
+  .section-hdr {
+    padding: 9px 12px;
+    font-size: 11.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    background: var(--card-2);
+    border-bottom: 1px solid var(--border);
+    border-radius: 11px 11px 0 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .empty-box {
+    padding: 28px 18px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .mob-only { display: none; }
+  .desk-only { display: block; }
+
+  @media (max-width: 960px) {
+    .hide-md { display: none !important; }
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 640px) {
+    .hide-sm { display: none !important; }
+    .mob-only { display: block; }
+    .desk-only { display: none; }
+    .toolbar { padding: 8px 10px; gap: 6px; }
+    .pill-btn { padding: 4px 8px; font-size: 11.2px; }
+    .kpi-val { font-size: 17px; }
+    .inp-search { width: 100%; min-width: 0; }
+    .p-cell { min-width: 115px; gap: 6px; }
+    .own-wrap { min-width: 72px; }
+    .own-track { width: 70px; }
+    table.tr-tbl th, table.tr-tbl td { padding: 7px 6px; font-size: 12px; }
+    .club-det-cols { grid-template-columns: 1fr; }
+    .mob-grid-4 {
+      display: grid !important;
+      grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+      width: 100% !important;
+      gap: 4px !important;
+    }
+    .mob-grid-4 .pill-btn {
+      width: 100% !important;
+      text-align: center !important;
+      padding: 5px 4px !important;
+      font-size: 11px !important;
+    }
+    .mob-grid-5 {
+      display: grid !important;
+      grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+      width: 100% !important;
+      gap: 4px !important;
+    }
+    .mob-grid-5 .pill-btn {
+      width: 100% !important;
+      text-align: center !important;
+      padding: 5px 4px !important;
+      font-size: 11px !important;
+    }
+  }
+</style>
+</head>
+<body>
+  <div id="app" class="shell"></div>
+  <script>
+    const DATA = __DATA_JSON__;
+    const TAB = DATA.tab || "players";
+    const PLAYERS = DATA.players || [];
+    const TEAMS = DATA.teams || {};
+    const HAS_GLOBAL_EO = Boolean(DATA.has_global_eo);
+    const MY_TEAM = DATA.my_team || null;
+    const MY_TEAM_ERR = DATA.my_team_error || null;
+    const MINILEAGUE = DATA.minileague || null;
+    const MINILEAGUE_ERR = DATA.minileague_error || null;
+
+    const PMAP = {};
+    PLAYERS.forEach(p => { PMAP[p.id] = p; });
+
+    const BENCH_DEFS = [
+      { key: "t1k", eoKey: "t1k_eo", label: "Top 1k", short: "1k" },
+      { key: "t10k", eoKey: "t10k_eo", label: "Top 10k", short: "10k" },
+      { key: "t50k", eoKey: "t50k_eo", label: "Top 50k", short: "50k" },
+      { key: "t100k", eoKey: "t100k_eo", label: "Top 100k", short: "100k" },
+      { key: "t250k", eoKey: "t250k_eo", label: "Top 250k", short: "250k" },
+      { key: "t500k", eoKey: "t500k_eo", label: "Top 500k", short: "500k" },
+      { key: "all", eoKey: null, label: "All", short: "All" },
+    ];
+
+    const STORE_KEY = "fpl_ownership_analysis_ui_v1";
+    const ui = {
+      isLight: true,
+      themeSig: "",
+      bench: MINILEAGUE ? "ml" : "t10k",
+      mode: "squad",       // squad | eo
+      filter: "relevant",  // relevant | squad | threats | diffs
+      pos: "ALL",
+      club: "ALL",
+      search: "",
+      sortCol: "diff",
+      sortAsc: true,
+      limit: 80,
+      expandedId: null,
+      clubScope: "total",  // mobile club view: total | atk | def
+      clubSortCol: "tot_delta",
+      clubSortAsc: false,
+      expandedClub: null,
+      lastMlKey: MINILEAGUE ? `${MINILEAGUE.league_id}:${MINILEAGUE.gw}` : "",
+    };
+
+    (function loadUi() {
+      try {
+        const raw = window.sessionStorage.getItem(STORE_KEY);
+        if (!raw) return;
+        const s = JSON.parse(raw);
+        if (!s || typeof s !== "object") return;
+        if (s.bench) ui.bench = s.bench;
+        if (s.mode === "eo" || s.mode === "squad") ui.mode = s.mode;
+        if (s.filter) ui.filter = s.filter;
+        if (s.pos) ui.pos = s.pos;
+        if (s.club) ui.club = s.club;
+        if (s.sortCol) ui.sortCol = s.sortCol;
+        if (typeof s.sortAsc === "boolean") ui.sortAsc = s.sortAsc;
+        if (s.clubScope) ui.clubScope = s.clubScope;
+        if (s.clubSortCol) ui.clubSortCol = s.clubSortCol;
+        if (typeof s.clubSortAsc === "boolean") ui.clubSortAsc = s.clubSortAsc;
+        if (MINILEAGUE && s.lastMlKey !== `${MINILEAGUE.league_id}:${MINILEAGUE.gw}`) {
+          ui.bench = "ml";
+          ui.lastMlKey = `${MINILEAGUE.league_id}:${MINILEAGUE.gw}`;
+        }
+        if (ui.bench === "ml" && !MINILEAGUE) ui.bench = "t10k";
+      } catch (_) {}
+    })();
+
+    function saveUi() {
+      try {
+        window.sessionStorage.setItem(STORE_KEY, JSON.stringify({
+          bench: ui.bench,
+          mode: ui.mode,
+          filter: ui.filter,
+          pos: ui.pos,
+          club: ui.club,
+          sortCol: ui.sortCol,
+          sortAsc: ui.sortAsc,
+          clubScope: ui.clubScope,
+          clubSortCol: ui.clubSortCol,
+          clubSortAsc: ui.clubSortAsc,
+          lastMlKey: ui.lastMlKey,
+        }));
+      } catch (_) {}
+    }
+
+    function esc(s) {
+      return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+    function fmtNum(n) { return Math.round(Number(n || 0)).toLocaleString("en-US"); }
+    function fmtSignedPct(v, dp = 1) {
+      const n = Number(v || 0);
+      return (n > 0 ? "+" : (n < 0 ? "-" : "")) + Math.abs(n).toFixed(dp) + "%";
+    }
+    function fmtSignedDec(v, dp = 2) {
+      const n = Number(v || 0);
+      if (Math.abs(n) < 0.005) return "0.00";
+      return (n > 0 ? "+" : "-") + Math.abs(n).toFixed(dp);
+    }
+
+    function parseRgba(str) {
+      const m = String(str || "").match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([0-9.]+))?\)/i);
+      if (!m) return null;
+      return [parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3], 10), m[4] !== undefined ? parseFloat(m[4]) : 1];
+    }
+    function detectParentTheme() {
+      let bgRgb = null, textRgb = null, secRgb = null;
+      try {
+        const doc = window.parent && window.parent.document;
+        if (doc) {
+          for (const el of [
+            doc.querySelector('[data-testid="stMain"]'),
+            doc.querySelector('[data-testid="stApp"]'),
+            doc.querySelector('[data-testid="stAppViewContainer"]'),
+            doc.body,
+          ]) {
+            if (!el) continue;
+            const cs = window.parent.getComputedStyle(el);
+            const parsed = parseRgba(cs.backgroundColor);
+            if (parsed && parsed[3] >= 0.1) {
+              bgRgb = parsed;
+              textRgb = parseRgba(cs.color);
+              break;
+            }
+          }
+          const sb = doc.querySelector('[data-testid="stSidebar"] > div') || doc.querySelector('[data-testid="stSidebar"]');
+          if (sb) {
+            const pSb = parseRgba(window.parent.getComputedStyle(sb).backgroundColor);
+            if (pSb && pSb[3] >= 0.1) secRgb = pSb;
+          }
+        }
+      } catch (_) {}
+      let isLight;
+      if (bgRgb) {
+        const lum = (0.299 * bgRgb[0] + 0.587 * bgRgb[1] + 0.114 * bgRgb[2]) / 255;
+        isLight = lum > 0.55;
+      } else {
+        isLight = !(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      }
+      const bgStr = bgRgb ? `rgb(${bgRgb[0]},${bgRgb[1]},${bgRgb[2]})` : (isLight ? "#ffffff" : "#0e1117");
+      const textStr = textRgb ? `rgb(${textRgb[0]},${textRgb[1]},${textRgb[2]})` : (isLight ? "#1e293b" : "#fafafa");
+      const secStr = secRgb ? `rgb(${secRgb[0]},${secRgb[1]},${secRgb[2]})` : (isLight ? "#f1f4f9" : "#262730");
+      return { isLight, bgStr, textStr, secStr, sig: `${isLight}|${bgStr}|${secStr}` };
+    }
+    function applyTheme(shouldRerender = true) {
+      const info = detectParentTheme();
+      const changed = info.sig !== ui.themeSig;
+      ui.themeSig = info.sig;
+      ui.isLight = info.isLight;
+
+      const cardCol = info.isLight ? "#ffffff" : "#161b26";
+      const borderCol = info.isLight ? "rgba(49, 51, 63, 0.16)" : "rgba(250, 250, 250, 0.16)";
+      const mutedCol = info.isLight ? "#555867" : "#94a3b8";
+      const priCol = info.isLight ? "#0284c7" : "#38bdf8";
+      const priFg = info.isLight ? "#ffffff" : "#082f49";
+
+      const r = document.documentElement.style;
+      r.setProperty("--bg", info.bgStr);
+      r.setProperty("--text", info.textStr);
+      r.setProperty("--card-2", info.secStr);
+      r.setProperty("--card", cardCol);
+      r.setProperty("--border", borderCol);
+      r.setProperty("--muted", mutedCol);
+      r.setProperty("--primary", priCol);
+      r.setProperty("--primary-fg", priFg);
+      if (info.isLight) {
+        r.setProperty("--green", "#059669");
+        r.setProperty("--green-soft", "rgba(5, 150, 105, 0.13)");
+        r.setProperty("--amber", "#b45309");
+        r.setProperty("--amber-soft", "rgba(180, 83, 9, 0.13)");
+        r.setProperty("--red", "#be123c");
+        r.setProperty("--red-soft", "rgba(190, 18, 60, 0.13)");
+      } else {
+        r.setProperty("--green", "#10b981");
+        r.setProperty("--green-soft", "rgba(16, 185, 129, 0.16)");
+        r.setProperty("--amber", "#fbbf24");
+        r.setProperty("--amber-soft", "rgba(251, 191, 36, 0.16)");
+        r.setProperty("--red", "#fb7185");
+        r.setProperty("--red-soft", "rgba(251, 113, 133, 0.16)");
+      }
+
+      try {
+        const pr = window.parent.document.documentElement.style;
+        pr.setProperty("--tr-card", cardCol);
+        pr.setProperty("--tr-card-2", info.secStr);
+        pr.setProperty("--tr-border", borderCol);
+        pr.setProperty("--tr-text", info.textStr);
+        pr.setProperty("--tr-muted", mutedCol);
+        pr.setProperty("--tr-primary", priCol);
+        pr.setProperty("--tr-primary-fg", priFg);
+      } catch (_) {}
+
+      if (shouldRerender && changed) render();
+    }
+
+    function updateFrameHeight() {
+      const app = document.getElementById("app");
+      if (!app) return;
+      const h = Math.ceil(app.scrollHeight) + 18;
+      try { if (window.frameElement) window.frameElement.style.height = h + "px"; } catch (_) {}
+      try { window.parent.postMessage({ isStreamlitMessage: true, type: "streamlit:setFrameHeight", height: h }, "*"); } catch (_) {}
+    }
+
+    function teamColor(code) {
+      const t = TEAMS[code];
+      if (!t) return ui.isLight ? "#0284c7" : "#38bdf8";
+      return ui.isLight ? t.color_light : t.color_dark;
+    }
+    function crestHTML(code, size = 22) {
+      const t = TEAMS[code];
+      const dot = `<span class="team-dot" style="background:${teamColor(code)};"></span>`;
+      if (!t || !t.logo) return `<span class="crest-ico" style="width:${size}px;height:${size}px;">${dot}</span>`;
+      return `<span class="crest-ico" style="width:${size}px;height:${size}px;"><img class="crest-img" src="${t.logo}" alt="${esc(code)}" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-block';" /><span class="team-dot" style="display:none;background:${teamColor(code)};"></span></span>`;
+    }
+
+    // Build My Team lookup maps (permanent squad picks + live EO picks)
+    const squadPickMap = {};
+    const livePickMap = {};
+    if (MY_TEAM) {
+      (MY_TEAM.picks || []).forEach(pk => { squadPickMap[Number(pk.element)] = pk; });
+      (MY_TEAM.live_picks || MY_TEAM.picks || []).forEach(pk => { livePickMap[Number(pk.element)] = pk; });
+    }
+    const hasTeam = Boolean(MY_TEAM && Object.keys(squadPickMap).length);
+
+    function myPctFor(pid) {
+      if (!hasTeam) return 0;
+      if (ui.mode === "eo") {
+        const lp = livePickMap[pid];
+        return lp ? Number(lp.multiplier || 0) * 100.0 : 0.0;
+      }
+      return squadPickMap[pid] ? 100.0 : 0.0;
+    }
+
+    function benchMeta() {
+      if (ui.bench === "ml" && MINILEAGUE) {
+        return {
+          key: "ml",
+          label: MINILEAGUE.league_name || `League ${MINILEAGUE.league_id}`,
+          short: "Mini-League",
+          isMl: true,
+          eoAvailable: true,
+        };
+      }
+      const def = BENCH_DEFS.find(b => b.key === ui.bench) || BENCH_DEFS[1];
+      return {
+        ...def,
+        isMl: false,
+        eoAvailable: Boolean(def.eoKey && HAS_GLOBAL_EO),
+      };
+    }
+
+    function benchPctFor(p, meta = benchMeta()) {
+      if (meta.isMl) {
+        const rec = MINILEAGUE && MINILEAGUE.players ? MINILEAGUE.players[String(p.id)] : null;
+        if (!rec) return 0.0;
+        return ui.mode === "eo" ? Number(rec[1] || 0) : Number(rec[0] || 0);
+      }
+      if (ui.mode === "eo" && meta.eoKey && HAS_GLOBAL_EO) {
+        return Number(p[meta.eoKey] || 0);
+      }
+      return Number(p[meta.key] || 0);
+    }
+
+    function mlStatsFor(pid) {
+      if (!MINILEAGUE || !MINILEAGUE.players) return null;
+      const rec = MINILEAGUE.players[String(pid)];
+      if (!rec) return [0, 0, 0];
+      return rec;
+    }
+
+    function computeKpis(meta) {
+      if (!hasTeam) return null;
+      const effectiveMode = (ui.mode === "eo" && meta.eoAvailable) ? "eo" : "squad";
+      const myEntries = [];
+      let sumBench = 0;
+      let sharedSum = 0;
+      let myTotalUnits = 0;
+
+      const sourceMap = effectiveMode === "eo" ? livePickMap : squadPickMap;
+      Object.entries(sourceMap).forEach(([pidStr, pk]) => {
+        const pid = Number(pidStr);
+        const p = PMAP[pid];
+        if (!p) return;
+        const unit = effectiveMode === "eo" ? Number(pk.multiplier || 0) : 1;
+        const bp = (meta.isMl
+          ? Number(((MINILEAGUE.players || {})[pidStr] || [0, 0])[effectiveMode === "eo" ? 1 : 0] || 0)
+          : Number((effectiveMode === "eo" && meta.eoKey && HAS_GLOBAL_EO) ? p[meta.eoKey] : p[meta.key]) || 0);
+        if (unit > 0) {
+          myTotalUnits += unit;
+          sharedSum += Math.min(unit, bp / 100.0);
+          sumBench += bp * unit;
+          myEntries.push({ p, bp, unit, isCap: Boolean(pk.is_captain) });
+        }
+      });
+
+      const denom = effectiveMode === "eo" ? Math.max(myTotalUnits, 12) : 15;
+      const overlapPct = denom > 0 ? Math.min(100, (sharedSum / denom) * 100.0) : 0;
+      const avgOwn = myTotalUnits > 0 ? (sumBench / myTotalUnits) : 0;
+
+      // Differential: lowest benchmark ownership among your owned picks (prefer XI/highest cost on ties)
+      const ownedFull = Object.keys(squadPickMap).map(idStr => {
+        const pid = Number(idStr);
+        const p = PMAP[pid];
+        if (!p) return null;
+        return { p, bp: benchPctFor(p, meta), posOrd: Number(squadPickMap[pid]?.position || 99) };
+      }).filter(Boolean);
+      ownedFull.sort((a, b) => (a.bp - b.bp) || (a.posOrd - b.posOrd) || (b.p.cost - a.p.cost));
+      const topDiff = ownedFull[0] || null;
+
+      // Threat: highest benchmark ownership among players NOT in your squad
+      const unowned = PLAYERS
+        .filter(p => !squadPickMap[p.id])
+        .map(p => ({ p, bp: benchPctFor(p, meta) }))
+        .sort((a, b) => (b.bp - a.bp) || (b.p.cost - a.p.cost));
+      const topThreat = unowned[0] || null;
+
+      return {
+        effectiveMode,
+        overlapPct,
+        sharedPicks: sharedSum,
+        denom,
+        avgOwn,
+        topDiff,
+        topThreat,
+      };
+    }
+
+    function renderToolbarHtml(meta) {
+      const mlPill = MINILEAGUE ? `
+        <button type="button" class="pill-btn ml-pill ${ui.bench === "ml" ? "active" : ""}" data-bench="ml" title="${esc(MINILEAGUE.league_name)} · Top ${MINILEAGUE.sample_size} managers">
+          ${esc(MINILEAGUE.league_name)} (${MINILEAGUE.capped_100 ? "Top 100" : MINILEAGUE.sample_size})
+        </button>
+      ` : "";
+
+      const benchButtons = BENCH_DEFS.map(b => `
+        <button type="button" class="pill-btn ${ui.bench === b.key ? "active" : ""}" data-bench="${b.key}">${b.label}</button>
+      `).join("");
+
+      const eoNote = (ui.mode === "eo" && !meta.eoAvailable)
+        ? `<div class="banner banner-warn">EO% is live for any Mini-League right now; global tier EO% (${esc(meta.label)}) will activate automatically after the next ownership sync (currently displaying Squad%).</div>`
+        : "";
+
+      const mlWarn = MINILEAGUE_ERR
+        ? `<div class="banner banner-warn">Mini-league error: ${esc(MINILEAGUE_ERR)}</div>`
+        : "";
+
+      const teamWarn = MY_TEAM_ERR
+        ? `<div class="banner banner-warn">${esc(MY_TEAM_ERR)}</div>`
+        : "";
+
+      const fhBanner = (MY_TEAM && MY_TEAM.free_hit_active)
+        ? `<div class="banner banner-warn"><span class="badge b-ml">FH</span> Free Hit active in GW${MY_TEAM.current_gw} — permanent GW${MY_TEAM.picks_gw} squad used for Squad%, GW${MY_TEAM.current_gw} picks used for EO%.</div>`
+        : "";
+
+      const teamPrompt = (!hasTeam && !MY_TEAM_ERR)
+        ? `<div class="banner banner-info">Enter your FPL Manager ID above to compare your squad against <b>${esc(meta.label)}</b>, or explore benchmark &amp; mini-league ownership below.</div>`
+        : "";
+
+      const teamHeader = MY_TEAM ? `
+        <div class="card team-hdr">
+          <div>
+            <div class="team-hdr-title">${esc(MY_TEAM.team_name)}</div>
+            <div class="team-hdr-sub">${esc(MY_TEAM.manager_name)} · GW${MY_TEAM.picks_gw} · OR: ${fmtNum(MY_TEAM.overall_rank)} · Pts: ${fmtNum(MY_TEAM.overall_points)}</div>
+          </div>
+          <div class="ctrl-group">
+            ${MINILEAGUE ? `<span class="badge b-ml">Mini-League: ${esc(MINILEAGUE.league_name)} · ${MINILEAGUE.sample_size}${MINILEAGUE.capped_100 ? " (Top 100 cap)" : ""} teams · GW${MINILEAGUE.gw}</span>` : ""}
+          </div>
+        </div>
+      ` : "";
+
+      const kpis = computeKpis(meta);
+      const kpiHtml = kpis ? `
+        <div class="kpi-grid">
+          <div class="card kpi-card">
+            <div class="kpi-lbl"><span>Template Overlap</span><span>${esc(meta.short)}</span></div>
+            <div class="kpi-val tabular c-primary">${kpis.overlapPct.toFixed(1)}%</div>
+            <div class="kpi-sub tabular">${kpis.sharedPicks.toFixed(1)} / ${kpis.denom} shared ${kpis.effectiveMode === "eo" ? "EO" : "picks"}</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-lbl"><span>Squad Avg Ownership</span><span>${kpis.effectiveMode === "eo" ? "EO%" : "Squad%"}</span></div>
+            <div class="kpi-val tabular">${kpis.avgOwn.toFixed(1)}%</div>
+            <div class="kpi-sub">Mean ${esc(meta.label)} backing</div>
+          </div>
+          <div class="card kpi-card clickable ${ui.filter === "diffs" ? "active-kpi" : ""}" data-kpi-filter="diffs">
+            <div class="kpi-lbl"><span>Top Differential</span><span>▲</span></div>
+            <div class="kpi-val c-green">${kpis.topDiff ? esc(kpis.topDiff.p.name) : "—"}</div>
+            <div class="kpi-sub tabular">${kpis.topDiff ? `${kpis.topDiff.bp.toFixed(1)}% in ${esc(meta.short)} · You own` : "—"}</div>
+          </div>
+          <div class="card kpi-card clickable ${ui.filter === "threats" ? "active-kpi" : ""}" data-kpi-filter="threats">
+            <div class="kpi-lbl"><span>Biggest Threat</span><span>▼</span></div>
+            <div class="kpi-val c-red">${kpis.topThreat ? esc(kpis.topThreat.p.name) : "—"}</div>
+            <div class="kpi-sub tabular">${kpis.topThreat ? `${kpis.topThreat.bp.toFixed(1)}% in ${esc(meta.short)} · Not owned` : "—"}</div>
+          </div>
+        </div>
+      ` : "";
+
+      return `
+        ${teamWarn}
+        ${mlWarn}
+        ${teamHeader}
+        ${fhBanner}
+        ${teamPrompt}
+        <div class="card toolbar">
+          <div class="ctrl-group">
+            <span class="bench-lbl">Benchmark</span>
+            ${benchButtons}
+            ${mlPill}
+          </div>
+          <div class="ctrl-group">
+            <div class="seg" title="Compare 15-player Squad% vs Effective Ownership (start + captaincy EO%)">
+              <button type="button" class="${ui.mode === "squad" ? "active" : ""}" data-mode="squad">Squad %</button>
+              <button type="button" class="${ui.mode === "eo" ? "active" : ""}" data-mode="eo">EO %</button>
+            </div>
+          </div>
+        </div>
+        ${eoNote}
+        ${kpiHtml}
+      `;
+    }
+
+    function myBadgeHtml(pid) {
+      if (!hasTeam) return "";
+      const sq = squadPickMap[pid];
+      const lv = livePickMap[pid];
+      const parts = [];
+      if (lv && lv.is_captain) parts.push(`<span class="badge b-cap">${Number(lv.multiplier) >= 3 ? "TC" : "C"}</span>`);
+      else if (lv && lv.is_vice_captain) parts.push(`<span class="badge b-bench">VC</span>`);
+      if (sq) {
+        parts.push(sq.position <= 11 ? `<span class="badge b-xi">XI</span>` : `<span class="badge b-bench">B</span>`);
+      } else if (lv) {
+        parts.push(`<span class="badge b-ml">FH</span>`);
+      }
+      return parts.join(" ");
+    }
+
+    function renderPlayersTab() {
+      const meta = benchMeta();
+      const effectiveMode = (ui.mode === "eo" && meta.eoAvailable) ? "eo" : "squad";
+      const clubOpts = Object.keys(TEAMS).sort().map(c =>
+        `<option value="${c}" ${ui.club === c ? "selected" : ""}>${c}</option>`
+      ).join("");
+
+      const enriched = PLAYERS.map(p => {
+        const myPct = myPctFor(p.id);
+        const benchPct = benchPctFor(p, meta);
+        const diff = myPct - benchPct;
+        const owned = Boolean(squadPickMap[p.id] || (ui.mode === "eo" && livePickMap[p.id]));
+        const squadOwned = Boolean(squadPickMap[p.id]);
+        return { p, myPct, benchPct, diff, owned, squadOwned };
+      });
+
+      const filtered = enriched.filter(row => {
+        const { p, benchPct, owned } = row;
+        if (ui.filter === "squad" && !owned) return false;
+        if (ui.filter === "threats" && (owned || benchPct < 1.0)) return false;
+        if (ui.filter === "diffs" && (!owned || benchPct >= 20.0)) return false;
+        if (ui.filter === "relevant" && !owned && benchPct < 1.5 && p.t10k < 1.0 && p.all < 2.0) return false;
+        if (ui.pos !== "ALL" && p.pos !== ui.pos) return false;
+        if (ui.club !== "ALL" && p.team !== ui.club) return false;
+        if (ui.search) {
+          const q = ui.search.toLowerCase();
+          if (!p.name.toLowerCase().includes(q) && !p.full.toLowerCase().includes(q) && !p.team.toLowerCase().includes(q)) return false;
+        }
+        return true;
+      });
+
+      filtered.sort((a, b) => {
+        let va, vb;
+        switch (ui.sortCol) {
+          case "name": va = a.p.name.toLowerCase(); vb = b.p.name.toLowerCase(); break;
+          case "my": va = a.myPct; vb = b.myPct; break;
+          case "bench": va = a.benchPct; vb = b.benchPct; break;
+          case "diff": va = a.diff; vb = b.diff; break;
+          case "t10k": va = (effectiveMode === "eo" && HAS_GLOBAL_EO) ? a.p.t10k_eo : a.p.t10k; vb = (effectiveMode === "eo" && HAS_GLOBAL_EO) ? b.p.t10k_eo : b.p.t10k; break;
+          case "t100k": va = (effectiveMode === "eo" && HAS_GLOBAL_EO) ? a.p.t100k_eo : a.p.t100k; vb = (effectiveMode === "eo" && HAS_GLOBAL_EO) ? b.p.t100k_eo : b.p.t100k; break;
+          case "all": va = a.p.all; vb = b.p.all; break;
+          case "pts": va = a.p.pts; vb = b.p.pts; break;
+          default: va = a.diff; vb = b.diff;
+        }
+        if (typeof va === "string") return ui.sortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
+        return ui.sortAsc ? (va - vb) : (vb - va);
+      });
+
+      const shown = filtered.slice(0, ui.limit);
+      const thSort = (col, lbl, cls = "") => {
+        const act = ui.sortCol === col;
+        const arr = act ? (ui.sortAsc ? " ▲" : " ▼") : "";
+        return `<th class="sortable ${cls}" data-sort="${col}">${lbl}${arr}</th>`;
+      };
+
+      let rowsHtml = "";
+      if (!shown.length) {
+        rowsHtml = `<tr><td colspan="8"><div class="empty-box">No players match the current filters.</div></td></tr>`;
+      } else {
+        shown.forEach(row => {
+          const { p, myPct, benchPct, diff, owned } = row;
+          const barW = Math.min(100, Math.max(0, benchPct));
+          const diffCls = diff > 0.4 ? "diff-pos" : (diff < -0.4 ? "diff-neg" : "diff-neu");
+          const diffStr = hasTeam ? fmtSignedPct(diff, 1) : "—";
+          const myStr = hasTeam ? `${myPct.toFixed(0)}%` : "—";
+          const t10kVal = (effectiveMode === "eo" && HAS_GLOBAL_EO) ? p.t10k_eo : p.t10k;
+          const t100kVal = (effectiveMode === "eo" && HAS_GLOBAL_EO) ? p.t100k_eo : p.t100k;
+
+          rowsHtml += `
+            <tr class="p-row ${owned ? "owned-row" : ""}" data-pid="${p.id}">
+              <td>
+                <div class="p-cell">
+                  ${crestHTML(p.team, 22)}
+                  <div class="p-meta">
+                    <span class="p-name">${esc(p.name)} ${myBadgeHtml(p.id)}</span>
+                    <span class="p-sub">${esc(p.team)} · ${esc(p.pos)} · £${p.cost.toFixed(1)}m</span>
+                  </div>
+                </div>
+              </td>
+              <td class="ctr tabular" style="font-weight:800;">${myStr}</td>
+              <td class="ctr">
+                <div class="own-wrap">
+                  <span class="own-val tabular">${benchPct.toFixed(1)}%</span>
+                  <div class="own-track"><div class="own-fill" style="width:${barW.toFixed(1)}%"></div></div>
+                </div>
+              </td>
+              <td class="ctr">
+                <span class="diff-pill tabular ${hasTeam ? diffCls : "diff-neu"}">${diffStr}</span>
+              </td>
+              <td class="num tabular hide-sm">${t10kVal.toFixed(1)}%</td>
+              <td class="num tabular hide-md">${t100kVal.toFixed(1)}%</td>
+              <td class="num tabular hide-md">${p.all.toFixed(1)}%</td>
+              <td class="num tabular hide-md">${p.pts}</td>
+            </tr>
+          `;
+
+          if (ui.expandedId === p.id) {
+            const mlRec = mlStatsFor(p.id);
+            rowsHtml += `
+              <tr class="det-row">
+                <td colspan="8">
+                  <div class="det-grid">
+                    <div class="det-item"><span class="det-k">Full Name</span><span class="det-v">${esc(p.full)} (${esc(p.ppos || p.pos)})</span></div>
+                    <div class="det-item"><span class="det-k">Squad % (1k / 10k / 50k / 100k / 250k / 500k / All)</span><span class="det-v tabular">${p.t1k.toFixed(1)}% · ${p.t10k.toFixed(1)}% · ${p.t50k.toFixed(1)}% · ${p.t100k.toFixed(1)}% · ${p.t250k.toFixed(1)}% · ${p.t500k.toFixed(1)}% · ${p.all.toFixed(1)}%</span></div>
+                    ${HAS_GLOBAL_EO ? `<div class="det-item"><span class="det-k">EO % (1k / 10k / 50k / 100k / 250k / 500k)</span><span class="det-v tabular">${p.t1k_eo.toFixed(1)}% · ${p.t10k_eo.toFixed(1)}% · ${p.t50k_eo.toFixed(1)}% · ${p.t100k_eo.toFixed(1)}% · ${p.t250k_eo.toFixed(1)}% · ${p.t500k_eo.toFixed(1)}%</span></div>` : ""}
+                    ${mlRec ? `<div class="det-item"><span class="det-k">Mini-League (Squad / EO / Capt)</span><span class="det-v tabular">${Number(mlRec[0] || 0).toFixed(1)}% / ${Number(mlRec[1] || 0).toFixed(1)}% / ${Number(mlRec[2] || 0).toFixed(1)}%</span></div>` : ""}
+                  </div>
+                </td>
+              </tr>
+            `;
+          }
+        });
+      }
+
+      const moreHtml = filtered.length > ui.limit
+        ? `<div style="padding:10px 14px;text-align:center;border-top:1px solid var(--border);"><button type="button" class="pill-btn" id="btn-show-more">Show more (${filtered.length - ui.limit} remaining)</button></div>`
+        : "";
+
+      return `
+        ${renderToolbarHtml(meta)}
+        <div class="card toolbar">
+          <div class="ctrl-group mob-grid-4">
+            <button type="button" class="pill-btn ${ui.filter === "relevant" ? "active" : ""}" data-filter="relevant">All Relevant</button>
+            <button type="button" class="pill-btn ${ui.filter === "squad" ? "active" : ""}" data-filter="squad" ${!hasTeam ? "disabled" : ""}>My Squad</button>
+            <button type="button" class="pill-btn red ${ui.filter === "threats" ? "active" : ""}" data-filter="threats" ${!hasTeam ? "disabled" : ""}>Threats</button>
+            <button type="button" class="pill-btn green ${ui.filter === "diffs" ? "active" : ""}" data-filter="diffs" ${!hasTeam ? "disabled" : ""}>Differentials</button>
+          </div>
+          <div class="ctrl-group">
+            <div class="ctrl-group mob-grid-5">
+              ${["ALL","GK","DEF","MID","FW"].map(pos => `<button type="button" class="pill-btn ${ui.pos === pos ? "active" : ""}" data-pos="${pos}">${pos === "ALL" ? "All Pos" : pos}</button>`).join("")}
+            </div>
+            <select id="sel-club" class="sel">
+              <option value="ALL">All Clubs</option>
+              ${clubOpts}
+            </select>
+            <input type="text" class="inp inp-search" id="inp-search" placeholder="Search player or club..." value="${esc(ui.search)}" />
+          </div>
+        </div>
+
+        <div class="card tbl-card">
+          <div class="section-hdr">
+            <span>Player Comparison · ${esc(meta.label)} (${effectiveMode === "eo" ? "EO%" : "Squad%"})</span>
+            <span class="tabular" style="font-weight:700;">${filtered.length} players</span>
+          </div>
+          <div class="tbl-wrap">
+            <table class="tr-tbl">
+              <thead>
+                <tr>
+                  ${thSort("name", "Player")}
+                  ${thSort("my", effectiveMode === "eo" ? "My EO" : "My Team", "ctr")}
+                  ${thSort("bench", meta.short + (effectiveMode === "eo" ? " EO%" : " %"), "ctr")}
+                  ${thSort("diff", "Diff (Δ)", "ctr")}
+                  ${thSort("t10k", effectiveMode === "eo" && HAS_GLOBAL_EO ? "10k EO" : "Top 10k", "num hide-sm")}
+                  ${thSort("t100k", effectiveMode === "eo" && HAS_GLOBAL_EO ? "100k EO" : "Top 100k", "num hide-md")}
+                  ${thSort("all", "All%", "num hide-md")}
+                  ${thSort("pts", "Pts", "num hide-md")}
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+          </div>
+          ${moreHtml}
+        </div>
+      `;
+    }
+
+    function clubHeatStyle(delta) {
+      if (!hasTeam) return "";
+      const mag = Math.min(1, Math.abs(delta) / 1.5);
+      if (Math.abs(delta) < 0.05) return "";
+      if (delta > 0) {
+        const a = (0.06 + 0.16 * mag).toFixed(3);
+        return `background:rgba(16, 185, 129, ${a});color:var(--green);font-weight:800;`;
+      }
+      const a = (0.06 + 0.16 * mag).toFixed(3);
+      return `background:rgba(244, 63, 94, ${a});color:var(--red);font-weight:800;`;
+    }
+
+    function renderClubsTab() {
+      const meta = benchMeta();
+      const effectiveMode = (ui.mode === "eo" && meta.eoAvailable) ? "eo" : "squad";
+      const unitLabel = effectiveMode === "eo" ? "EO players / squad" : "players / 15-man squad";
+
+      const clubMap = {};
+      Object.keys(TEAMS).forEach(code => {
+        clubMap[code] = {
+          code,
+          name: (TEAMS[code] && TEAMS[code].name) || code,
+          you_tot: 0, bench_tot: 0,
+          you_atk: 0, bench_atk: 0,
+          you_def: 0, bench_def: 0,
+          ownedList: [],
+          missingList: [],
+        };
+      });
+
+      PLAYERS.forEach(p => {
+        if (!clubMap[p.team]) {
+          clubMap[p.team] = {
+            code: p.team, name: p.team,
+            you_tot: 0, bench_tot: 0,
+            you_atk: 0, bench_atk: 0,
+            you_def: 0, bench_def: 0,
+            ownedList: [], missingList: [],
+          };
+        }
+        const c = clubMap[p.team];
+        const isAtk = (p.pos === "MID" || p.pos === "FW");
+        const myUnit = hasTeam ? (myPctFor(p.id) / 100.0) : 0;
+        const bUnit = benchPctFor(p, meta) / 100.0;
+
+        c.you_tot += myUnit;
+        c.bench_tot += bUnit;
+        if (isAtk) {
+          c.you_atk += myUnit;
+          c.bench_atk += bUnit;
+        } else {
+          c.you_def += myUnit;
+          c.bench_def += bUnit;
+        }
+
+        const isOwned = Boolean(squadPickMap[p.id] || (effectiveMode === "eo" && livePickMap[p.id]));
+        if (isOwned && (myUnit > 0 || squadPickMap[p.id])) {
+          c.ownedList.push({ p, myUnit, bp: bUnit * 100.0, isAtk });
+        } else if (bUnit * 100.0 >= 1.5) {
+          c.missingList.push({ p, bp: bUnit * 100.0, isAtk });
+        }
+      });
+
+      const rows = Object.values(clubMap).map(c => ({
+        ...c,
+        tot_delta: c.you_tot - c.bench_tot,
+        atk_delta: c.you_atk - c.bench_atk,
+        def_delta: c.you_def - c.bench_def,
+      }));
+
+      rows.sort((a, b) => {
+        let va, vb;
+        switch (ui.clubSortCol) {
+          case "name": va = a.name; vb = b.name; break;
+          case "you_tot": va = a.you_tot; vb = b.you_tot; break;
+          case "bench_tot": va = a.bench_tot; vb = b.bench_tot; break;
+          case "tot_delta": va = a.tot_delta; vb = b.tot_delta; break;
+          case "you_atk": va = a.you_atk; vb = b.you_atk; break;
+          case "bench_atk": va = a.bench_atk; vb = b.bench_atk; break;
+          case "atk_delta": va = a.atk_delta; vb = b.atk_delta; break;
+          case "you_def": va = a.you_def; vb = b.you_def; break;
+          case "bench_def": va = a.bench_def; vb = b.bench_def; break;
+          case "def_delta": va = a.def_delta; vb = b.def_delta; break;
+          default: va = a.tot_delta; vb = b.tot_delta;
+        }
+        if (typeof va === "string") return ui.clubSortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
+        return ui.clubSortAsc ? (va - vb) : (vb - va);
+      });
+
+      const cth = (col, lbl, cls = "") => {
+        const act = ui.clubSortCol === col;
+        const arr = act ? (ui.clubSortAsc ? " ▲" : " ▼") : "";
+        return `<th class="sortable ${cls}" data-csort="${col}">${lbl}${arr}</th>`;
+      };
+      const fmtYou = v => hasTeam ? (effectiveMode === "eo" ? v.toFixed(2) : String(Math.round(v))) : "—";
+
+      const deskRowsHtml = rows.map(c => {
+        let html = `
+          <tr class="p-row" data-club="${esc(c.code)}">
+            <td>
+              <div class="p-cell" style="min-width:140px;">
+                ${crestHTML(c.code, 20)}
+                <div class="p-meta">
+                  <span class="p-name">${esc(c.name)}</span>
+                  <span class="p-sub">${esc(c.code)}</span>
+                </div>
+              </div>
+            </td>
+            <td class="num tabular grp-sep" style="font-weight:800;">${fmtYou(c.you_tot)}</td>
+            <td class="num tabular">${c.bench_tot.toFixed(2)}</td>
+            <td class="num tabular" style="${clubHeatStyle(c.tot_delta)}">${hasTeam ? fmtSignedDec(c.tot_delta, 2) : "—"}</td>
+
+            <td class="num tabular grp-sep" style="font-weight:800;">${fmtYou(c.you_atk)}</td>
+            <td class="num tabular">${c.bench_atk.toFixed(2)}</td>
+            <td class="num tabular" style="${clubHeatStyle(c.atk_delta)}">${hasTeam ? fmtSignedDec(c.atk_delta, 2) : "—"}</td>
+
+            <td class="num tabular grp-sep" style="font-weight:800;">${fmtYou(c.you_def)}</td>
+            <td class="num tabular">${c.bench_def.toFixed(2)}</td>
+            <td class="num tabular" style="${clubHeatStyle(c.def_delta)}">${hasTeam ? fmtSignedDec(c.def_delta, 2) : "—"}</td>
+          </tr>
+        `;
+        if (ui.expandedClub === c.code) {
+          const ownedSorted = [...c.ownedList].sort((a, b) => (a.isAtk === b.isAtk ? (b.bp - a.bp) : (a.isAtk ? -1 : 1)));
+          const missSorted = [...c.missingList].sort((a, b) => b.bp - a.bp).slice(0, 8);
+          html += `
+            <tr class="det-row">
+              <td colspan="10">
+                <div class="club-det-cols">
+                  <div class="club-det-box">
+                    <div class="club-det-hdr">${hasTeam ? "Your Players" : "Select a Manager ID to view owned picks"}</div>
+                    <div class="club-chip-list">
+                      ${ownedSorted.length ? ownedSorted.map(x => `
+                        <span class="club-chip">
+                          <span>${esc(x.p.name)}</span>
+                          <span class="c-muted" style="font-size:10.5px;">${x.p.pos}</span>
+                          ${myBadgeHtml(x.p.id)}
+                          <span class="tabular c-primary">${x.bp.toFixed(1)}%</span>
+                        </span>
+                      `).join("") : `<span class="c-muted" style="font-size:12px;">No players owned from ${esc(c.code)}</span>`}
+                    </div>
+                  </div>
+                  <div class="club-det-box">
+                    <div class="club-det-hdr">Notable ${esc(meta.short)} Picks Not Owned (≥1.5%)</div>
+                    <div class="club-chip-list">
+                      ${missSorted.length ? missSorted.map(x => `
+                        <span class="club-chip">
+                          <span>${esc(x.p.name)}</span>
+                          <span class="c-muted" style="font-size:10.5px;">${x.p.pos}</span>
+                          <span class="tabular c-red">${x.bp.toFixed(1)}%</span>
+                        </span>
+                      `).join("") : `<span class="c-muted" style="font-size:12px;">No unowned picks ≥1.5%</span>`}
+                    </div>
+                  </div>
+                </div>
+              </td>
+            </tr>
+          `;
+        }
+        return html;
+      }).join("");
+
+      // Mobile view (shows 1 selected scope at a time cleanly)
+      const sk = ui.clubScope === "atk" ? "atk" : (ui.clubScope === "def" ? "def" : "tot");
+      const youKey = "you_" + sk, benchKey = "bench_" + sk, delKey = sk + "_delta";
+      const mobRowsHtml = rows.map(c => {
+        const yv = c[youKey], bv = c[benchKey], dv = c[delKey];
+        let html = `
+          <tr class="p-row" data-club="${esc(c.code)}">
+            <td>
+              <div class="p-cell" style="min-width:90px;gap:6px;">
+                ${crestHTML(c.code, 18)}
+                <span class="p-name">${esc(c.code)}</span>
+              </div>
+            </td>
+            <td class="num tabular" style="font-weight:800;">${fmtYou(yv)}</td>
+            <td class="num tabular">${bv.toFixed(2)}</td>
+            <td class="num tabular" style="${clubHeatStyle(dv)}">${hasTeam ? fmtSignedDec(dv, 2) : "—"}</td>
+          </tr>
+        `;
+        if (ui.expandedClub === c.code) {
+          const ownedSorted = [...c.ownedList].sort((a, b) => b.bp - a.bp);
+          const missSorted = [...c.missingList].sort((a, b) => b.bp - a.bp).slice(0, 6);
+          html += `
+            <tr class="det-row">
+              <td colspan="4">
+                <div class="club-det-cols">
+                  <div class="club-det-box">
+                    <div class="club-det-hdr">Your ${esc(c.name)} Picks</div>
+                    <div class="club-chip-list">
+                      ${ownedSorted.length ? ownedSorted.map(x => `<span class="club-chip">${esc(x.p.name)} (${x.p.pos}) ${x.bp.toFixed(1)}%</span>`).join("") : `<span class="c-muted">None</span>`}
+                    </div>
+                  </div>
+                  <div class="club-det-box">
+                    <div class="club-det-hdr">Not Owned in ${esc(meta.short)}</div>
+                    <div class="club-chip-list">
+                      ${missSorted.length ? missSorted.map(x => `<span class="club-chip">${esc(x.p.name)} (${x.p.pos}) <b class="c-red">${x.bp.toFixed(1)}%</b></span>`).join("") : `<span class="c-muted">None ≥1.5%</span>`}
+                    </div>
+                  </div>
+                </div>
+              </td>
+            </tr>
+          `;
+        }
+        return html;
+      }).join("");
+
+      const sumTotYou = rows.reduce((a, c) => a + c.you_tot, 0);
+      const sumTotBench = rows.reduce((a, c) => a + c.bench_tot, 0);
+      const sumAtkYou = rows.reduce((a, c) => a + c.you_atk, 0);
+      const sumAtkBench = rows.reduce((a, c) => a + c.bench_atk, 0);
+      const sumDefYou = rows.reduce((a, c) => a + c.you_def, 0);
+      const sumDefBench = rows.reduce((a, c) => a + c.bench_def, 0);
+
+      return `
+        ${renderToolbarHtml(meta)}
+        <div class="card tbl-card desk-only">
+          <div class="section-hdr">
+            <span>Club Exposure · Total, Attack (MID + FWD) &amp; Defense (DEF + GK)</span>
+            <span class="tabular">Scale: ${unitLabel} · Click any club to inspect players</span>
+          </div>
+          <div class="tbl-wrap">
+            <table class="tr-tbl">
+              <thead>
+                <tr class="grp-head">
+                  <th>Club</th>
+                  <th class="ctr grp-sep" colspan="3">Total (${hasTeam ? `${fmtYou(sumTotYou)} vs ` : ""}${sumTotBench.toFixed(1)})</th>
+                  <th class="ctr grp-sep" colspan="3">Attack · MID + FWD (${hasTeam ? `${fmtYou(sumAtkYou)} vs ` : ""}${sumAtkBench.toFixed(1)})</th>
+                  <th class="ctr grp-sep" colspan="3">Defense · DEF + GK (${hasTeam ? `${fmtYou(sumDefYou)} vs ` : ""}${sumDefBench.toFixed(1)})</th>
+                </tr>
+                <tr>
+                  ${cth("name", "Team")}
+                  ${cth("you_tot", "You", "num grp-sep")}
+                  ${cth("bench_tot", meta.short, "num")}
+                  ${cth("tot_delta", "Δ", "num")}
+                  ${cth("you_atk", "You", "num grp-sep")}
+                  ${cth("bench_atk", meta.short, "num")}
+                  ${cth("atk_delta", "Δ", "num")}
+                  ${cth("you_def", "You", "num grp-sep")}
+                  ${cth("bench_def", meta.short, "num")}
+                  ${cth("def_delta", "Δ", "num")}
+                </tr>
+              </thead>
+              <tbody>${deskRowsHtml}</tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card tbl-card mob-only">
+          <div class="section-hdr">
+            <span>Club Exposure (${unitLabel})</span>
+            <div class="seg">
+              <button type="button" class="${ui.clubScope === "total" ? "active" : ""}" data-cscope="total">Total</button>
+              <button type="button" class="${ui.clubScope === "atk" ? "active" : ""}" data-cscope="atk">Attack</button>
+              <button type="button" class="${ui.clubScope === "def" ? "active" : ""}" data-cscope="def">Defense</button>
+            </div>
+          </div>
+          <div class="tbl-wrap">
+            <table class="tr-tbl">
+              <thead>
+                <tr>
+                  ${cth("name", "Club")}
+                  ${cth(youKey, "You", "num")}
+                  ${cth(benchKey, meta.short, "num")}
+                  ${cth(delKey, "Diff Δ", "num")}
+                </tr>
+              </thead>
+              <tbody>${mobRowsHtml}</tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function bindEvents() {
+      document.querySelectorAll("[data-bench]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          ui.bench = btn.dataset.bench;
+          saveUi();
+          render();
+        });
+      });
+      document.querySelectorAll("[data-mode]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          ui.mode = btn.dataset.mode;
+          saveUi();
+          render();
+        });
+      });
+      document.querySelectorAll("[data-filter]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          if (btn.disabled) return;
+          ui.filter = btn.dataset.filter;
+          ui.limit = 80;
+          if (ui.filter === "threats") { ui.sortCol = "diff"; ui.sortAsc = true; }
+          else if (ui.filter === "diffs") { ui.sortCol = "diff"; ui.sortAsc = false; }
+          else if (ui.filter === "squad") { ui.sortCol = "bench"; ui.sortAsc = false; }
+          saveUi();
+          render();
+        });
+      });
+      document.querySelectorAll("[data-kpi-filter]").forEach(card => {
+        card.addEventListener("click", () => {
+          const f = card.dataset.kpiFilter;
+          ui.filter = ui.filter === f ? "relevant" : f;
+          if (ui.filter === "threats") { ui.sortCol = "diff"; ui.sortAsc = true; }
+          else if (ui.filter === "diffs") { ui.sortCol = "diff"; ui.sortAsc = false; }
+          saveUi();
+          render();
+        });
+      });
+      document.querySelectorAll("[data-pos]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          ui.pos = btn.dataset.pos;
+          ui.limit = 80;
+          saveUi();
+          render();
+        });
+      });
+      const selClub = document.getElementById("sel-club");
+      if (selClub) {
+        selClub.addEventListener("change", e => {
+          ui.club = e.target.value;
+          ui.limit = 80;
+          saveUi();
+          render();
+        });
+      }
+      const inpSearch = document.getElementById("inp-search");
+      if (inpSearch) {
+        inpSearch.addEventListener("input", e => {
+          ui.search = e.target.value;
+          ui.limit = 80;
+          const pos = inpSearch.selectionStart;
+          render();
+          const re = document.getElementById("inp-search");
+          if (re) { re.focus(); try { re.setSelectionRange(pos, pos); } catch (_) {} }
+        });
+      }
+      document.querySelectorAll("th[data-sort]").forEach(th => {
+        th.addEventListener("click", () => {
+          const col = th.dataset.sort;
+          if (ui.sortCol === col) ui.sortAsc = !ui.sortAsc;
+          else {
+            ui.sortCol = col;
+            ui.sortAsc = (col === "name");
+          }
+          saveUi();
+          render();
+        });
+      });
+      document.querySelectorAll("tr.p-row[data-pid]").forEach(tr => {
+        tr.addEventListener("click", () => {
+          const pid = parseInt(tr.dataset.pid, 10);
+          ui.expandedId = (ui.expandedId === pid) ? null : pid;
+          render();
+        });
+      });
+      const showMoreBtn = document.getElementById("btn-show-more");
+      if (showMoreBtn) {
+        showMoreBtn.addEventListener("click", () => {
+          ui.limit += 80;
+          render();
+        });
+      }
+      document.querySelectorAll("[data-cscope]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          ui.clubScope = btn.dataset.cscope;
+          const sk = ui.clubScope === "atk" ? "atk_delta" : (ui.clubScope === "def" ? "def_delta" : "tot_delta");
+          ui.clubSortCol = sk;
+          ui.clubSortAsc = false;
+          saveUi();
+          render();
+        });
+      });
+      document.querySelectorAll("th[data-csort]").forEach(th => {
+        th.addEventListener("click", () => {
+          const col = th.dataset.csort;
+          if (ui.clubSortCol === col) ui.clubSortAsc = !ui.clubSortAsc;
+          else {
+            ui.clubSortCol = col;
+            ui.clubSortAsc = (col === "name");
+          }
+          saveUi();
+          render();
+        });
+      });
+      document.querySelectorAll("tr.p-row[data-club]").forEach(tr => {
+        tr.addEventListener("click", () => {
+          const code = tr.dataset.club;
+          ui.expandedClub = (ui.expandedClub === code) ? null : code;
+          render();
+        });
+      });
+    }
+
+    function render() {
+      const app = document.getElementById("app");
+      if (!app) return;
+      app.innerHTML = (TAB === "clubs") ? renderClubsTab() : renderPlayersTab();
+      bindEvents();
+      updateFrameHeight();
+    }
+
+    applyTheme(false);
+    try {
+      new ResizeObserver(() => updateFrameHeight()).observe(document.getElementById("app"));
+      const pObs = new MutationObserver(() => applyTheme(true));
+      pObs.observe(window.parent.document.documentElement, { attributes: true, attributeFilter: ["class", "style"] });
+      pObs.observe(window.parent.document.body, { attributes: true, attributeFilter: ["class", "style"] });
+      const stApp = window.parent.document.querySelector('[data-testid="stApp"]');
+      if (stApp) pObs.observe(stApp, { attributes: true, attributeFilter: ["class", "style"] });
+    } catch (_) {}
+    setInterval(() => applyTheme(true), 1200);
+    window.addEventListener("resize", () => updateFrameHeight());
+    render();
+  </script>
+</body>
+</html>
+"""
+
+
+def _on_league_select() -> None:
+    sel_val = st.session_state.get("oa_league_sel")
+    if isinstance(sel_val, int) and sel_val > 0:
+        st.session_state["oa_league_id"] = str(sel_val)
+        st.session_state["oa_league_id_input"] = str(sel_val)
+        st.session_state["oa_league_err"] = None
+        st.query_params["league_id"] = str(sel_val)
+    elif sel_val == 0:
+        st.session_state["oa_league_id"] = ""
+        st.session_state["oa_league_id_input"] = ""
+        st.session_state["oa_league_err"] = None
+        if "league_id" in st.query_params:
+            del st.query_params["league_id"]
+
+
+def main() -> None:
+    _inject_page_chrome_css()
+
+    meta = load_fpl_metadata()
+    updated_str = _format_updated_ts(meta.get("scraped_at"))
+
+    qp_tab = st.query_params.get("tab", "players")
+    if qp_tab not in TAB_KEYS:
+        qp_tab = "players"
+    if "oa_active_tab" not in st.session_state or st.session_state["oa_active_tab"] not in TAB_KEYS:
+        st.session_state["oa_active_tab"] = qp_tab
+    active_tab = st.session_state["oa_active_tab"]
+
+    with st.container(key="oa_nav_bar"):
+        c_nav, c_upd = st.columns([4.4, 1.2], vertical_alignment="center")
+        with c_nav:
+            with st.container(key="oa_tabs_row"):
+                t_cols = st.columns(len(TABS))
+                for col, (t_key, t_lbl) in zip(t_cols, TABS):
+                    with col:
+                        if st.button(
+                            t_lbl,
+                            key=f"oa_tab_btn_{t_key}",
+                            type="primary" if active_tab == t_key else "secondary",
+                        ):
+                            st.session_state["oa_active_tab"] = t_key
+                            st.query_params["tab"] = t_key
+                            st.rerun()
+        with c_upd:
+            if updated_str:
+                st.markdown(
+                    f'<div class="tr-upd-meta">Updated: <b>{updated_str}</b></div>',
+                    unsafe_allow_html=True,
+                )
+
+    if st.query_params.get("tab") != active_tab:
+        st.query_params["tab"] = active_tab
+
+    # Sync shared FPL Manager ID across Transfer Room & Ownership Analysis
+    if "tr_team_id" not in st.session_state:
+        qp_tid = str(st.query_params.get("team_id", "") or "").strip()
+        st.session_state["tr_team_id"] = qp_tid if (qp_tid.isdigit() and int(qp_tid) > 0) else ""
+    if "oa_league_id" not in st.session_state:
+        qp_lid = str(st.query_params.get("league_id", "") or "").strip()
+        st.session_state["oa_league_id"] = qp_lid if (qp_lid.isdigit() and int(qp_lid) > 0) else ""
+
+    if st.session_state.pop("oa_clear_team_pending", False):
+        st.session_state["oa_team_id_input"] = ""
+    elif "oa_team_id_input" not in st.session_state:
+        st.session_state["oa_team_id_input"] = st.session_state["tr_team_id"]
+
+    clear_lg_pending = st.session_state.pop("oa_clear_league_pending", False)
+    if clear_lg_pending:
+        st.session_state["oa_league_id_input"] = ""
+        st.session_state["oa_league_sel"] = 0
+    elif "oa_league_id_input" not in st.session_state:
+        st.session_state["oa_league_id_input"] = st.session_state["oa_league_id"]
+
+    active_tid = str(st.session_state.get("tr_team_id", "") or "").strip()
+    my_team_data = None
+    my_team_err = st.session_state.get("oa_team_err")
+
+    # Resolve team first so we can list manager mini-leagues in the dropdown
+    if not my_team_err and active_tid.isdigit() and int(active_tid) > 0:
+        if st.query_params.get("team_id") != active_tid:
+            st.query_params["team_id"] = active_tid
+        my_team_data, my_team_err = load_my_team(int(active_tid))
+
+    with st.container(key="oa_ctrl_bar"):
+        with st.form("oa_team_form", clear_on_submit=False):
+            t_col1, t_col2, t_col3 = st.columns([2.4, 0.9, 0.7], vertical_alignment="center")
+            with t_col1:
+                st.text_input(
+                    "FPL Manager ID",
+                    placeholder="Enter FPL Manager ID (e.g. 123456)",
+                    label_visibility="collapsed",
+                    key="oa_team_id_input",
+                )
+            with t_col2:
+                load_team_clicked = st.form_submit_button("Load Team", type="primary", width="stretch")
+            with t_col3:
+                clear_team_clicked = st.form_submit_button("Clear", width="stretch")
+
+        # Mini-league selector + manual ID form
+        leagues_list = (my_team_data or {}).get("leagues") or []
+        private_leagues = [lg for lg in leagues_list if lg.get("league_type") == "x"]
+        other_leagues = [lg for lg in leagues_list if lg.get("league_type") != "x"][:12]
+        league_choices = [0] + [int(lg["id"]) for lg in (private_leagues + other_leagues)]
+        league_labels = {0: "Select manager mini-league..."}
+        for lg in (private_leagues + other_leagues):
+            lid = int(lg["id"])
+            rk = lg.get("entry_rank")
+            rc = lg.get("rank_count")
+            suffix = f"#{rk}" + (f"/{rc}" if rc else "") if rk else ""
+            prefix = "★ " if lg.get("league_type") == "x" else ""
+            league_labels[lid] = f"{prefix}{lg.get('name', lid)}" + (f" ({suffix})" if suffix else "")
+
+        cur_lid_str = str(st.session_state.get("oa_league_id", "") or "").strip()
+        cur_lid_int = int(cur_lid_str) if cur_lid_str.isdigit() else 0
+        if "oa_league_sel" not in st.session_state or st.session_state["oa_league_sel"] not in league_choices:
+            st.session_state["oa_league_sel"] = cur_lid_int if cur_lid_int in league_choices else 0
+
+        if league_choices and len(league_choices) > 1:
+            l_sel_col, l_form_col = st.columns([1.8, 2.2], vertical_alignment="center")
+        else:
+            l_sel_col = None
+            l_form_col = st.container()
+
+        if l_sel_col is not None:
+            with l_sel_col:
+                st.selectbox(
+                    "Manager Mini-League",
+                    options=league_choices,
+                    format_func=lambda x: league_labels.get(x, str(x)),
+                    label_visibility="collapsed",
+                    key="oa_league_sel",
+                    on_change=_on_league_select,
+                )
+
+        with l_form_col:
+            with st.form("oa_league_form", clear_on_submit=False):
+                lf1, lf2, lf3 = st.columns([1.6, 0.9, 0.7], vertical_alignment="center")
+                with lf1:
+                    st.text_input(
+                        "Mini-League ID",
+                        placeholder="Mini-League ID (max Top 100)",
+                        label_visibility="collapsed",
+                        key="oa_league_id_input",
+                    )
+                with lf2:
+                    load_lg_clicked = st.form_submit_button("Load League", type="secondary", width="stretch")
+                with lf3:
+                    clear_lg_clicked = st.form_submit_button("Clear", width="stretch")
+
+    if clear_team_clicked:
+        st.session_state["tr_team_id"] = ""
+        st.session_state["oa_team_err"] = None
+        st.session_state["oa_clear_team_pending"] = True
+        if "team_id" in st.query_params:
+            del st.query_params["team_id"]
+        st.rerun()
+    elif load_team_clicked:
+        cleaned = str(st.session_state.get("oa_team_id_input", "") or "").strip()
+        if cleaned.isdigit() and int(cleaned) > 0:
+            st.session_state["tr_team_id"] = cleaned
+            st.session_state["oa_team_err"] = None
+            st.query_params["team_id"] = cleaned
+            st.rerun()
+        elif cleaned:
+            st.session_state["oa_team_err"] = "Please enter a valid numeric FPL Manager ID."
+            st.rerun()
+        else:
+            st.session_state["tr_team_id"] = ""
+            st.session_state["oa_team_err"] = None
+            if "team_id" in st.query_params:
+                del st.query_params["team_id"]
+            st.rerun()
+
+    if clear_lg_clicked:
+        st.session_state["oa_league_id"] = ""
+        st.session_state["oa_league_err"] = None
+        st.session_state["oa_clear_league_pending"] = True
+        if "league_id" in st.query_params:
+            del st.query_params["league_id"]
+        st.rerun()
+    elif load_lg_clicked:
+        cleaned_lg = str(st.session_state.get("oa_league_id_input", "") or "").strip()
+        if cleaned_lg.isdigit() and int(cleaned_lg) > 0:
+            st.session_state["oa_league_id"] = cleaned_lg
+            st.session_state["oa_league_err"] = None
+            st.query_params["league_id"] = cleaned_lg
+            st.rerun()
+        elif cleaned_lg:
+            st.session_state["oa_league_err"] = "Please enter a valid numeric FPL Mini-League ID."
+            st.rerun()
+        else:
+            st.session_state["oa_league_id"] = ""
+            st.session_state["oa_league_err"] = None
+            if "league_id" in st.query_params:
+                del st.query_params["league_id"]
+            st.rerun()
+
+    active_lid = str(st.session_state.get("oa_league_id", "") or "").strip()
+    minileague_data = None
+    minileague_err = st.session_state.get("oa_league_err")
+    if not minileague_err and active_lid.isdigit() and int(active_lid) > 0:
+        if st.query_params.get("league_id") != active_lid:
+            st.query_params["league_id"] = active_lid
+        gw_hint = (my_team_data or {}).get("current_gw") or meta.get("current_gameweek")
+        with st.spinner("Loading mini-league standings & manager picks (up to Top 100)..."):
+            minileague_data, minileague_err = load_minileague_ownership(int(active_lid), gw_hint)
+
+    try:
+        df_players = load_players_df()
+        teams_meta = load_team_meta()
+        players_payload, has_global_eo = build_players_payload(df_players)
+    except Exception as e:
+        st.error(f"Помилка завантаження даних FPL Ownership Analysis: {e}")
+        st.stop()
+
+    bundle = {
+        "tab": active_tab,
+        "players": players_payload,
+        "teams": teams_meta,
+        "has_global_eo": has_global_eo,
+        "my_team": my_team_data,
+        "my_team_error": my_team_err,
+        "minileague": minileague_data,
+        "minileague_error": minileague_err,
+    }
+    html = HTML_TEMPLATE.replace("__DATA_JSON__", json.dumps(bundle, ensure_ascii=False))
+    components.html(html, height=1300, scrolling=False)
+
+
+if __name__ == "__main__":
+    main()
