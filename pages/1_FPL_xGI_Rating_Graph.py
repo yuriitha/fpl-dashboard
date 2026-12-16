@@ -1,799 +1,1915 @@
-import streamlit as st
-import pandas as pd
-import plotly.express as px
-import numpy as np
-import plotly.graph_objects as go
+import importlib
 import json
+import math
+import os
+import sys
 
+import pandas as pd
+import requests
+import streamlit as st
+import streamlit.components.v1 as components
 
 st.set_page_config(
-    page_title="FPL Rating Graph",
+    page_title="FPL xGI Rating Graph",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="expanded",
 )
-import os as _os, sys as _sys
-_ROOT_DIR = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
-if _ROOT_DIR not in _sys.path:
-    _sys.path.insert(0, _ROOT_DIR)
-from sidebar_icons import inject_sidebar_icons
-inject_sidebar_icons()
+
+_ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _ROOT_DIR not in sys.path:
+    sys.path.insert(0, _ROOT_DIR)
+
+import sidebar_icons
+
+if "FPL_xGI_Rating_Graph" not in getattr(sidebar_icons, "_SIDEBAR_ICONS_CSS", ""):
+    importlib.reload(sidebar_icons)
+sidebar_icons.inject_sidebar_icons()
+
+API_BASE = os.getenv("FANTASY_API_BASE", "http://198.244.151.163:8000")
+LOCAL_STREAMLIT_DIR = "/opt/streamlit"
+PL_ICON_URI = f"data:image/png;base64,{sidebar_icons._PL_MASK_B64}"
+
+PL_FOTMOB_IDS = {
+    "ARS": 9825,
+    "AVL": 10252,
+    "BOU": 8678,
+    "BRE": 9937,
+    "BHA": 10204,
+    "CHE": 8455,
+    "COV": 8669,
+    "CRY": 9826,
+    "EVE": 8668,
+    "FUL": 9879,
+    "HUL": 8667,
+    "IPS": 9902,
+    "LEE": 8463,
+    "LIV": 8650,
+    "MCI": 8456,
+    "MUN": 10260,
+    "NEW": 10261,
+    "NFO": 10203,
+    "SUN": 8472,
+    "TOT": 8586,
+}
+
+PL_COLOR_OVERRIDES = {
+    "COV": ("#2b82c9", "#6bb5ea"),
+    "HUL": ("#c76f00", "#fd9416"),
+    "MCI": ("#2e7db8", "#76b4e5"),
+    "LIV": ("#911712", "#e02424"),
+    "CHE": ("#051495", "#2563eb"),
+    "AVL": ("#7D1142", "#c43c76"),
+    "CRY": ("#0055A5", "#1d7be0"),
+    "IPS": ("#0333A0", "#2974e6"),
+}
 
 
-st.markdown("""
+def _inject_page_chrome_css() -> None:
+    st.markdown(
+        """
     <style>
-        html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"], [data-testid="stDataFrame"] {
+        html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
             overscroll-behavior: none !important;
         }
         [data-testid="stHeaderActionElements"], a.header-anchor {
             display: none !important;
         }
-        .block-container {
-            padding-top: 1.5rem !important;
+        .block-container,
+        [data-testid="stMainBlockContainer"] {
+            padding-top: 2.8rem !important;
             padding-bottom: 1rem !important;
+            padding-left: 1.5rem !important;
+            padding-right: 1.5rem !important;
             max-width: 100% !important;
         }
-        [data-testid="stSidebar"] [data-testid="stVerticalBlock"] { gap: 0.5rem !important; }
-        [data-testid="stSidebar"] button {
-            width: 60px !important; min-width: 60px !important; max-width: 60px !important;
-            justify-content: center !important; padding: 0px !important;
-            font-size: 0.75rem !important; height: 26px !important;
+        @media (min-width: 641px) {
+            header[data-testid="stHeader"] {
+                background: transparent !important;
+                height: 2.5rem !important;
+                pointer-events: none !important;
+            }
+            header[data-testid="stHeader"] button,
+            header[data-testid="stHeader"] a,
+            [data-testid="stToolbar"],
+            [data-testid="stSidebarCollapsedControl"] {
+                pointer-events: auto !important;
+            }
         }
-        [data-testid="stSidebar"] button[kind="primary"] { width: 100% !important; max-width: none !important; }
-        [data-testid="stSidebar"] [data-testid="stHorizontalBlock"] button {
-            width: 100% !important; max-width: none !important; min-width: 0px !important;
-            height: 18px !important; min-height: 18px !important; font-size: 0.6rem !important;
-            padding: 0px !important; line-height: 1 !important; border: none !important;
+        @media (max-width: 640px) {
+            .block-container,
+            [data-testid="stMainBlockContainer"] {
+                padding-top: 3.3rem !important;
+                padding-left: 0.35rem !important;
+                padding-right: 0.35rem !important;
+            }
         }
-        [data-testid="stSidebar"] [data-testid="stHorizontalBlock"] { gap: 0.1rem !important; }
-
-        /* Запобігаємо мерехтінню: CSS-правило на базі стабільного батька, якому JS призначає клас */
-        .playing-pos-wrapper button {
-            width: 48px !important; min-width: 48px !important; max-width: 48px !important;
-        }
-        .league-origin-wrapper [data-testid="stPills"] {
-            display: grid !important;
-            grid-template-columns: 1fr 1fr 1fr !important;
-            gap: 4px !important;
+        iframe[title="st.iframe"] {
             width: 100% !important;
-        }
-        .league-origin-wrapper button {
-            width: 100% !important; min-width: 0px !important; max-width: none !important;
-            text-align: center !important; justify-content: center !important;
-            padding: 0px 2px !important; font-size: 0.7rem !important;
+            border: none !important;
+            background: transparent !important;
         }
     </style>
-""", unsafe_allow_html=True)
+    """,
+        unsafe_allow_html=True,
+    )
 
 
-@st.cache_data(ttl=300)
-def load_data():
-    url = "http://198.244.151.163:8000/fpl_players"
-    df = pd.read_parquet(url)
-    if 'av_rating' in df.columns:
-        df['av_rating'] = pd.to_numeric(df['av_rating'], errors='coerce').fillna(0.0)
-    sort_cols = [c for c in ['now_cost', 'M Price'] if c in df.columns]
-    if sort_cols:
-        df = df.sort_values(by=sort_cols, ascending=[False] * len(sort_cols))
-
-    for h2_col in ['av_rating_h2', 'xGI_norm_h2', 'avg_mins_h2', '60_min_h2', 'matches_played_h2']:
-        if h2_col not in df.columns:
-            base_col = h2_col.replace('_h2', '')
-            df[h2_col] = df[base_col] if base_col in df.columns else 0.0
+def _safe_float(val, default: float = 0.0) -> float:
+    try:
+        v = float(val)
+        return default if math.isnan(v) or math.isinf(v) else v
+    except Exception:
+        return default
 
 
-    if 'transfers_in_24' in df.columns and 'transfers_out_24' in df.columns:
-        df['transfer_activity'] = df['transfers_in_24'] + df['transfers_out_24']
-        log_act = np.log1p(df['transfer_activity'])
-        max_log = log_act.max()
-        if max_log > 0:
-            df['transfer_activity_pct'] = (log_act / max_log) * 100.0
-        else:
-            df['transfer_activity_pct'] = 0.0
-    else:
-        df['transfer_activity_pct'] = 0.0
+def _safe_int(val, default: int = 0) -> int:
+    try:
+        v = float(val)
+        if math.isnan(v) or math.isinf(v):
+            return default
+        return int(round(v))
+    except Exception:
+        return default
 
+
+def _safe_str(val, default: str = "") -> str:
+    if val is None or (isinstance(val, float) and math.isnan(val)):
+        return default
+    s = str(val).strip()
+    return default if s.lower() in ("none", "nan", "nat") else s
+
+
+def _format_updated_ts(raw_ts: str | None) -> str:
+    if not raw_ts:
+        return ""
+    try:
+        dt = pd.to_datetime(raw_ts)
+        return dt.strftime("%a, %d %b %H:%M")
+    except Exception:
+        return str(raw_ts)
+
+
+@st.cache_data(ttl=86400)
+def load_team_meta() -> dict[str, dict]:
+    by_code: dict[str, dict] = {}
+    candidates = [
+        os.path.join(_ROOT_DIR, "team_colors.csv"),
+        os.path.join(LOCAL_STREAMLIT_DIR, "team_colors.csv"),
+        os.path.join(_ROOT_DIR, "..", "Team Strength Model", "team_colors.csv"),
+    ]
+    color_rows: dict[str, tuple[str, str, str]] = {}
+    for p in candidates:
+        if os.path.exists(p):
+            try:
+                df_c = pd.read_csv(p)
+                for _, r in df_c.iterrows():
+                    abbr = _safe_str(r.get("abbr")).upper()
+                    if abbr in PL_FOTMOB_IDS:
+                        fid = PL_FOTMOB_IDS[abbr]
+                        raw_fid = r.get("fotmob_id")
+                        if pd.notna(raw_fid) and int(float(raw_fid)) != fid:
+                            continue
+                        color_rows[abbr] = (
+                            _safe_str(r.get("team_name"), abbr),
+                            _safe_str(r.get("color_light"), "#0284c7"),
+                            _safe_str(r.get("color_dark"), "#38bdf8"),
+                        )
+                if color_rows:
+                    break
+            except Exception:
+                pass
+
+    for code, fid in PL_FOTMOB_IDS.items():
+        name, cl, cd = color_rows.get(code, (code, "#0284c7", "#38bdf8"))
+        if code in PL_COLOR_OVERRIDES:
+            cl, cd = PL_COLOR_OVERRIDES[code]
+        by_code[code] = {
+            "code": code,
+            "name": name,
+            "color_light": cl,
+            "color_dark": cd,
+            "logo": f"https://images.fotmob.com/image_resources/logo/teamlogo/{fid}.png",
+        }
+    return by_code
+
+
+@st.cache_data(ttl=180)
+def load_fpl_metadata() -> dict:
+    try:
+        r = requests.get(f"{API_BASE}/fpl_metadata", timeout=8)
+        if r.ok:
+            return r.json()
+    except Exception:
+        pass
+    local_p = os.path.join(LOCAL_STREAMLIT_DIR, "fpl_metadata.json")
+    if os.path.exists(local_p):
+        try:
+            with open(local_p, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
+    return {}
+
+
+@st.cache_data(ttl=180)
+def load_players_df() -> pd.DataFrame:
+    try:
+        df = pd.read_parquet(f"{API_BASE}/fpl_players")
+    except Exception:
+        local_paths = [
+            os.path.join(_ROOT_DIR, "streamlit", "fpl_players.parquet"),
+            os.path.join(LOCAL_STREAMLIT_DIR, "fpl_players.parquet"),
+        ]
+        df = None
+        for lp in local_paths:
+            if os.path.exists(lp):
+                df = pd.read_parquet(lp)
+                break
+        if df is None:
+            raise FileNotFoundError("Could not load fpl_players.parquet from API or local disk")
+
+    for c in ["id", "now_cost", "total_points", "selected_by_percent", "top_10k", "top_100k", "av_rating", "xGI_norm", "min_played", "matches_played", "avg_mins"]:
+        if c not in df.columns:
+            df[c] = 0.0
     return df
 
-try:
-    df = load_data()
-except Exception as e:
-    st.error(f"Помилка завантаження: {e}")
-    st.stop()
 
-
-all_teams = sorted(df['team_short_name'].unique().tolist())
-default_teams = all_teams
-pos_order = ['GK', 'DEF', 'MID', 'FW']
-actual_pos = df['element_type'].unique().tolist()
-sorted_positions = [p for p in pos_order if p in actual_pos] + sorted([p for p in actual_pos if p not in pos_order])
-
-pl_lines = [['GK'], ['RB', 'CB', 'LB'], ['RM', 'DM', 'CM', 'LM'], ['RW', 'AM', 'LW'], ['SS', 'CF']]
-defined_pl_pos = [p for line in pl_lines for p in line]
-actual_pl_pos = df['Play Pos'].dropna().unique().tolist()
-others = sorted([p for p in actual_pl_pos if p not in defined_pl_pos])
-if others: pl_lines.append(others)
-all_pl_pos = [p for line in pl_lines for p in line if p in actual_pl_pos]
-
-rating_series = df[df['av_rating'] > 0]['av_rating'].dropna()
-r_min = float(rating_series.min()) if not rating_series.empty else 0.0
-r_max = float(rating_series.max()) if not rating_series.empty and rating_series.max() > 0 else 10.0
-
-def _slider_bounds(min_val, max_val, default_span=1.0):
-    mn = float(min_val)
-    mx = float(max_val)
-    if mn >= mx:
-        mx = mn + default_span
-    return (mn, mx)
-
-
-GB = {
-    'f_cost':     _slider_bounds(df['now_cost'].min(),            df['now_cost'].max(), 1.0),
-    'f_matches':  (int(df['matches_played'].min()),        max(int(df['matches_played'].max()), int(df['matches_played'].min()) + 1)),
-    'f_rating':   _slider_bounds(r_min,                           r_max, 1.0),
-    'f_avg_mins': _slider_bounds(df['avg_mins'].min(),            df['avg_mins'].max(), 1.0),
-    'f_60min':    _slider_bounds(df['60_min'].min(),              df['60_min'].max(), 1.0),
-    'f_selected': _slider_bounds(df['selected_by_percent'].min(), df['selected_by_percent'].max(), 1.0),
-    'f_activity': _slider_bounds(df['transfer_activity_pct'].min(), df['transfer_activity_pct'].max(), 100.0),
-}
-
-DEFAULTS = {
-    'f_cost':     GB['f_cost'],
-    'f_matches':  (6,    GB['f_matches'][1]),
-    'f_rating':   GB['f_rating'],
-    'f_avg_mins': (35.0, GB['f_avg_mins'][1]),
-    'f_60min':    GB['f_60min'],
-    'f_selected': GB['f_selected'],
-    'f_activity': GB['f_activity'],
-}
-
-
-if 'pills_teams_gr'  not in st.session_state: st.session_state.pills_teams_gr  = default_teams
-if 'pills_pos_gr'    not in st.session_state: st.session_state.pills_pos_gr    = [p for p in sorted_positions if p != 'GK']
-if 'pills_pl_pos_gr' not in st.session_state: st.session_state.pills_pl_pos_gr = all_pl_pos
-
-
-def _pills_snapshot():
-    snap = {
-        'pos':    tuple(sorted(st.session_state.get('pills_pos_gr',   [p for p in sorted_positions if p != 'GK']) or [])),
-        'teams':  tuple(sorted(st.session_state.get('pills_teams_gr', default_teams) or [])),
-        'search': st.session_state.get('search_name_gr', ''),
-    }
-    for i, line in enumerate(pl_lines):
-        avail = [p for p in line if p in actual_pl_pos]
-        snap[f'pl_{i}'] = tuple(sorted(st.session_state.get(f'pills_pl_line_gr_{i}', avail)))
-    return snap
-
-def _safe_range(key, default):
-    val = st.session_state.get(key, default)
-    if isinstance(val, (tuple, list)) and len(val) == 2:
-        if val[0] < val[1]:
-            return val
-    return default
-
-def get_available(exclude_key=None):
-    cv_pos      = st.session_state.get('pills_pos_gr',   [p for p in sorted_positions if p != 'GK']) or []
-    cv_teams    = st.session_state.get('pills_teams_gr', default_teams) or []
-    cv_matches  = _safe_range('f_matches_gr',  DEFAULTS['f_matches'])
-    cv_60min    = _safe_range('f_60min_gr',    DEFAULTS['f_60min'])
-    cv_cost     = _safe_range('f_cost_gr',     DEFAULTS['f_cost'])
-    cv_avg_mins = _safe_range('f_avg_mins_gr', DEFAULTS['f_avg_mins'])
-    cv_selected = _safe_range('f_selected_gr', DEFAULTS['f_selected'])
-    cv_activity = _safe_range('f_activity_gr', DEFAULTS['f_activity'])
-    cv_rating   = _safe_range('f_rating_gr',   DEFAULTS['f_rating'])
-    cv_search   = st.session_state.get('search_name_gr', '')
-
-    cv_pl_pos = []
-    for i, line in enumerate(pl_lines):
-        avail = [p for p in line if p in actual_pl_pos]
-        cv_pl_pos.extend(st.session_state.get(f'pills_pl_line_gr_{i}', avail))
-
-    mask = pd.Series([True] * len(df), index=df.index) & (df['av_rating'] > 0)
-    if exclude_key != 'pills_pos_gr':   mask &= df['element_type'].isin(cv_pos)
-    if exclude_key != 'pills_teams_gr': mask &= df['team_short_name'].isin(cv_teams)
-    if exclude_key != 'pills_pl_gr':
-        if cv_pl_pos:
-            if len(cv_pl_pos) == len(all_pl_pos):
-                mask &= (df['Play Pos'].isin(cv_pl_pos) | df['Play Pos'].isna())
-            else:
-                mask &= df['Play Pos'].isin(cv_pl_pos)
-    if exclude_key != 'f_matches_gr':
-        mask &= (df['matches_played'] >= cv_matches[0]) & (df['matches_played'] <= cv_matches[1])
-    if exclude_key != 'f_60min_gr':
-        mask &= (df['60_min'] >= cv_60min[0]) & (df['60_min'] <= cv_60min[1])
-    if exclude_key != 'f_cost_gr':
-        mask &= (df['now_cost'] >= cv_cost[0]) & (df['now_cost'] <= cv_cost[1])
-    if exclude_key != 'f_avg_mins_gr':
-        mask &= (df['avg_mins'] >= cv_avg_mins[0]) & (df['avg_mins'] <= cv_avg_mins[1])
-    if exclude_key != 'f_selected_gr':
-        mask &= (df['selected_by_percent'] >= cv_selected[0]) & (df['selected_by_percent'] <= cv_selected[1])
-    if exclude_key != 'f_activity_gr':
-        mask &= (df['transfer_activity_pct'] >= cv_activity[0]) & (df['transfer_activity_pct'] <= cv_activity[1])
-    if exclude_key != 'f_rating_gr':
-        mask &= (df['av_rating'] >= cv_rating[0]) & (df['av_rating'] <= cv_rating[1])
-    if exclude_key != 'search_gr':
-        mask &= df['full_name'].str.contains(cv_search, case=False, na=False)
-    return df[mask]
-
-def get_base_df(exclude_key=None):
-    cv_pos    = st.session_state.get('pills_pos_gr',   [p for p in sorted_positions if p != 'GK']) or []
-    cv_teams  = st.session_state.get('pills_teams_gr', default_teams) or []
-    cv_search = st.session_state.get('search_name_gr', '')
-
-    cv_pl_pos = []
-    for i, line in enumerate(pl_lines):
-        avail = [p for p in line if p in actual_pl_pos]
-        cv_pl_pos.extend(st.session_state.get(f'pills_pl_line_gr_{i}', avail))
-
-    mask = (
-        (df['av_rating'] > 0) &
-        df['element_type'].isin(cv_pos) &
-        df['team_short_name'].isin(cv_teams) &
-        df['full_name'].str.contains(cv_search, case=False, na=False)
-    )
-    if cv_pl_pos:
-        if len(cv_pl_pos) == len(all_pl_pos):
-            mask &= (df['Play Pos'].isin(cv_pl_pos) | df['Play Pos'].isna())
-        else:
-            mask &= df['Play Pos'].isin(cv_pl_pos)
-
-    return df[mask]
-
-def auto_update_slider(key, base_key, col, cast=float, only_positive=False):
-    hash_key = f'_hash_{key}'
-    current_hash = str(_pills_snapshot())
-    prev_hash = st.session_state.get(hash_key)
-
-    if prev_hash == current_hash and key in st.session_state:
-        return
-
-    series = get_base_df(key)[col].dropna()
-    if only_positive:
-        series = series[series > 0]
-
-    if series.empty:
-        st.session_state[hash_key] = current_hash
-        if key not in st.session_state:
-            st.session_state[key] = DEFAULTS[base_key]
-        return
-
-    avail_min = cast(series.min())
-    avail_max = cast(series.max())
-    def_lower = cast(DEFAULTS[base_key][0])
-    gb_upper  = cast(GB[base_key][1])
-
-    new_lower = max(def_lower, avail_min)
-    new_upper = min(gb_upper, avail_max)
-
-    if new_lower > new_upper:
-        new_lower = def_lower
-        new_upper = gb_upper
-
-    st.session_state[key] = (new_lower, new_upper)
-    st.session_state[hash_key] = current_hash
-
-def filter_header(label, options, key_prefix):
-    cols = st.sidebar.columns([1.4, 0.8, 0.8])
-    cols[0].markdown(f"<p style='font-size:0.875rem;margin-bottom:0'>{label}</p>", unsafe_allow_html=True)
-    if cols[1].button("All", key=f"btn_all_{key_prefix}", width="stretch"):
-        st.session_state[f"pills_{key_prefix}"] = options
-        if key_prefix == "pl_pos_gr":
-            for i, line in enumerate(pl_lines):
-                st.session_state[f"pills_pl_line_gr_{i}"] = [p for p in options if p in line]
-        st.rerun()
-    if cols[2].button("None", key=f"btn_none_{key_prefix}", width="stretch"):
-        st.session_state[f"pills_{key_prefix}"] = []
-        if key_prefix == "pl_pos_gr":
-            for i, line in enumerate(pl_lines):
-                st.session_state[f"pills_pl_line_gr_{i}"] = []
-        st.rerun()
-
-def inject_sidebar_layout(inactive_all: list):
-    js = f"""
-    <script>
-    (function() {{
-        var inactiveList = {json.dumps(inactive_all)};
-
-        function forceLayout() {{
-            try {{
-                var doc = window.parent.document;
-                var sidebar = doc.querySelector('[data-testid="stSidebar"]');
-                if (!sidebar) return;
-
-                var btns = sidebar.querySelectorAll('button');
-
-                var plHeader = null;
-                var ps = sidebar.querySelectorAll('p');
-                ps.forEach(function(p) {{
-                    if (p.innerText.trim() === 'Playing Position') {{  plHeader = p; }}
-                }} );
-                var headerBottom = plHeader ? plHeader.getBoundingClientRect().bottom : 99999;
-
-                btns.forEach(function(b) {{
-                    var txt = b.innerText.trim();
-                    if (!txt) return;
-
-                    if (txt === "Reset All Filters" || txt === "None") return;
-                    if ((b.closest && b.closest('.league-origin-wrapper')) || txt === "Premier League" || txt === "Other Leagues") {{
-                        b.style.setProperty('width', '100%', 'important');
-                        b.style.setProperty('min-width', '0px', 'important');
-                        b.style.setProperty('max-width', 'none', 'important');
-                        b.style.setProperty('justify-content', 'center', 'important');
-                        b.style.setProperty('text-align', 'center', 'important');
-                        b.style.setProperty('padding', '0px 2px', 'important');
-                        b.style.setProperty('font-size', '0.7rem', 'important');
-
-                        var pCont = b.closest('[data-testid="stPills"]');
-                        if (pCont) {{
-                            pCont.style.setProperty('display', 'grid', 'important');
-                            pCont.style.setProperty('grid-template-columns', '1fr 1fr 1fr', 'important');
-                            pCont.style.setProperty('gap', '4px', 'important');
-                            pCont.style.setProperty('width', '100%', 'important');
-                        }}
-                        return;
-                    }}
-
-                    var p = b.parentElement;
-                    for (var i = 0; i < 3; i++) {{
-                        if (p && p.tagName === 'DIV') {{
-                            p.style.setProperty('display', 'flex', 'important');
-                            p.style.setProperty('justify-content', 'center', 'important');
-                            p.style.setProperty('flex-wrap', 'wrap', 'important');
-                            p.style.setProperty('width', '100%', 'important');
-                            p = p.parentElement;
-                        }}
-                    }}
-
-                    if (b.getBoundingClientRect().top > headerBottom) {{
-                        b.style.setProperty('width', '48px', 'important');
-                        b.style.setProperty('min-width', '48px', 'important');
-                        b.style.setProperty('max-width', '48px', 'important');
-
-                        var stPills = b.closest('[data-testid="stPills"]');
-                        if (stPills) {{
-                            var wrapper = stPills.closest('.stElementContainer') || stPills.closest('[data-testid="stElementContainer"]');
-                            if (wrapper && !wrapper.classList.contains('playing-pos-wrapper')) {{
-                                wrapper.classList.add('playing-pos-wrapper');
-                            }}
-                        }}
-                    }}  else {{
-                        b.style.setProperty('width', '60px', 'important');
-                        b.style.setProperty('min-width', '60px', 'important');
-                        b.style.setProperty('max-width', '60px', 'important');
-                    }}
-
-                    var expectedOpacity = inactiveList.includes(txt) ? '0.3' : '';
-                    if (b.style.opacity !== expectedOpacity) {{
-                        b.style.opacity = expectedOpacity;
-                    }}
-                }} );
-            }}  catch(e) {{ }}
-        }}
-
-        setInterval(forceLayout, 300);
-    }} )();
-    </script>
-    """
-    st.html(js, unsafe_allow_javascript=True)
-
-
-auto_update_slider('f_cost_gr',     'f_cost',     'now_cost',            float)
-auto_update_slider('f_matches_gr',  'f_matches',  'matches_played',      int)
-auto_update_slider('f_rating_gr',   'f_rating',   'av_rating',           float)
-auto_update_slider('f_avg_mins_gr', 'f_avg_mins', 'avg_mins',            float)
-auto_update_slider('f_60min_gr',    'f_60min',    '60_min',              float)
-auto_update_slider('f_selected_gr', 'f_selected', 'selected_by_percent', float)
-auto_update_slider('f_activity_gr', 'f_activity', 'transfer_activity_pct', float)
-
-
-if st.sidebar.button("Reset All Filters", width="stretch", type="primary"):
-    keys_to_delete = [k for k in st.session_state.keys() if '_gr' in k]
-    for key in keys_to_delete:
-        del st.session_state[key]
-    st.rerun()
-
-search_name = st.sidebar.text_input("Search Player", placeholder="Enter name...", key="search_name_gr")
-
-
-avail_pos = set(get_available('pills_pos_gr')['element_type'].unique())
-filter_header("FPL Position", sorted_positions, "pos_gr")
-selected_positions = st.sidebar.pills(
-    "FPL Position", options=sorted_positions, key="pills_pos_gr",
-    selection_mode="multi", label_visibility="collapsed"
-)
-
-
-f_cost = st.sidebar.slider(
-    "FPL Price", GB['f_cost'][0], GB['f_cost'][1], step=0.1, format="%.1f", key="f_cost_gr"
-)
-
-
-avail_teams = set(get_available('pills_teams_gr')['team_short_name'].unique())
-filter_header("Team", all_teams, "teams_gr")
-selected_teams = st.sidebar.pills(
-    "Team", options=all_teams, key="pills_teams_gr",
-    selection_mode="multi", label_visibility="collapsed"
-)
-
-
-avail_pl = set(get_available('pills_pl_gr')['Play Pos'].dropna().unique())
-filter_header("Playing Position", all_pl_pos, "pl_pos_gr")
-selected_pl_pos = []
-
-for idx, line in enumerate(pl_lines):
-    available_in_line = [p for p in line if p in actual_pl_pos]
-    if not available_in_line:
-        continue
-    line_key = f"pills_pl_line_gr_{idx}"
-    if line_key not in st.session_state:
-        st.session_state[line_key] = [p for p in st.session_state.pills_pl_pos_gr if p in available_in_line]
-
-    line_res = st.sidebar.pills(
-        label=f"pl_line_{idx}", options=available_in_line, key=line_key,
-        selection_mode="multi", label_visibility="collapsed"
-    )
-    if line_res:
-        selected_pl_pos.extend(line_res)
-
-
-all_inactive = []
-all_inactive.extend([p for p in sorted_positions if p not in avail_pos])
-all_inactive.extend([t for t in all_teams if t not in avail_teams])
-all_inactive.extend([p for p in all_pl_pos if p not in avail_pl])
-
-inject_sidebar_layout(all_inactive)
-
-
-with st.sidebar.expander("Performance Stats", expanded=False):
-    f_matches  = st.slider("Matches",      GB['f_matches'][0],  GB['f_matches'][1],  step=1,    key="f_matches_gr")
-    f_rating   = st.slider("Rating",       GB['f_rating'][0],   GB['f_rating'][1],   step=0.05, format="%.2f", key="f_rating_gr")
-    f_avg_mins = st.slider("Average Mins", GB['f_avg_mins'][0], GB['f_avg_mins'][1], step=1.0,  key="f_avg_mins_gr")
-    f_60min    = st.slider("60 Min %",     GB['f_60min'][0],    GB['f_60min'][1],    step=0.5,  key="f_60min_gr")
-
-
-with st.sidebar.expander("Market & Popularity", expanded=False):
-    f_selected = st.slider("Selected %",  GB['f_selected'][0], GB['f_selected'][1], step=0.1, key="f_selected_gr")
-    f_activity = st.slider("Transfer Activity", GB['f_activity'][0], GB['f_activity'][1], step=1.0, format="%d%%", key="f_activity_gr")
-
-st.sidebar.markdown('<div class="league-origin-wrapper">', unsafe_allow_html=True)
-selected_league_origin = st.sidebar.pills(
-    "League Origin",
-    options=["All", "Premier League", "Other Leagues"],
-    default="Premier League",
-    key="pills_league_origin_gr",
-    label_visibility="collapsed"
-)
-st.sidebar.markdown('</div>', unsafe_allow_html=True)
-
-
-if selected_pl_pos and len(selected_pl_pos) == len(all_pl_pos):
-    play_pos_mask = df['Play Pos'].isin(selected_pl_pos) | df['Play Pos'].isna()
-else:
-    play_pos_mask = df['Play Pos'].isin(selected_pl_pos if selected_pl_pos else [])
-
-if selected_league_origin == "Premier League":
-    league_mask = (df['league_status'] == "Premier League")
-elif selected_league_origin == "Other Leagues":
-    league_mask = (df['league_status'] == "Other Leagues")
-else:
-    league_mask = pd.Series([True] * len(df), index=df.index)
-
-mask = (
-    (df['av_rating'] > 0) &
-    df['element_type'].isin(selected_positions if selected_positions else []) &
-    df['team_short_name'].isin(selected_teams  if selected_teams  else []) &
-    play_pos_mask &
-    league_mask &
-    (df['av_rating']           >= f_rating[0])   & (df['av_rating']           <= f_rating[1]) &
-    (df['matches_played']      >= f_matches[0])  & (df['matches_played']      <= f_matches[1]) &
-    (df['60_min']              >= f_60min[0])    & (df['60_min']              <= f_60min[1]) &
-    (df['now_cost']            >= f_cost[0])     & (df['now_cost']            <= f_cost[1]) &
-    (df['selected_by_percent'] >= f_selected[0]) & (df['selected_by_percent'] <= f_selected[1]) &
-    (df['transfer_activity_pct'] >= f_activity[0]) & (df['transfer_activity_pct'] <= f_activity[1]) &
-    (df['avg_mins']            >= f_avg_mins[0]) & (df['avg_mins']            <= f_avg_mins[1]) &
-    (df['full_name'].str.contains(search_name, case=False, na=False))
-)
-plot_df = df[mask].copy()
-
-
-POSITION_COLOR_MAP = {
-    "GK":  "#E5A823",  # Deep Amber Gold
-    "DEF": "#00A3E0",  # Ocean Cyan
-    "MID": "#00B359",  # Rich Emerald
-    "FW":  "#D92552"   # Deep Crimson
-}
-
-
-def get_smart_labels(dataframe, x_col='rating_sqrt', y_col='xGI_sqrt', size_col='size_for_plot', name_col='web_name', dist_threshold=0.040):
-    """
-    Гібридна система смарт-підписів:
-    1. Гравці з найбільшими кружечками (розмір >= 45, тобто топ за вибором та хвилинами) підписуються ЗАВЖДИ.
-    2. Інші гравці підписуються, якщо вони не розташовані у надто щільному скупченні біля вже підписаного більшого кружечка.
-    3. Дозволяється легке/помірне накладання, але усуваються сильні нагромадження тексту.
-    """
-    if dataframe.empty:
-        return []
-
-    temp_df = dataframe[[x_col, y_col, size_col, name_col]].copy()
-
-    x_range = temp_df[x_col].max() - temp_df[x_col].min()
-    y_range = temp_df[y_col].max() - temp_df[y_col].min()
-    if x_range == 0: x_range = 1.0
-    if y_range == 0: y_range = 1.0
-
-    sorted_df = temp_df.sort_values(by=size_col, ascending=False)
-
-    labeled_points = []
-    label_results = {}
-
-    for idx, row in sorted_df.iterrows():
-        nx = row[x_col] / x_range
-        ny = row[y_col] / y_range
-        size = row[size_col]
-        name = str(row[name_col]) if pd.notna(row[name_col]) else ""
-
-        if size >= 45:
-            label_results[idx] = name
-            labeled_points.append((nx, ny, size))
+@st.cache_data(ttl=180)
+def load_xgi_windows() -> dict:
+    try:
+        r = requests.get(f"{API_BASE}/fpl_xgi_rating_windows", timeout=15)
+        if r.ok:
+            return r.json()
+    except Exception:
+        pass
+    local_p = os.path.join(LOCAL_STREAMLIT_DIR, "fpl_xgi_rating_windows.json")
+    if os.path.exists(local_p):
+        try:
+            with open(local_p, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
+    return {}
+
+
+@st.cache_data(ttl=120)
+def load_my_team_ids(entry_id: int) -> list[int]:
+    try:
+        r = requests.get(f"{API_BASE}/fpl_my_team/{entry_id}", timeout=10)
+        if r.ok:
+            data = r.json() or {}
+            picks = data.get("picks") or []
+            return [int(p["element"]) for p in picks if p.get("element")]
+    except Exception:
+        pass
+    return []
+
+
+def _synthesize_fallback_windows(df: pd.DataFrame) -> dict:
+    """Fallback if API windows json is temporarily unavailable: builds 1Y & 6M from fpl_players."""
+    wins = {"1y": {"all": {}, "pl": {}}, "6m": {"all": {}, "pl": {}}}
+    for _, r in df.iterrows():
+        pid = _safe_int(r.get("id"))
+        if pid <= 0:
             continue
-
-        is_crowded = False
-        for lx, ly, lsize in labeled_points:
-            dist = ((nx - lx)**2 + (ny - ly)**2) ** 0.5
-            if dist < dist_threshold:
-                is_crowded = True
-                break
-
-        if not is_crowded:
-            label_results[idx] = name
-            labeled_points.append((nx, ny, size))
-        else:
-            label_results[idx] = ""
-
-    return [label_results.get(i, "") for i in dataframe.index]
-
-
-if not plot_df.empty:
-    plot_df['p_selected'] = plot_df['selected_by_percent'].rank(pct=True)
-    plot_df['p_avgmins'] = plot_df['avg_mins'].rank(pct=True)
-
-    plot_df['combined_rank'] = (plot_df['p_selected'] + plot_df['p_avgmins']) / 2
-
-    plot_df['size_for_plot'] = (plot_df['combined_rank'] ** 2) * 100 + 10
-
-    plot_df['rating_sqrt'] = plot_df['av_rating'] ** 0.5
-    plot_df['xGI_sqrt'] = plot_df['xGI_norm'] ** 0.5
-
-    plot_df['label_text'] = get_smart_labels(plot_df, 'rating_sqrt', 'xGI_sqrt', 'size_for_plot', 'web_name', 0.040)
-
-
-    st.subheader(f"xGI vs Rating — 12-Month Performance (Players: {len(plot_df)})", anchor=False)
-
-    fig = px.scatter(
-        plot_df,
-        x="rating_sqrt",
-        y="xGI_sqrt",
-        color="element_type",
-        color_discrete_map=POSITION_COLOR_MAP,
-        symbol="league_status",
-        symbol_map={"Premier League": "circle", "Other Leagues": "diamond"},
-        size="size_for_plot",
-        hover_name="full_name",
-        hover_data={
-            "element_type": True,
-            "team_short_name": True,
-            "league_status": True,
-            "now_cost": ":.1f",
-            "av_rating": ":.2f",
-            "xGI_norm": ":.2f",
-            "avg_mins": ":.0f",
-            "selected_by_percent": ":.1f",
-            "web_name": False,
-            "matches_played": False,
-            "size_for_plot": False,
-            "combined_rank": False,
-            "rating_sqrt": False,
-            "xGI_sqrt": False,
-            "label_text": False
-        },
-        text="label_text",
-        labels={
-            "rating_sqrt": "Average Rating",
-            "xGI_sqrt": "Expected Goal Involvement",
-            "element_type": "Position",
-            "team_short_name": "Team",
-            "league_status": "League Origin",
-            "now_cost": "Price",
-            "av_rating": "Rating",
-            "xGI_norm": "xGI",
-            "avg_mins": "AvMins",
-            "selected_by_percent": "Sel %"
-        },
-        template="plotly_dark",
-        size_max=20
-    )
-
-    fig.update_traces(
-        textposition='bottom center',
-        textfont=dict(size=10),
-        marker=dict(opacity=0.75, line=dict(width=0.8, color='white'))
-    )
+        is_other = bool(r.get("is_other_league", False))
+        pl_pct = 0 if is_other else 100
+        rv = round(_safe_float(r.get("av_rating")), 2)
+        xgi = round(_safe_float(r.get("xGI_norm")), 2)
+        mins = _safe_int(r.get("min_played"))
+        mp = _safe_int(r.get("matches_played"))
+        if rv > 0 and mins > 0:
+            rec = [
+                rv, xgi, round(_safe_float(r.get("xG_90")), 2), round(_safe_float(r.get("xA_90")), 2),
+                _safe_int(r.get("goals")), _safe_int(r.get("assists")),
+                mins, max(1, mp), round(_safe_float(r.get("avg_mins")), 1), pl_pct,
+            ]
+            wins["1y"]["all"][str(pid)] = rec
+            if not is_other:
+                wins["1y"]["pl"][str(pid)] = rec
+        rv2 = round(_safe_float(r.get("av_rating_h2")), 2)
+        xgi2 = round(_safe_float(r.get("xGI_norm_h2")), 2)
+        mins2 = _safe_int(r.get("min_played_h2"))
+        mp2 = _safe_int(r.get("matches_played_h2"))
+        if rv2 > 0 and mins2 > 0:
+            rec2 = [
+                rv2, xgi2, round(_safe_float(r.get("xG_90_h2")), 2), round(_safe_float(r.get("xA_90_h2")), 2),
+                0, 0, mins2, max(1, mp2), round(_safe_float(r.get("avg_mins_h2")), 1), pl_pct,
+            ]
+            wins["6m"]["all"][str(pid)] = rec2
+            if not is_other:
+                wins["6m"]["pl"][str(pid)] = rec2
+    return wins
 
 
-    r_start = 6.40
-    r_min, r_max = plot_df['av_rating'].min(), plot_df['av_rating'].max()
-    if pd.isna(r_max) or r_max < r_start:
-        r_max = 10.0
-    r_end = np.ceil(r_max * 10) / 10
-    if r_end < r_start: r_end = r_start + 0.5
-    r_ticks = np.arange(6.4, r_end + 0.05, 0.1).round(1)
+def build_bundle(
+    df: pd.DataFrame,
+    teams_meta: dict[str, dict],
+    win_data: dict,
+    meta: dict,
+    my_team_ids: list[int],
+) -> dict:
+    players_list: list[dict] = []
+    for _, r in df.iterrows():
+        pid = _safe_int(r.get("id"))
+        if pid <= 0:
+            continue
+        pos = _safe_str(r.get("element_type"), "MID")
+        ppos = _safe_str(r.get("Play Pos"), pos)
+        team = _safe_str(r.get("team_short_name"), "")
+        if not team:
+            continue
+        players_list.append({
+            "id": pid,
+            "name": _safe_str(r.get("web_name"), _safe_str(r.get("full_name"), str(pid))),
+            "full": _safe_str(r.get("full_name"), _safe_str(r.get("web_name"), str(pid))),
+            "team": team,
+            "pos": pos,
+            "ppos": ppos,
+            "cost": round(_safe_float(r.get("now_cost")), 1),
+            "pts": _safe_int(r.get("total_points")),
+            "all": round(_safe_float(r.get("selected_by_percent")), 1),
+            "t10k": round(_safe_float(r.get("top_10k")), 1),
+            "t100k": round(_safe_float(r.get("top_100k")), 1),
+            "in24": _safe_int(r.get("transfers_in_24")),
+            "out24": _safe_int(r.get("transfers_out_24")),
+            "other": bool(r.get("is_other_league", False)),
+        })
 
-    mins_col = 'min_played' if 'min_played' in plot_df.columns else ('min_played_1y' if 'min_played_1y' in plot_df.columns else 'avg_mins')
-    df_200 = plot_df[plot_df[mins_col] > 200]
-    max_xgi_200 = df_200['xGI_norm'].max() if not df_200.empty else plot_df['xGI_norm'].max()
-
-    if pd.isna(max_xgi_200) or max_xgi_200 == 0:
-        x_cap = 1.0
-    elif max_xgi_200 > 1.05:
-        x_cap = np.ceil(max_xgi_200 * 10) / 10
-    else:
-        x_cap = min(1.05, max(0.2, np.ceil(max_xgi_200 * 10) / 10))
-
-    x_start = max(0.0, np.floor(plot_df['xGI_norm'].min() * 10) / 10)
-    x_end = x_cap
-    if x_end <= x_start: x_end = x_start + 0.1
-    x_ticks = np.arange(x_start, x_end + 0.05, 0.1).round(1)
-
-    fig.update_layout(
-        height=800,
-        margin=dict(l=0, r=0, t=40, b=0),
-        xaxis=dict(
-            title="Average Rating",
-            gridcolor='rgba(255,255,255,0.1)',
-            tickmode='array',
-            tickvals=r_ticks ** 0.5,
-            ticktext=r_ticks,
-            range=[r_start ** 0.5, (r_end + 0.02) ** 0.5]
-        ),
-        yaxis=dict(
-            title="Expected Goal Involvement",
-            gridcolor='rgba(255,255,255,0.1)',
-            tickmode='array',
-            tickvals=x_ticks ** 0.5,
-            ticktext=x_ticks,
-            range=[x_start ** 0.5, (x_end + 0.02) ** 0.5]
-        ),
-        legend_title_text='',
-        legend=dict(
-            yanchor="top",
-            y=0.99,
-            xanchor="left",
-            x=0.01,
-            bgcolor="rgba(0,0,0,0.5)"
-        )
-    )
-
-    st.plotly_chart(fig, width="stretch")
+    windows = (win_data or {}).get("windows") or _synthesize_fallback_windows(df)
+    return {
+        "players": players_list,
+        "teams": teams_meta,
+        "windows": windows,
+        "season_start": (win_data or {}).get("season_start") or "",
+        "my_team_ids": my_team_ids,
+        "updated_at": _format_updated_ts(meta.get("scraped_at")) or "—",
+        "pl_icon": PL_ICON_URI,
+    }
 
 
-    has_h2_rating = (df['av_rating_h2'] > 0) if 'av_rating_h2' in df.columns else (df['av_rating'] > 0)
-    mask_h2 = mask & has_h2_rating
-    plot_df_h2 = df[mask_h2].copy()
+HTML_TEMPLATE = r"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  :root {
+    --bg: #ffffff;
+    --card: #ffffff;
+    --card-2: #f1f4f9;
+    --border: rgba(49, 51, 63, 0.16);
+    --text: #1e293b;
+    --muted: #555867;
+    --primary: #0284c7;
+    --primary-fg: #ffffff;
+    --primary-soft: rgba(2, 132, 199, 0.12);
+    --green: #059669;
+    --green-soft: rgba(5, 150, 105, 0.13);
+    --amber: #b45309;
+    --amber-soft: rgba(180, 83, 9, 0.13);
+    --red: #be123c;
+    --red-soft: rgba(190, 18, 60, 0.13);
+    --shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: transparent;
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 13px;
+    line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+  }
+  .tabular { font-variant-numeric: tabular-nums; }
+  .shell {
+    max-width: 1560px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-bottom: 14px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+  }
 
-    if not plot_df_h2.empty:
-        plot_df_h2['p_selected'] = plot_df_h2['selected_by_percent'].rank(pct=True)
-        plot_df_h2['p_avgmins'] = plot_df_h2['avg_mins_h2'].rank(pct=True) if 'avg_mins_h2' in plot_df_h2.columns else plot_df_h2['avg_mins'].rank(pct=True)
-        plot_df_h2['combined_rank'] = (plot_df_h2['p_selected'] + plot_df_h2['p_avgmins']) / 2
-        plot_df_h2['size_for_plot'] = (plot_df_h2['combined_rank'] ** 2) * 100 + 10
+  /* Top Header Nav Bar */
+  .nav-bar {
+    padding: 8px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .nav-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+  }
+  .pl-emblem {
+    width: 24px;
+    height: 24px;
+    display: inline-block;
+    background-color: var(--text);
+    -webkit-mask-size: contain;
+    mask-size: contain;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-position: center;
+    mask-position: center;
+    flex-shrink: 0;
+  }
+  .nav-title {
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: -0.015em;
+    color: var(--text);
+    white-space: nowrap;
+  }
+  .nav-count-pill {
+    font-size: 11px;
+    font-weight: 800;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .upd-meta {
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .upd-meta b { color: var(--text); font-weight: 700; }
 
-        plot_df_h2['rating_sqrt'] = plot_df_h2['av_rating_h2'] ** 0.5
-        plot_df_h2['xGI_sqrt'] = plot_df_h2['xGI_norm_h2'] ** 0.5
+  /* Controls Toolbar */
+  .toolbar {
+    padding: 9px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .ctrl-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 7px 12px;
+  }
+  .ctrl-grp {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .lbl {
+    font-size: 10.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .seg {
+    display: inline-flex;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 2px;
+    gap: 2px;
+    flex-wrap: nowrap;
+  }
+  .seg button {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 7px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.14s ease;
+    line-height: 1.3;
+  }
+  .seg button:hover { color: var(--text); }
+  .seg button.active {
+    background: var(--primary);
+    color: var(--primary-fg);
+  }
+  .pill-btn {
+    border: 1px solid var(--border);
+    background: var(--card-2);
+    color: var(--muted);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: all 0.14s ease;
+    line-height: 1.3;
+  }
+  .pill-btn:hover { color: var(--text); border-color: var(--primary); }
+  .pill-btn.active {
+    background: var(--primary);
+    color: var(--primary-fg);
+    border-color: var(--primary);
+  }
+  .pill-btn.clean-on {
+    background: var(--green-soft);
+    color: var(--green);
+    border-color: rgba(5, 150, 105, 0.35);
+  }
+  .pill-btn.myteam-on {
+    background: var(--amber-soft);
+    color: var(--amber);
+    border-color: rgba(217, 119, 6, 0.45);
+  }
+  .inp, .sel {
+    border: 1px solid var(--border);
+    background: var(--card-2);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 12.2px;
+    font-weight: 600;
+    padding: 5px 9px;
+    border-radius: 8px;
+    outline: none;
+  }
+  .inp:focus, .sel:focus { border-color: var(--primary); }
+  .inp-search { width: 185px; }
 
-        plot_df_h2['label_text'] = get_smart_labels(plot_df_h2, 'rating_sqrt', 'xGI_sqrt', 'size_for_plot', 'web_name', 0.040)
+  /* Collapsible More Filters */
+  .more-box {
+    border-top: 1px dashed var(--border);
+    padding-top: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .ppos-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .ppos-pill {
+    border: 1px solid var(--border);
+    background: var(--card-2);
+    color: var(--muted);
+    font-family: inherit;
+    font-size: 10.8px;
+    font-weight: 700;
+    padding: 2.5px 7px;
+    border-radius: 6px;
+    cursor: pointer;
+    line-height: 1.3;
+  }
+  .ppos-pill.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: var(--primary-fg);
+  }
+  .sliders-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+    gap: 8px 14px;
+    align-items: center;
+  }
+  .flt-box {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 9px;
+  }
+  .flt-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 10.8px;
+    font-weight: 700;
+    color: var(--muted);
+  }
+  .flt-top b { color: var(--primary); font-weight: 800; }
+  .flt-range {
+    width: 100%;
+    accent-color: var(--primary);
+    cursor: pointer;
+    height: 16px;
+  }
+  .price-pair {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .price-pair input[type="number"] {
+    width: 66px;
+    padding: 3px 6px;
+    font-size: 11.5px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
+    font-weight: 700;
+  }
 
-        st.markdown("<br><hr>", unsafe_allow_html=True)
-        st.subheader(f"xGI vs Rating — 6-Month Performance (Players: {len(plot_df_h2)})", anchor=False)
+  /* Chart Card */
+  .chart-card { overflow: hidden; }
+  .section-hdr {
+    padding: 9px 12px;
+    font-size: 11.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    background: var(--card-2);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .chart-legend {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 14px;
+    flex-wrap: wrap;
+    padding: 7px 12px 0;
+    font-size: 11.2px;
+    font-weight: 700;
+    color: var(--muted);
+  }
+  .leg-items {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+  }
+  .leg-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .leg-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 999px;
+    display: inline-block;
+    flex-shrink: 0;
+  }
+  .leg-diam {
+    width: 8px;
+    height: 8px;
+    transform: rotate(45deg);
+    display: inline-block;
+    border: 1.5px solid var(--muted);
+    flex-shrink: 0;
+  }
+  .chart-body {
+    padding: 4px 10px 10px;
+    position: relative;
+  }
+  .xg-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+    overflow: visible;
+    user-select: none;
+  }
+  .xg-pt { cursor: pointer; transition: opacity 0.12s ease; }
+  .xg-tip {
+    display: none;
+    position: absolute;
+    z-index: 40;
+    pointer-events: none;
+    min-width: 225px;
+    max-width: 280px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 9px 11px;
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.24);
+    font-size: 11.5px;
+    line-height: 1.38;
+    color: var(--text);
+  }
+  .xg-tip-hdr {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding-bottom: 6px;
+    margin-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+  }
+  .xg-tip-name { font-weight: 800; font-size: 12.8px; line-height: 1.2; }
+  .xg-tip-sub { font-size: 10.5px; color: var(--muted); font-weight: 600; margin-top: 1px; }
+  .xg-tip-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 10px;
+  }
+  .xg-tip-kv {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+  }
+  .xg-tip-k { color: var(--muted); font-weight: 600; font-size: 10.8px; }
+  .xg-tip-v { font-weight: 800; font-size: 11.5px; }
+  .xg-tip-foot {
+    margin-top: 6px;
+    padding-top: 5px;
+    border-top: 1px dashed var(--border);
+    display: flex;
+    justify-content: space-between;
+    font-size: 10.8px;
+    color: var(--muted);
+    font-weight: 600;
+  }
 
-        fig_h2 = px.scatter(
-            plot_df_h2,
-            x="rating_sqrt",
-            y="xGI_sqrt",
-            color="element_type",
-            color_discrete_map=POSITION_COLOR_MAP,
-            symbol="league_status",
-            symbol_map={"Premier League": "circle", "Other Leagues": "diamond"},
-            size="size_for_plot",
-            hover_name="full_name",
-            hover_data={
-                "element_type": True,
-                "team_short_name": True,
-                "league_status": True,
-                "now_cost": ":.1f",
-                "av_rating_h2": ":.2f",
-                "xGI_norm_h2": ":.2f",
-                "avg_mins_h2": ":.0f",
-                "top_100k": ":.1f",
-                "web_name": False,
-                "matches_played_h2": False,
-                "size_for_plot": False,
-                "combined_rank": False,
-                "rating_sqrt": False,
-                "xGI_sqrt": False,
-                "label_text": False
-            },
-            text="label_text",
-            labels={
-                "rating_sqrt": "Average Rating (6M)",
-                "xGI_sqrt": "Expected Goal Involvement (6M)",
-                "element_type": "Position",
-                "team_short_name": "Team",
-                "league_status": "League Origin",
-                "now_cost": "Price",
-                "av_rating_h2": "Rating (6M)",
-                "xGI_norm_h2": "xGI (6M)",
-                "avg_mins_h2": "AvMins (6M)",
-                "top_100k": "Top 100K %"
-            },
-            template="plotly_dark",
-            size_max=20
-        )
+  /* Pinned banner */
+  .pin-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 10px;
+    margin: 4px 12px 0;
+    border-radius: 8px;
+    background: var(--primary-soft);
+    border: 1px solid rgba(2, 132, 199, 0.30);
+    font-size: 11.5px;
+    font-weight: 700;
+  }
 
-        fig_h2.update_traces(
-            textposition='bottom center',
-            textfont=dict(size=10),
-            marker=dict(opacity=0.75, line=dict(width=0.8, color='white'))
-        )
+  /* Compact Position Table */
+  .tbl-card { overflow: hidden; }
+  .tbl-wrap { width: 100%; overflow-x: auto; }
+  table.xg-tbl {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+  table.xg-tbl th, table.xg-tbl td {
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    white-space: nowrap;
+  }
+  table.xg-tbl thead th {
+    background: var(--card-2);
+    font-size: 10.8px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.035em;
+    color: var(--muted);
+    user-select: none;
+  }
+  table.xg-tbl thead th.sortable { cursor: pointer; }
+  table.xg-tbl thead th.sortable:hover { color: var(--primary); }
+  table.xg-tbl th.ctr, table.xg-tbl td.ctr { text-align: center; }
+  table.xg-tbl th.num, table.xg-tbl td.num { text-align: right; }
+  table.xg-tbl tbody tr { cursor: pointer; transition: background 0.12s ease; }
+  table.xg-tbl tbody tr:hover { background: var(--card-2); }
+  table.xg-tbl tbody tr.is-pinned { background: var(--primary-soft); }
+  table.xg-tbl tbody tr.is-myteam { background: rgba(2, 132, 199, 0.055); }
+  .p-cell { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .crest-ico { position: relative; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .crest-img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .team-dot { width: 9px; height: 9px; border-radius: 999px; display: inline-block; }
+  .p-meta { display: flex; flex-direction: column; min-width: 0; }
+  .p-name { font-weight: 700; display: inline-flex; align-items: center; gap: 5px; }
+  .p-sub { font-size: 10.6px; color: var(--muted); font-weight: 600; }
 
-        r_start2 = 6.40
-        r_min2, r_max2 = plot_df_h2['av_rating_h2'].min(), plot_df_h2['av_rating_h2'].max()
-        if pd.isna(r_max2) or r_max2 < r_start2:
-            r_max2 = 10.0
-        r_end2 = np.ceil(r_max2 * 10) / 10
-        if r_end2 < r_start2: r_end2 = r_start2 + 0.5
-        r_ticks2 = np.arange(6.4, r_end2 + 0.05, 0.1).round(1)
+  .pos-badge {
+    font-size: 9.5px;
+    font-weight: 800;
+    padding: 1px 6px;
+    border-radius: 5px;
+    color: #fff;
+    line-height: 1.3;
+  }
+  .badge-pl {
+    font-size: 9.2px;
+    font-weight: 800;
+    padding: 0.5px 5px;
+    border-radius: 999px;
+    background: var(--amber-soft);
+    color: var(--amber);
+    border: 1px solid rgba(217, 119, 6, 0.30);
+  }
+  .badge-you {
+    font-size: 9.2px;
+    font-weight: 800;
+    padding: 0.5px 5px;
+    border-radius: 999px;
+    background: var(--primary);
+    color: var(--primary-fg);
+  }
+  .empty-box { padding: 30px 16px; text-align: center; color: var(--muted); font-size: 13px; }
+  .tbl-more {
+    padding: 8px 12px;
+    text-align: center;
+    background: var(--card-2);
+    border-top: 1px solid var(--border);
+  }
 
-        mins_col2 = 'min_played_h2' if 'min_played_h2' in plot_df_h2.columns else ('min_played' if 'min_played' in plot_df_h2.columns else 'avg_mins_h2')
-        df_200_2 = plot_df_h2[plot_df_h2[mins_col2] > 200]
-        max_xgi_200_2 = df_200_2['xGI_norm_h2'].max() if not df_200_2.empty else plot_df_h2['xGI_norm_h2'].max()
+  .c-primary { color: var(--primary); }
+  .c-green { color: var(--green); }
+  .c-amber { color: var(--amber); }
+  .c-red { color: var(--red); }
+  .c-muted { color: var(--muted); }
 
-        if pd.isna(max_xgi_200_2) or max_xgi_200_2 == 0:
-            x_cap2 = 1.0
-        elif max_xgi_200_2 > 1.05:
-            x_cap2 = np.ceil(max_xgi_200_2 * 10) / 10
-        else:
-            x_cap2 = min(1.05, max(0.2, np.ceil(max_xgi_200_2 * 10) / 10))
+  @media (max-width: 640px) {
+    .hide-sm { display: none !important; }
+    .nav-bar { padding: 7px 10px; gap: 6px; }
+    .nav-title { font-size: 14px; }
+    .pl-emblem { width: 20px; height: 20px; }
+    .upd-meta { font-size: 10.8px; }
+    .toolbar { padding: 7px 9px; gap: 6px; }
+    .seg button { padding: 3.5px 6.5px; font-size: 10.6px; }
+    .pill-btn { padding: 3.5px 7px; font-size: 10.8px; }
+    .inp-search { width: 100%; flex: 1 1 130px; min-width: 0; font-size: 11.2px; padding: 4px 7px; }
+    .sel { font-size: 11.2px; padding: 4px 6px; }
+    .chart-legend { padding: 6px 8px 0; font-size: 10px; }
+    .chart-body { padding: 2px 4px 6px; }
+    .xg-tip { min-width: 190px; max-width: 235px; padding: 7px 9px; font-size: 10.5px; }
+    table.xg-tbl th, table.xg-tbl td { padding: 5px 4px; font-size: 11px; }
+    table.xg-tbl th:first-child, table.xg-tbl td:first-child { padding-left: 7px; }
+    table.xg-tbl th:last-child, table.xg-tbl td:last-child { padding-right: 7px; }
+    .p-cell { gap: 5px; }
+    .crest-ico { width: 16px !important; height: 16px !important; }
+    .p-name { font-size: 11.2px; }
+    .p-sub { font-size: 9.5px; }
+  }
+</style>
+</head>
+<body>
+  <div id="app" class="shell"></div>
+  <script>
+    const DATA = __BUNDLE_JSON__;
+    const PLAYERS = DATA.players || [];
+    const PMAP = Object.fromEntries(PLAYERS.map(p => [p.id, p]));
+    const TEAMS = DATA.teams || {};
+    const WINDOWS = DATA.windows || {};
+    const MY_TEAM_SET = new Set((DATA.my_team_ids || []).map(Number));
 
-        x_start2 = max(0.0, np.floor(plot_df_h2['xGI_norm_h2'].min() * 10) / 10)
-        x_end2 = x_cap2
-        if x_end2 <= x_start2: x_end2 = x_start2 + 0.1
-        x_ticks2 = np.arange(x_start2, x_end2 + 0.05, 0.1).round(1)
+    const POS_COLORS = {
+      GK: "#d97706",
+      DEF: "#0284c7",
+      MID: "#059669",
+      FW: "#e11d48",
+    };
 
-        fig_h2.update_layout(
-            height=800,
-            margin=dict(l=0, r=0, t=40, b=0),
-            xaxis=dict(
-                title="Average Rating (6 Months)",
-                gridcolor='rgba(255,255,255,0.1)',
-                tickmode='array',
-                tickvals=r_ticks2 ** 0.5,
-                ticktext=r_ticks2,
-                range=[r_start2 ** 0.5, (r_end2 + 0.02) ** 0.5]
-            ),
-            yaxis=dict(
-                title="Expected Goal Involvement (6 Months)",
-                gridcolor='rgba(255,255,255,0.1)',
-                tickmode='array',
-                tickvals=x_ticks2 ** 0.5,
-                ticktext=x_ticks2,
-                range=[x_start2 ** 0.5, (x_end2 + 0.02) ** 0.5]
-            ),
-            legend_title_text='',
-            legend=dict(
-                yanchor="top", y=0.99, xanchor="left", x=0.01,
-                bgcolor="rgba(0,0,0,0.5)"
-            )
-        )
+    const TIMEFRAMES = [
+      { key: "season", label: "This Season", short: "Season" },
+      { key: "3m",     label: "3M",          short: "3M" },
+      { key: "6m",     label: "6M",          short: "6M" },
+      { key: "1y",     label: "1Y",          short: "1Y" },
+      { key: "2y",     label: "2Y",          short: "2Y" },
+      { key: "3y",     label: "3Y",          short: "3Y" },
+    ];
 
-        st.plotly_chart(fig_h2, width="stretch")
+    const AUTO_MIN_MINS = {
+      "3m": 270,
+      "season": 360,
+      "6m": 360,
+      "1y": 450,
+      "2y": 720,
+      "3y": 900,
+    };
+    const AUTO_MIN_AVG = 30;
 
-else:
-    st.warning("Немає даних для обраних фільтрів.")
+    const ALL_PPOS = [...new Set(PLAYERS.map(p => p.ppos).filter(Boolean))];
+    const PPOS_ORDER = ["GK", "CB", "RB", "LB", "DM", "CM", "RM", "LM", "AM", "RW", "LW", "SS", "CF"];
+    const SORTED_PPOS = PPOS_ORDER.filter(x => ALL_PPOS.includes(x)).concat(
+      ALL_PPOS.filter(x => !PPOS_ORDER.includes(x)).sort()
+    );
+
+    const COST_MIN = PLAYERS.length ? Math.floor(Math.min(...PLAYERS.map(p => p.cost)) * 10) / 10 : 3.5;
+    const COST_MAX = PLAYERS.length ? Math.ceil(Math.max(...PLAYERS.map(p => p.cost)) * 10) / 10 : 16.0;
+
+    const STORE_KEY = "fpl_xgi_rating_ui_v1";
+    const ui = {
+      isLight: true,
+      themeSig: "",
+      tf: "1y",           // season | 3m | 6m | 1y | 2y | 3y
+      scope: "all",       // all | pl
+      origin: "all",      // all | pl50 | other50
+      autoClean: true,
+      minMins: AUTO_MIN_MINS["1y"],
+      minAvg: AUTO_MIN_AVG,
+      scale: "linear",    // linear | sqrt
+      posGrp: "outfield", // outfield | ALL | GK | DEF | MID | FW
+      club: "ALL",
+      search: "",
+      onlyMyTeam: false,
+      showMore: false,
+      selPpos: [...SORTED_PPOS],
+      costMin: COST_MIN,
+      costMax: COST_MAX,
+      minOwn100k: 0,
+      labelMode: "smart", // smart | all | top
+      pinnedId: null,
+      tblPos: "ALL",      // ALL | FW | MID | DEF | GK
+      tblSort: "xgi",
+      tblAsc: false,
+      tblLimit: 60,
+    };
+
+    (function loadUi() {
+      try {
+        const raw = window.sessionStorage.getItem(STORE_KEY);
+        if (!raw) return;
+        const s = JSON.parse(raw);
+        if (!s || typeof s !== "object") return;
+        if (TIMEFRAMES.some(t => t.key === s.tf)) ui.tf = s.tf;
+        if (s.scope === "all" || s.scope === "pl") ui.scope = s.scope;
+        if (["all", "pl50", "other50"].includes(s.origin)) ui.origin = s.origin;
+        if (typeof s.autoClean === "boolean") ui.autoClean = s.autoClean;
+        if (Number.isFinite(Number(s.minMins))) ui.minMins = Math.max(0, Number(s.minMins));
+        if (Number.isFinite(Number(s.minAvg))) ui.minAvg = Math.max(0, Number(s.minAvg));
+        if (s.scale === "linear" || s.scale === "sqrt") ui.scale = s.scale;
+        if (["outfield", "ALL", "GK", "DEF", "MID", "FW"].includes(s.posGrp)) ui.posGrp = s.posGrp;
+        if (typeof s.club === "string") ui.club = s.club;
+        if (typeof s.search === "string") ui.search = s.search;
+        if (typeof s.onlyMyTeam === "boolean") ui.onlyMyTeam = s.onlyMyTeam;
+        if (typeof s.showMore === "boolean") ui.showMore = s.showMore;
+        if (Array.isArray(s.selPpos)) ui.selPpos = s.selPpos.filter(x => SORTED_PPOS.includes(x));
+        if (Number.isFinite(Number(s.costMin))) ui.costMin = Number(s.costMin);
+        if (Number.isFinite(Number(s.costMax))) ui.costMax = Number(s.costMax);
+        if (Number.isFinite(Number(s.minOwn100k))) ui.minOwn100k = Number(s.minOwn100k);
+        if (["smart", "all", "top"].includes(s.labelMode)) ui.labelMode = s.labelMode;
+        if (["ALL", "FW", "MID", "DEF", "GK"].includes(s.tblPos)) ui.tblPos = s.tblPos;
+        if (typeof s.tblSort === "string") ui.tblSort = s.tblSort;
+        if (typeof s.tblAsc === "boolean") ui.tblAsc = s.tblAsc;
+      } catch (_) {}
+    })();
+
+    function saveUi() {
+      try {
+        window.sessionStorage.setItem(STORE_KEY, JSON.stringify({
+          tf: ui.tf, scope: ui.scope, origin: ui.origin, autoClean: ui.autoClean,
+          minMins: ui.minMins, minAvg: ui.minAvg, scale: ui.scale, posGrp: ui.posGrp,
+          club: ui.club, search: ui.search, onlyMyTeam: ui.onlyMyTeam, showMore: ui.showMore,
+          selPpos: ui.selPpos, costMin: ui.costMin, costMax: ui.costMax, minOwn100k: ui.minOwn100k,
+          labelMode: ui.labelMode, tblPos: ui.tblPos, tblSort: ui.tblSort, tblAsc: ui.tblAsc,
+        }));
+      } catch (_) {}
+    }
+
+    function esc(s) {
+      return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+    function fmtNum(n) { return Math.round(Number(n || 0)).toLocaleString("en-US"); }
+
+    function parseRgba(str) {
+      const m = String(str || "").match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([0-9.]+))?\)/i);
+      if (!m) return null;
+      return [parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3], 10), m[4] !== undefined ? parseFloat(m[4]) : 1];
+    }
+    function detectParentTheme() {
+      let bgRgb = null, textRgb = null, secRgb = null;
+      try {
+        const doc = window.parent && window.parent.document;
+        if (doc) {
+          for (const el of [
+            doc.querySelector('[data-testid="stMain"]'),
+            doc.querySelector('[data-testid="stApp"]'),
+            doc.querySelector('[data-testid="stAppViewContainer"]'),
+            doc.body,
+          ]) {
+            if (!el) continue;
+            const cs = window.parent.getComputedStyle(el);
+            const parsed = parseRgba(cs.backgroundColor);
+            if (parsed && parsed[3] >= 0.1) {
+              bgRgb = parsed;
+              textRgb = parseRgba(cs.color);
+              break;
+            }
+          }
+          const sb = doc.querySelector('[data-testid="stSidebar"] > div') || doc.querySelector('[data-testid="stSidebar"]');
+          if (sb) {
+            const pSb = parseRgba(window.parent.getComputedStyle(sb).backgroundColor);
+            if (pSb && pSb[3] >= 0.1) secRgb = pSb;
+          }
+        }
+      } catch (_) {}
+      let isLight;
+      if (bgRgb) {
+        const lum = (0.299 * bgRgb[0] + 0.587 * bgRgb[1] + 0.114 * bgRgb[2]) / 255;
+        isLight = lum > 0.55;
+      } else {
+        isLight = !(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      }
+      const bgStr = bgRgb ? `rgb(${bgRgb[0]},${bgRgb[1]},${bgRgb[2]})` : (isLight ? "#ffffff" : "#0e1117");
+      const textStr = textRgb ? `rgb(${textRgb[0]},${textRgb[1]},${textRgb[2]})` : (isLight ? "#1e293b" : "#fafafa");
+      const secStr = secRgb ? `rgb(${secRgb[0]},${secRgb[1]},${secRgb[2]})` : (isLight ? "#f1f4f9" : "#262730");
+      return { isLight, bgStr, textStr, secStr, sig: `${isLight}|${bgStr}|${secStr}` };
+    }
+    function applyTheme(shouldRerender = true) {
+      const info = detectParentTheme();
+      const changed = info.sig !== ui.themeSig;
+      ui.themeSig = info.sig;
+      ui.isLight = info.isLight;
+
+      const r = document.documentElement.style;
+      r.setProperty("--bg", info.bgStr);
+      r.setProperty("--text", info.textStr);
+      r.setProperty("--card-2", info.secStr);
+      r.setProperty("--card", info.isLight ? "#ffffff" : "#161b26");
+      r.setProperty("--border", info.isLight ? "rgba(49, 51, 63, 0.16)" : "rgba(250, 250, 250, 0.16)");
+      r.setProperty("--muted", info.isLight ? "#555867" : "#94a3b8");
+      r.setProperty("--primary", info.isLight ? "#0284c7" : "#38bdf8");
+      r.setProperty("--primary-fg", info.isLight ? "#ffffff" : "#082f49");
+      if (info.isLight) {
+        r.setProperty("--green", "#059669");
+        r.setProperty("--green-soft", "rgba(5, 150, 105, 0.13)");
+        r.setProperty("--amber", "#b45309");
+        r.setProperty("--amber-soft", "rgba(180, 83, 9, 0.13)");
+        r.setProperty("--red", "#be123c");
+        r.setProperty("--red-soft", "rgba(190, 18, 60, 0.13)");
+      } else {
+        r.setProperty("--green", "#10b981");
+        r.setProperty("--green-soft", "rgba(16, 185, 129, 0.16)");
+        r.setProperty("--amber", "#fbbf24");
+        r.setProperty("--amber-soft", "rgba(251, 191, 36, 0.16)");
+        r.setProperty("--red", "#fb7185");
+        r.setProperty("--red-soft", "rgba(251, 113, 133, 0.16)");
+      }
+      if (shouldRerender && changed) render();
+    }
+
+    function updateFrameHeight() {
+      const app = document.getElementById("app");
+      if (!app) return;
+      const h = Math.ceil(app.scrollHeight) + 16;
+      try { if (window.frameElement) window.frameElement.style.height = h + "px"; } catch (_) {}
+      try { window.parent.postMessage({ isStreamlitMessage: true, type: "streamlit:setFrameHeight", height: h }, "*"); } catch (_) {}
+    }
+
+    function teamColor(code) {
+      const t = TEAMS[code];
+      if (!t) return ui.isLight ? "#0284c7" : "#38bdf8";
+      return ui.isLight ? t.color_light : t.color_dark;
+    }
+    function crestHTML(code, size = 20) {
+      const t = TEAMS[code];
+      const dot = `<span class="team-dot" style="background:${teamColor(code)};"></span>`;
+      if (!t || !t.logo) return `<span class="crest-ico" style="width:${size}px;height:${size}px;">${dot}</span>`;
+      return `<span class="crest-ico" style="width:${size}px;height:${size}px;"><img class="crest-img" src="${t.logo}" alt="${esc(code)}" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-block';" /><span class="team-dot" style="display:none;background:${teamColor(code)};"></span></span>`;
+    }
+
+    function activeWindowMap() {
+      const tfObj = WINDOWS[ui.tf] || WINDOWS["1y"] || {};
+      return tfObj[ui.scope] || tfObj["all"] || {};
+    }
+
+    function effectiveThresholds() {
+      const autoMins = AUTO_MIN_MINS[ui.tf] || 360;
+      const minMins = ui.autoClean ? autoMins : ui.minMins;
+      const minAvg = ui.autoClean ? AUTO_MIN_AVG : ui.minAvg;
+      return { autoMins, minMins, minAvg };
+    }
+
+    function getMaxWindowMins(wMap) {
+      let mx = 900;
+      Object.values(wMap).forEach(arr => {
+        if (arr && arr[6] > mx) mx = Number(arr[6]);
+      });
+      return Math.ceil(mx / 90) * 90;
+    }
+
+    function buildActiveRows() {
+      const wMap = activeWindowMap();
+      const { minMins, minAvg } = effectiveThresholds();
+      const pposSet = new Set(ui.selPpos);
+      const allPposActive = (ui.selPpos.length === SORTED_PPOS.length);
+      const q = ui.search.trim().toLowerCase();
+
+      const rows = [];
+      PLAYERS.forEach(p => {
+        const rec = wMap[String(p.id)];
+        if (!rec) return;
+        const r = Number(rec[0] || 0);
+        const xgi = Number(rec[1] || 0);
+        const xg = Number(rec[2] || 0);
+        const xa = Number(rec[3] || 0);
+        const g = Number(rec[4] || 0);
+        const a = Number(rec[5] || 0);
+        const mins = Number(rec[6] || 0);
+        const mp = Number(rec[7] || 0);
+        const am = Number(rec[8] || 0);
+        const plPct = Number(rec[9] ?? 100);
+        if (r <= 0 || mins <= 0) return;
+
+        // Position group filter
+        if (ui.posGrp === "outfield" && p.pos === "GK") return;
+        if (["GK", "DEF", "MID", "FW"].includes(ui.posGrp) && p.pos !== ui.posGrp) return;
+
+        // Playing Pos filter
+        if (!allPposActive && ui.selPpos.length > 0 && !pposSet.has(p.ppos)) return;
+        if (ui.selPpos.length === 0) return;
+
+        // Club filter
+        if (ui.club !== "ALL" && p.team !== ui.club) return;
+
+        // Origin filter (when All Leagues active)
+        if (ui.scope === "all") {
+          if (ui.origin === "pl50" && plPct < 50) return;
+          if (ui.origin === "other50" && plPct >= 50) return;
+        }
+
+        // My Team filter
+        const isYou = MY_TEAM_SET.has(p.id);
+        if (ui.onlyMyTeam && !isYou) return;
+
+        // Anomaly / Sample size & threshold filters
+        const isForceShown = (ui.pinnedId === p.id) || (q && (p.name.toLowerCase().includes(q) || p.full.toLowerCase().includes(q)));
+        if (!isForceShown) {
+          if (mins < minMins || am < minAvg) return;
+        } else {
+          // Even for searched player, require threshold unless search explicitly matches them
+          if (!q && mins < minMins) return;
+        }
+
+        if (p.cost < ui.costMin - 0.01 || p.cost > ui.costMax + 0.01) return;
+        if (p.t100k < ui.minOwn100k) return;
+
+        rows.push({
+          ...p,
+          r, xgi, xg, xa, g, a, mins, mp, am, plPct,
+          isOtherSample: (ui.scope === "all" && plPct < 50),
+          isYou,
+          isSearchMatch: Boolean(q && (p.name.toLowerCase().includes(q) || p.full.toLowerCase().includes(q) || p.team.toLowerCase().includes(q))),
+        });
+      });
+
+      // Compute importance score (combination of ownership + minutes) for marker radius & smart labels
+      const maxMins = Math.max(1, ...rows.map(x => x.mins));
+      const maxOwn = Math.max(1, ...rows.map(x => x.t100k));
+      rows.forEach(x => {
+        const mNorm = Math.sqrt(x.mins / maxMins);
+        const oNorm = Math.sqrt(Math.max(0, x.t100k) / maxOwn);
+        const imp = 0.55 * oNorm + 0.45 * mNorm;
+        x.imp = imp;
+        x.rad = 4.6 + Math.pow(imp, 1.15) * 8.6;
+      });
+      return rows;
+    }
+
+    function niceStep(span, targetTicks = 6) {
+      if (span <= 0) return 0.1;
+      const raw = span / Math.max(2, targetTicks);
+      const candidates = [0.05, 0.1, 0.2, 0.25, 0.5, 1.0];
+      for (const c of candidates) {
+        if (raw <= c * 1.15) return c;
+      }
+      return Math.ceil(raw * 2) / 2;
+    }
+
+    let HOVER_ROWS = [];
+
+    function renderScatterSVG(rows) {
+      if (!rows.length) {
+        return `<div class="empty-box">No players match the current filters. Try lowering Min Mins or disabling Auto-Clean.</div>`;
+      }
+      HOVER_ROWS = rows;
+
+      const winW = window.innerWidth || 1200;
+      const isMob = winW <= 640;
+      const W = isMob ? Math.max(330, Math.round(winW - 22)) : Math.max(760, Math.min(1520, Math.round(winW - 56)));
+      const H = isMob ? Math.max(395, Math.min(480, Math.round(W * 1.12))) : Math.max(520, Math.min(660, Math.round(W * 0.46)));
+      const PL = isMob ? 40 : 54;
+      const PR = isMob ? 14 : 24;
+      const PT = isMob ? 18 : 24;
+      const PB = isMob ? 36 : 42;
+      const PW = W - PL - PR;
+      const PH = H - PT - PB;
+
+      const isSqrt = (ui.scale === "sqrt");
+      const tx = v => isSqrt ? Math.sqrt(Math.max(0, v)) : v;
+      const ty = v => isSqrt ? Math.sqrt(Math.max(0, v)) : v;
+
+      // Dynamic data-driven bounds (no hard-coded floor/cap)
+      const rVals = rows.map(d => d.r);
+      const yVals = rows.map(d => d.xgi);
+      const rawXMin = Math.min(...rVals);
+      const rawXMax = Math.max(...rVals);
+      const rawYMin = Math.min(...yVals);
+      const rawYMax = Math.max(...yVals);
+
+      const xSpanRaw = Math.max(0.25, rawXMax - rawXMin);
+      const ySpanRaw = Math.max(0.15, rawYMax - rawYMin);
+
+      const xMin = Math.max(0, Math.floor((rawXMin - xSpanRaw * 0.07) * 20) / 20);
+      const xMax = Math.ceil((rawXMax + xSpanRaw * 0.07) * 20) / 20;
+      const yMin = Math.max(0, Math.floor((rawYMin - ySpanRaw * 0.06) * 20) / 20);
+      const yMax = Math.ceil((rawYMax + ySpanRaw * 0.08) * 20) / 20;
+
+      const sxMin = tx(xMin), sxMax = Math.max(sxMin + 1e-4, tx(xMax));
+      const syMin = ty(yMin), syMax = Math.max(syMin + 1e-4, ty(yMax));
+      const px = v => PL + ((tx(v) - sxMin) / (sxMax - sxMin)) * PW;
+      const py = v => PT + PH - ((ty(v) - syMin) / (syMax - syMin)) * PH;
+
+      const xStep = niceStep(xMax - xMin, isMob ? 5 : 8);
+      const yStep = niceStep(yMax - yMin, isMob ? 5 : 7);
+
+      let gridHtml = "";
+      const startTickX = Math.ceil(xMin / xStep) * xStep;
+      for (let v = startTickX; v <= xMax + 1e-6; v += xStep) {
+        const vv = Number(v.toFixed(2));
+        const xPos = px(vv);
+        if (xPos < PL - 2 || xPos > PL + PW + 2) continue;
+        gridHtml += `<line x1="${xPos.toFixed(1)}" y1="${PT}" x2="${xPos.toFixed(1)}" y2="${PT + PH}" stroke="currentColor" stroke-opacity="0.08" shape-rendering="crispEdges" />`;
+        gridHtml += `<text x="${xPos.toFixed(1)}" y="${PT + PH + 16}" text-anchor="middle" font-size="${isMob ? 9.5 : 10.5}" font-weight="600" fill="var(--muted)">${vv.toFixed(xStep < 0.1 ? 2 : 1)}</text>`;
+      }
+
+      const startTickY = Math.ceil(yMin / yStep) * yStep;
+      for (let v = startTickY; v <= yMax + 1e-6; v += yStep) {
+        const vv = Number(v.toFixed(2));
+        const yPos = py(vv);
+        if (yPos < PT - 2 || yPos > PT + PH + 2) continue;
+        gridHtml += `<line x1="${PL}" y1="${yPos.toFixed(1)}" x2="${PL + PW}" y2="${yPos.toFixed(1)}" stroke="currentColor" stroke-opacity="0.08" shape-rendering="crispEdges" />`;
+        gridHtml += `<text x="${PL - 6}" y="${(yPos + 3.5).toFixed(1)}" text-anchor="end" font-size="${isMob ? 9.5 : 10.5}" font-weight="600" fill="var(--muted)">${vv.toFixed(2)}</text>`;
+      }
+
+      // Mean crosshair guides + quadrant hints
+      const meanR = rVals.reduce((s, v) => s + v, 0) / rows.length;
+      const meanY = yVals.reduce((s, v) => s + v, 0) / rows.length;
+      const mxPx = px(meanR);
+      const myPx = py(meanY);
+      const guidesHtml = `
+        <line x1="${mxPx.toFixed(1)}" y1="${PT}" x2="${mxPx.toFixed(1)}" y2="${PT + PH}" stroke="var(--muted)" stroke-width="1.1" stroke-dasharray="4 3" stroke-opacity="0.45" shape-rendering="crispEdges" />
+        <line x1="${PL}" y1="${myPx.toFixed(1)}" x2="${PL + PW}" y2="${myPx.toFixed(1)}" stroke="var(--muted)" stroke-width="1.1" stroke-dasharray="4 3" stroke-opacity="0.45" shape-rendering="crispEdges" />
+        <text x="${(PL + PW - 6).toFixed(1)}" y="${(PT + 13).toFixed(1)}" text-anchor="end" font-size="${isMob ? 9 : 10}" font-weight="800" fill="var(--green)" fill-opacity="0.80">HIGH RATING · HIGH xGI</text>
+        <text x="${(PL + 6).toFixed(1)}" y="${(PT + 13).toFixed(1)}" text-anchor="start" font-size="${isMob ? 9 : 10}" font-weight="700" fill="var(--muted)" fill-opacity="0.65">HIGH xGI</text>
+        <text x="${(PL + PW - 6).toFixed(1)}" y="${(PT + PH - 6).toFixed(1)}" text-anchor="end" font-size="${isMob ? 9 : 10}" font-weight="700" fill="var(--muted)" fill-opacity="0.65">HIGH RATING</text>
+      `;
+
+      // Axis labels
+      const axisTitleHtml = `
+        <text x="${(PL + PW / 2).toFixed(1)}" y="${(H - 6).toFixed(1)}" text-anchor="middle" font-size="${isMob ? 10 : 11}" font-weight="800" fill="var(--muted)">Average Rating${isSqrt ? " (Sqrt Scale)" : ""}</text>
+        <text x="12" y="${(PT + PH / 2).toFixed(1)}" text-anchor="middle" font-size="${isMob ? 10 : 11}" font-weight="800" fill="var(--muted)" transform="rotate(-90 12 ${(PT + PH / 2).toFixed(1)})">Expected Goal Involvement / 90</text>
+      `;
+
+      // Sort points so big/important/pinned ones render cleanly on top
+      const drawOrder = rows.map((d, idx) => ({ d, idx })).sort((a, b) => {
+        const pa = (a.d.id === ui.pinnedId ? 2 : (a.d.isYou ? 1 : 0));
+        const pb = (b.d.id === ui.pinnedId ? 2 : (b.d.isYou ? 1 : 0));
+        return (pa - pb) || (a.d.imp - b.d.imp);
+      });
+
+      const strokeBase = ui.isLight ? "#ffffff" : "#0f172a";
+      let ptsHtml = "";
+      const ptsScreen = new Map();
+      drawOrder.forEach(({ d, idx }) => {
+        const cx = px(d.r);
+        const cy = py(d.xgi);
+        ptsScreen.set(d.id, { cx, cy });
+        const col = POS_COLORS[d.pos] || "#0284c7";
+        const isHl = (d.id === ui.pinnedId) || d.isSearchMatch || d.isYou;
+        const opacity = (ui.search && !d.isSearchMatch && d.id !== ui.pinnedId) ? 0.25 : (isHl ? 0.96 : 0.78);
+        const ringHtml = (d.id === ui.pinnedId || d.isSearchMatch)
+          ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(d.rad + 4).toFixed(1)}" fill="none" stroke="var(--text)" stroke-width="2" />`
+          : (d.isYou ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(d.rad + 3).toFixed(1)}" fill="none" stroke="var(--primary)" stroke-width="1.8" stroke-dasharray="3 2" />` : "");
+
+        let shapeHtml = "";
+        if (d.isOtherSample) {
+          const rD = d.rad * 1.12;
+          const polyPts = `${cx.toFixed(1)},${(cy - rD).toFixed(1)} ${(cx + rD).toFixed(1)},${cy.toFixed(1)} ${cx.toFixed(1)},${(cy + rD).toFixed(1)} ${(cx - rD).toFixed(1)},${cy.toFixed(1)}`;
+          shapeHtml = `<polygon points="${polyPts}" fill="${col}" fill-opacity="${opacity}" stroke="${strokeBase}" stroke-width="1.2" />`;
+        } else {
+          shapeHtml = `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${d.rad.toFixed(1)}" fill="${col}" fill-opacity="${opacity}" stroke="${strokeBase}" stroke-width="1.2" />`;
+        }
+
+        ptsHtml += `<g class="xg-pt" data-xgi="${idx}" data-pid="${d.id}">${ringHtml}${shapeHtml}</g>`;
+      });
+
+      // Smart collision-free labels
+      const labelPriority = [...rows].sort((a, b) => {
+        const pa = (a.id === ui.pinnedId ? 3 : (a.isSearchMatch ? 2 : (a.isYou ? 1 : 0)));
+        const pb = (b.id === ui.pinnedId ? 3 : (b.isSearchMatch ? 2 : (b.isYou ? 1 : 0)));
+        if (pa !== pb) return pb - pa;
+        return (b.imp + b.xgi * 0.35 + (b.r - meanR) * 0.25) - (a.imp + a.xgi * 0.35 + (a.r - meanR) * 0.25);
+      });
+
+      const placedBoxes = [];
+      let labelsHtml = "";
+      const lblFs = isMob ? 8.8 : 9.8;
+      const minSepY = isMob ? 12 : 14;
+      labelPriority.forEach(d => {
+        const coords = ptsScreen.get(d.id);
+        if (!coords) return;
+        const { cx, cy } = coords;
+        const force = (d.id === ui.pinnedId) || d.isSearchMatch || d.isYou;
+        if (ui.labelMode === "top" && !force && d.imp < 0.72) return;
+
+        const wEst = Math.max(28, d.name.length * (lblFs * 0.62) + 6);
+        const hEst = lblFs + 3;
+        const candOffsets = [
+          [0, d.rad + lblFs + 1, "middle"],
+          [0, -(d.rad + 4), "middle"],
+          [d.rad + 4, 3, "start"],
+          [-(d.rad + 4), 3, "end"],
+        ];
+
+        let chosen = null;
+        for (const [ox, oy, anchor] of candOffsets) {
+          const lx = cx + ox;
+          const ly = cy + oy;
+          const x0 = anchor === "middle" ? (lx - wEst / 2) : (anchor === "start" ? lx : lx - wEst);
+          const x1 = x0 + wEst;
+          const y0 = ly - hEst;
+          const y1 = ly + 2;
+          if (x0 < PL + 2 || x1 > PL + PW - 2 || y0 < PT + 2 || y1 > PT + PH - 2) continue;
+
+          if (ui.labelMode !== "all" || !force) {
+            const overlaps = placedBoxes.some(b => !(x1 + 3 < b.x0 || x0 - 3 > b.x1 || y1 + 2 < b.y0 || y0 - 2 > b.y1));
+            if (overlaps && !force) continue;
+          }
+          chosen = { lx, ly, anchor, x0, x1, y0, y1 };
+          break;
+        }
+        if (!chosen && force) {
+          const lx = Math.max(PL + 24, Math.min(PL + PW - 24, cx));
+          const ly = Math.max(PT + 14, Math.min(PT + PH - 4, cy + d.rad + lblFs + 1));
+          chosen = { lx, ly, anchor: "middle", x0: lx - wEst / 2, x1: lx + wEst / 2, y0: ly - hEst, y1: ly + 2 };
+        }
+        if (!chosen) return;
+        placedBoxes.push(chosen);
+        const col = (d.id === ui.pinnedId || d.isSearchMatch) ? "var(--primary)" : "var(--text)";
+        const fw = force ? "800" : "700";
+        labelsHtml += `<text x="${chosen.lx.toFixed(1)}" y="${chosen.ly.toFixed(1)}" text-anchor="${chosen.anchor}" font-size="${lblFs}" font-weight="${fw}" fill="${col}" paint-order="stroke" stroke="var(--card)" stroke-width="2.6" stroke-linejoin="round" style="pointer-events:none;">${esc(d.name)}</text>`;
+      });
+
+      return `
+        <svg class="xg-svg" id="xg-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Expected Goal Involvement vs Average Rating Scatter Chart">
+          ${gridHtml}
+          <rect x="${PL}" y="${PT}" width="${PW}" height="${PH}" fill="none" stroke="var(--border)" stroke-width="1" shape-rendering="crispEdges" />
+          ${guidesHtml}
+          ${axisTitleHtml}
+          ${ptsHtml}
+          ${labelsHtml}
+        </svg>
+        <div class="xg-tip" id="xg-tip"></div>
+      `;
+    }
+
+    function render() {
+      saveUi();
+      const app = document.getElementById("app");
+      if (!app) return;
+
+      const activeRows = buildActiveRows();
+      const wMap = activeWindowMap();
+      const maxWinMins = getMaxWindowMins(wMap);
+      const { autoMins, minMins, minAvg } = effectiveThresholds();
+      const tfMeta = TIMEFRAMES.find(t => t.key === ui.tf) || TIMEFRAMES[3];
+
+      const clubs = Object.keys(TEAMS).sort();
+      const pinnedRow = ui.pinnedId ? (activeRows.find(r => r.id === ui.pinnedId) || null) : null;
+      if (ui.pinnedId && !pinnedRow) ui.pinnedId = null;
+
+      // Table rows filtered by table position tab
+      const posCounts = {
+        ALL: activeRows.length,
+        FW: activeRows.filter(r => r.pos === "FW").length,
+        MID: activeRows.filter(r => r.pos === "MID").length,
+        DEF: activeRows.filter(r => r.pos === "DEF").length,
+        GK: activeRows.filter(r => r.pos === "GK").length,
+      };
+      let tblRows = activeRows.filter(r => ui.tblPos === "ALL" || r.pos === ui.tblPos);
+      tblRows.sort((a, b) => {
+        let va, vb;
+        switch (ui.tblSort) {
+          case "name": va = a.name; vb = b.name; break;
+          case "cost": va = a.cost; vb = b.cost; break;
+          case "r": va = a.r; vb = b.r; break;
+          case "ga": va = a.g + a.a; vb = b.g + b.a; break;
+          case "mins": va = a.mins; vb = b.mins; break;
+          case "t100k": va = a.t100k; vb = b.t100k; break;
+          case "xgi":
+          default: va = a.xgi; vb = b.xgi; break;
+        }
+        if (typeof va === "string") return ui.tblAsc ? va.localeCompare(vb) : vb.localeCompare(va);
+        const diff = ui.tblAsc ? (va - vb) : (vb - va);
+        return diff !== 0 ? diff : (b.r - a.r);
+      });
+      const totalTblCount = tblRows.length;
+      const shownTblRows = tblRows.slice(0, ui.tblLimit);
+
+      const th = (col, lbl, cls = "") => {
+        const act = ui.tblSort === col;
+        const arr = act ? (ui.tblAsc ? " ▲" : " ▼") : "";
+        return `<th class="sortable ${cls}" data-sort="${col}">${lbl}${arr}</th>`;
+      };
+
+      const tblBodyHtml = shownTblRows.length ? shownTblRows.map(d => {
+        const isPin = (ui.pinnedId === d.id);
+        const posCol = POS_COLORS[d.pos] || "#0284c7";
+        const plTag = d.isOtherSample ? `<span class="badge-pl" title="${d.plPct}% minutes in Premier League">${d.plPct}% PL</span>` : "";
+        const youTag = d.isYou ? `<span class="badge-you">YOU</span>` : "";
+        return `
+          <tr class="${isPin ? "is-pinned" : (d.isYou ? "is-myteam" : "")}" data-pick-row="${d.id}">
+            <td>
+              <div class="p-cell">
+                ${crestHTML(d.team, 18)}
+                <div class="p-meta">
+                  <div class="p-name">
+                    <span>${esc(d.name)}</span>
+                    <span class="pos-badge" style="background:${posCol};">${esc(d.pos)}</span>
+                    ${youTag}${plTag}
+                  </div>
+                  <div class="p-sub">${esc(d.team)} · ${esc(d.ppos)} · £${d.cost.toFixed(1)}m</div>
+                </div>
+              </div>
+            </td>
+            <td class="ctr tabular" style="font-weight:800;">${d.r.toFixed(2)}</td>
+            <td class="ctr tabular c-primary" style="font-weight:800;">${d.xgi.toFixed(2)}</td>
+            <td class="ctr tabular hide-sm">${d.xg.toFixed(2)} / ${d.xa.toFixed(2)}</td>
+            <td class="ctr tabular">${d.g + d.a}<span class="hide-sm c-muted" style="font-size:10.5px;"> (${d.g}G ${d.a}A)</span></td>
+            <td class="ctr tabular">${fmtNum(d.mins)}m<span class="hide-sm c-muted" style="font-size:10.5px;"> · ${d.am.toFixed(0)}/g</span></td>
+            <td class="ctr tabular">${d.t100k.toFixed(1)}%</td>
+          </tr>
+        `;
+      }).join("") : `<tr><td colspan="7"><div class="empty-box">No players match current filters.</div></td></tr>`;
+
+      const pinBarHtml = pinnedRow ? `
+        <div class="pin-bar">
+          <span style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            ${crestHTML(pinnedRow.team, 16)}
+            <span><b>${esc(pinnedRow.full)}</b> (${esc(pinnedRow.team)} · ${esc(pinnedRow.pos)}/${esc(pinnedRow.ppos)} · £${pinnedRow.cost.toFixed(1)}m)</span>
+            <span class="tabular">· Rating <b>${pinnedRow.r.toFixed(2)}</b> · xGI/90 <b class="c-primary">${pinnedRow.xgi.toFixed(2)}</b> (${pinnedRow.xg.toFixed(2)} xG / ${pinnedRow.xa.toFixed(2)} xA)</span>
+            <span class="tabular">· ${pinnedRow.g}G+${pinnedRow.a}A · ${fmtNum(pinnedRow.mins)}m (${pinnedRow.mp} apps, ${pinnedRow.am.toFixed(0)}/g) · Top 100K <b>${pinnedRow.t100k.toFixed(1)}%</b>${ui.scope === "all" && pinnedRow.plPct < 99 ? ` · ${pinnedRow.plPct}% PL` : ""}</span>
+          </span>
+          <button type="button" class="pill-btn" id="btn-unpin" style="padding:2px 8px;font-size:11px;flex-shrink:0;">Unpin</button>
+        </div>
+      ` : "";
+
+      const winW = window.innerWidth || 1200;
+      const isMob = winW <= 640;
+
+      app.innerHTML = `
+        <section class="card nav-bar">
+          <div class="nav-left">
+            <span class="pl-emblem" style="-webkit-mask-image:url('${DATA.pl_icon}');mask-image:url('${DATA.pl_icon}');"></span>
+            <span class="nav-title">FPL xGI Rating Graph</span>
+            <span class="nav-count-pill tabular">${activeRows.length} players</span>
+          </div>
+          <div class="upd-meta">Updated: <b>${esc(DATA.updated_at)}</b></div>
+        </section>
+
+        <section class="card toolbar">
+          <div class="ctrl-row">
+            <div class="ctrl-grp">
+              <span class="lbl hide-sm">Period</span>
+              <div class="seg">
+                ${TIMEFRAMES.map(t =>
+                  `<button type="button" class="${ui.tf === t.key ? "active" : ""}" data-tf="${t.key}">${isMob ? t.short : t.label}</button>`
+                ).join("")}
+              </div>
+              <div class="seg" title="Switch between all domestic league appearances or Premier League appearances only">
+                <button type="button" class="${ui.scope === "all" ? "active" : ""}" data-scope="all">All Leagues</button>
+                <button type="button" class="${ui.scope === "pl" ? "active" : ""}" data-scope="pl">PL Only</button>
+              </div>
+            </div>
+            <div class="ctrl-grp">
+              <button type="button" class="pill-btn ${ui.autoClean ? "clean-on" : ""}" id="btn-autoclean" title="Automatically filters out low-minute cameo anomalies for the selected timeframe">
+                Auto-Clean ${ui.autoClean ? `(≥${autoMins}m)` : "(Off)"}
+              </button>
+              <div class="seg" title="Linear vs Square-Root axis spacing">
+                <button type="button" class="${ui.scale === "linear" ? "active" : ""}" data-scale="linear">Linear</button>
+                <button type="button" class="${ui.scale === "sqrt" ? "active" : ""}" data-scale="sqrt">Sqrt</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="ctrl-row">
+            <div class="ctrl-grp">
+              <div class="seg">
+                <button type="button" class="${ui.posGrp === "outfield" ? "active" : ""}" data-pgrp="outfield">Outfield</button>
+                <button type="button" class="${ui.posGrp === "ALL" ? "active" : ""}" data-pgrp="ALL">All</button>
+                <button type="button" class="${ui.posGrp === "GK" ? "active" : ""}" data-pgrp="GK">GK</button>
+                <button type="button" class="${ui.posGrp === "DEF" ? "active" : ""}" data-pgrp="DEF">DEF</button>
+                <button type="button" class="${ui.posGrp === "MID" ? "active" : ""}" data-pgrp="MID">MID</button>
+                <button type="button" class="${ui.posGrp === "FW" ? "active" : ""}" data-pgrp="FW">FW</button>
+              </div>
+              ${ui.scope === "all" ? `
+                <div class="seg hide-sm" title="Filter by share of minutes played in Premier League">
+                  <button type="button" class="${ui.origin === "all" ? "active" : ""}" data-origin="all">All Origin</button>
+                  <button type="button" class="${ui.origin === "pl50" ? "active" : ""}" data-origin="pl50">PL ≥50%</button>
+                  <button type="button" class="${ui.origin === "other50" ? "active" : ""}" data-origin="other50">Other &lt;50%</button>
+                </div>
+              ` : ""}
+            </div>
+            <div class="ctrl-grp" style="flex:1 1 auto;justify-content:flex-end;">
+              <select class="sel" id="sel-club" aria-label="Club filter">
+                <option value="ALL">All Clubs</option>
+                ${clubs.map(c => `<option value="${esc(c)}" ${ui.club === c ? "selected" : ""}>${esc(c)}</option>`).join("")}
+              </select>
+              <input type="text" class="inp inp-search" id="inp-search" placeholder="Highlight / search..." value="${esc(ui.search)}" />
+              ${MY_TEAM_SET.size > 0 ? `<button type="button" class="pill-btn ${ui.onlyMyTeam ? "myteam-on" : ""}" id="btn-myteam">My Team</button>` : ""}
+              <button type="button" class="pill-btn ${ui.showMore ? "active" : ""}" id="btn-more">More Filters</button>
+            </div>
+          </div>
+
+          ${ui.showMore ? `
+            <div class="more-box">
+              <div class="ppos-row">
+                <span class="lbl" style="margin-right:4px;">Role:</span>
+                <button type="button" class="ppos-pill" id="btn-ppos-all">All</button>
+                <button type="button" class="ppos-pill" id="btn-ppos-none">None</button>
+                ${SORTED_PPOS.map(pp =>
+                  `<button type="button" class="ppos-pill ${ui.selPpos.includes(pp) ? "active" : ""}" data-ppos="${esc(pp)}">${esc(pp)}</button>`
+                ).join("")}
+                ${ui.scope === "all" ? `
+                  <div class="seg" style="margin-left:auto;" title="Filter by share of PL minutes">
+                    <button type="button" class="${ui.origin === "all" ? "active" : ""}" data-origin="all">All</button>
+                    <button type="button" class="${ui.origin === "pl50" ? "active" : ""}" data-origin="pl50">PL ≥50%</button>
+                    <button type="button" class="${ui.origin === "other50" ? "active" : ""}" data-origin="other50">Other</button>
+                  </div>
+                ` : ""}
+              </div>
+              <div class="sliders-grid">
+                <div class="flt-box">
+                  <div class="flt-top"><span>Min Minutes (${esc(tfMeta.short)})</span><b class="tabular" id="lbl-min-mins">≥ ${minMins}m</b></div>
+                  <input type="range" class="flt-range" id="rng-min-mins" min="0" max="${maxWinMins}" step="30" value="${Math.min(maxWinMins, minMins)}" />
+                </div>
+                <div class="flt-box">
+                  <div class="flt-top"><span>Min Avg Mins / App</span><b class="tabular" id="lbl-min-avg">≥ ${minAvg}m</b></div>
+                  <input type="range" class="flt-range" id="rng-min-avg" min="0" max="90" step="5" value="${minAvg}" />
+                </div>
+                <div class="flt-box">
+                  <div class="flt-top"><span>Min Top 100K Own%</span><b class="tabular" id="lbl-min-own">≥ ${ui.minOwn100k}%</b></div>
+                  <input type="range" class="flt-range" id="rng-min-own" min="0" max="50" step="1" value="${ui.minOwn100k}" />
+                </div>
+                <div class="flt-box">
+                  <div class="flt-top"><span>Price Range (£m)</span><span><button type="button" class="ppos-pill" id="btn-reset-flt">Reset All</button></span></div>
+                  <div class="price-pair">
+                    <input type="number" id="inp-cmin" min="${COST_MIN}" max="${COST_MAX}" step="0.5" value="${ui.costMin.toFixed(1)}" />
+                    <span class="c-muted">–</span>
+                    <input type="number" id="inp-cmax" min="${COST_MIN}" max="${COST_MAX}" step="0.5" value="${ui.costMax.toFixed(1)}" />
+                    <div class="seg" style="margin-left:auto;">
+                      <button type="button" class="${ui.labelMode === "smart" ? "active" : ""}" data-lblmode="smart">Smart</button>
+                      <button type="button" class="${ui.labelMode === "top" ? "active" : ""}" data-lblmode="top">Top</button>
+                      <button type="button" class="${ui.labelMode === "all" ? "active" : ""}" data-lblmode="all">All</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ` : ""}
+        </section>
+
+        <section class="card chart-card" id="chart-card-sec">
+          <div class="section-hdr">
+            <span>Expected Goal Involvement vs Average Rating · ${esc(tfMeta.label)} · ${ui.scope === "pl" ? "Premier League Only" : "All Leagues"}</span>
+            <span class="tabular">${ui.autoClean ? `Min ≥${minMins}m · Avg ≥${minAvg}m` : `Custom ≥${minMins}m`} · Hover / Tap dot</span>
+          </div>
+          <div class="chart-legend">
+            <div class="leg-items">
+              <span class="leg-item"><span class="leg-dot" style="background:${POS_COLORS.FW};"></span>FW</span>
+              <span class="leg-item"><span class="leg-dot" style="background:${POS_COLORS.MID};"></span>MID</span>
+              <span class="leg-item"><span class="leg-dot" style="background:${POS_COLORS.DEF};"></span>DEF</span>
+              <span class="leg-item"><span class="leg-dot" style="background:${POS_COLORS.GK};"></span>GK</span>
+              ${ui.scope === "all" ? `<span class="leg-item" style="margin-left:4px;"><span class="leg-diam"></span>&lt;50% PL mins</span>` : ""}
+              ${MY_TEAM_SET.size > 0 ? `<span class="leg-item" style="margin-left:4px;"><span class="leg-dot" style="background:transparent;border:2px dashed var(--primary);"></span>Your Squad</span>` : ""}
+            </div>
+            <span class="c-muted hide-sm">Size = Top 100K % &amp; Minutes · Click player to pin</span>
+          </div>
+          ${pinBarHtml}
+          <div class="chart-body" id="xg-chart-wrap">
+            ${renderScatterSVG(activeRows)}
+          </div>
+        </section>
+
+        <section class="card tbl-card">
+          <div class="section-hdr">
+            <span>Players Breakdown by Position (${totalTblCount})</span>
+            <div class="seg" style="text-transform:none;letter-spacing:0;">
+              <button type="button" class="${ui.tblPos === "ALL" ? "active" : ""}" data-tpos="ALL">All (${posCounts.ALL})</button>
+              <button type="button" class="${ui.tblPos === "FW" ? "active" : ""}" data-tpos="FW">FW (${posCounts.FW})</button>
+              <button type="button" class="${ui.tblPos === "MID" ? "active" : ""}" data-tpos="MID">MID (${posCounts.MID})</button>
+              <button type="button" class="${ui.tblPos === "DEF" ? "active" : ""}" data-tpos="DEF">DEF (${posCounts.DEF})</button>
+              <button type="button" class="${ui.tblPos === "GK" ? "active" : ""}" data-tpos="GK">GK (${posCounts.GK})</button>
+            </div>
+          </div>
+          <div class="tbl-wrap">
+            <table class="xg-tbl">
+              <thead>
+                <tr>
+                  ${th("name", "Player")}
+                  ${th("r", "Rating", "ctr")}
+                  ${th("xgi", "xGI/90", "ctr")}
+                  <th class="ctr hide-sm">xG / xA</th>
+                  ${th("ga", "G+A", "ctr")}
+                  ${th("mins", "Mins", "ctr")}
+                  ${th("t100k", "100K %", "ctr")}
+                </tr>
+              </thead>
+              <tbody>${tblBodyHtml}</tbody>
+            </table>
+          </div>
+          ${totalTblCount > shownTblRows.length ? `
+            <div class="tbl-more">
+              <button type="button" class="pill-btn" id="btn-show-more-rows">Show more (${shownTblRows.length} of ${totalTblCount})</button>
+            </div>
+          ` : ""}
+        </section>
+      `;
+
+      bindEvents();
+      updateFrameHeight();
+    }
+
+    function bindEvents() {
+      document.querySelectorAll("[data-tf]").forEach(b => b.addEventListener("click", () => {
+        ui.tf = b.dataset.tf;
+        if (ui.autoClean) {
+          ui.minMins = AUTO_MIN_MINS[ui.tf] || 360;
+          ui.minAvg = AUTO_MIN_AVG;
+        }
+        render();
+      }));
+      document.querySelectorAll("[data-scope]").forEach(b => b.addEventListener("click", () => {
+        ui.scope = b.dataset.scope;
+        render();
+      }));
+      document.querySelectorAll("[data-origin]").forEach(b => b.addEventListener("click", () => {
+        ui.origin = b.dataset.origin;
+        render();
+      }));
+      const acBtn = document.getElementById("btn-autoclean");
+      if (acBtn) acBtn.addEventListener("click", () => {
+        ui.autoClean = !ui.autoClean;
+        if (ui.autoClean) {
+          ui.minMins = AUTO_MIN_MINS[ui.tf] || 360;
+          ui.minAvg = AUTO_MIN_AVG;
+        } else {
+          ui.minMins = 90;
+          ui.minAvg = 0;
+        }
+        render();
+      });
+      document.querySelectorAll("[data-scale]").forEach(b => b.addEventListener("click", () => {
+        ui.scale = b.dataset.scale;
+        render();
+      }));
+      document.querySelectorAll("[data-pgrp]").forEach(b => b.addEventListener("click", () => {
+        ui.posGrp = b.dataset.pgrp;
+        if (["GK", "DEF", "MID", "FW"].includes(ui.posGrp)) ui.tblPos = ui.posGrp;
+        else if (ui.posGrp === "outfield" && ui.tblPos === "GK") ui.tblPos = "ALL";
+        render();
+      }));
+      const clubSel = document.getElementById("sel-club");
+      if (clubSel) clubSel.addEventListener("change", () => { ui.club = clubSel.value; render(); });
+      const searchInp = document.getElementById("inp-search");
+      if (searchInp) searchInp.addEventListener("input", () => {
+        const pos = searchInp.selectionStart || 0;
+        ui.search = searchInp.value;
+        render();
+        const el = document.getElementById("inp-search");
+        if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (_) {} }
+      });
+      const myBtn = document.getElementById("btn-myteam");
+      if (myBtn) myBtn.addEventListener("click", () => { ui.onlyMyTeam = !ui.onlyMyTeam; render(); });
+      const moreBtn = document.getElementById("btn-more");
+      if (moreBtn) moreBtn.addEventListener("click", () => { ui.showMore = !ui.showMore; render(); });
+
+      // More filters events
+      document.querySelectorAll("[data-ppos]").forEach(b => b.addEventListener("click", () => {
+        const pp = b.dataset.ppos;
+        if (ui.selPpos.includes(pp)) ui.selPpos = ui.selPpos.filter(x => x !== pp);
+        else ui.selPpos = [...ui.selPpos, pp];
+        render();
+      }));
+      const pAll = document.getElementById("btn-ppos-all");
+      if (pAll) pAll.addEventListener("click", () => { ui.selPpos = [...SORTED_PPOS]; render(); });
+      const pNone = document.getElementById("btn-ppos-none");
+      if (pNone) pNone.addEventListener("click", () => { ui.selPpos = []; render(); });
+
+      const rMins = document.getElementById("rng-min-mins");
+      if (rMins) {
+        rMins.addEventListener("input", () => {
+          const l = document.getElementById("lbl-min-mins");
+          if (l) l.textContent = `≥ ${rMins.value}m`;
+        });
+        rMins.addEventListener("change", () => {
+          ui.autoClean = false;
+          ui.minMins = Number(rMins.value);
+          render();
+        });
+      }
+      const rAvg = document.getElementById("rng-min-avg");
+      if (rAvg) {
+        rAvg.addEventListener("input", () => {
+          const l = document.getElementById("lbl-min-avg");
+          if (l) l.textContent = `≥ ${rAvg.value}m`;
+        });
+        rAvg.addEventListener("change", () => {
+          ui.autoClean = false;
+          ui.minAvg = Number(rAvg.value);
+          render();
+        });
+      }
+      const rOwn = document.getElementById("rng-min-own");
+      if (rOwn) {
+        rOwn.addEventListener("input", () => {
+          const l = document.getElementById("lbl-min-own");
+          if (l) l.textContent = `≥ ${rOwn.value}%`;
+        });
+        rOwn.addEventListener("change", () => { ui.minOwn100k = Number(rOwn.value); render(); });
+      }
+      const cMin = document.getElementById("inp-cmin");
+      const cMax = document.getElementById("inp-cmax");
+      if (cMin) cMin.addEventListener("change", () => { ui.costMin = Number(cMin.value) || COST_MIN; render(); });
+      if (cMax) cMax.addEventListener("change", () => { ui.costMax = Number(cMax.value) || COST_MAX; render(); });
+      document.querySelectorAll("[data-lblmode]").forEach(b => b.addEventListener("click", () => {
+        ui.labelMode = b.dataset.lblmode;
+        render();
+      }));
+      const rstBtn = document.getElementById("btn-reset-flt");
+      if (rstBtn) rstBtn.addEventListener("click", () => {
+        ui.tf = "1y"; ui.scope = "all"; ui.origin = "all"; ui.autoClean = true;
+        ui.minMins = AUTO_MIN_MINS["1y"]; ui.minAvg = AUTO_MIN_AVG; ui.scale = "linear";
+        ui.posGrp = "outfield"; ui.club = "ALL"; ui.search = ""; ui.onlyMyTeam = false;
+        ui.selPpos = [...SORTED_PPOS]; ui.costMin = COST_MIN; ui.costMax = COST_MAX;
+        ui.minOwn100k = 0; ui.labelMode = "smart"; ui.pinnedId = null; ui.tblPos = "ALL";
+        render();
+      });
+
+      const unpin = document.getElementById("btn-unpin");
+      if (unpin) unpin.addEventListener("click", () => { ui.pinnedId = null; render(); });
+
+      // Table interactions
+      document.querySelectorAll("[data-tpos]").forEach(b => b.addEventListener("click", () => {
+        ui.tblPos = b.dataset.tpos;
+        ui.tblLimit = 60;
+        render();
+      }));
+      document.querySelectorAll("th[data-sort]").forEach(th => th.addEventListener("click", () => {
+        const col = th.dataset.sort;
+        if (ui.tblSort === col) ui.tblAsc = !ui.tblAsc;
+        else { ui.tblSort = col; ui.tblAsc = (col === "name"); }
+        render();
+      }));
+      document.querySelectorAll("tr[data-pick-row]").forEach(tr => tr.addEventListener("click", () => {
+        const pid = Number(tr.dataset.pickRow);
+        ui.pinnedId = (ui.pinnedId === pid) ? null : pid;
+        render();
+        const chartSec = document.getElementById("chart-card-sec");
+        if (chartSec && ui.pinnedId) chartSec.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }));
+      const moreRowsBtn = document.getElementById("btn-show-more-rows");
+      if (moreRowsBtn) moreRowsBtn.addEventListener("click", () => { ui.tblLimit += 80; render(); });
+
+      // Chart Hover / Tap tooltip
+      const wrap = document.getElementById("xg-chart-wrap");
+      const tip = document.getElementById("xg-tip");
+      if (wrap && tip) {
+        const showTip = (idx, clientX, clientY) => {
+          const d = HOVER_ROWS[idx];
+          if (!d) return;
+          const posCol = POS_COLORS[d.pos] || "#0284c7";
+          const originTxt = ui.scope === "pl" ? "Premier League" : (d.plPct >= 99 ? "Premier League" : `All Leagues · ${d.plPct}% PL`);
+          tip.innerHTML = `
+            <div class="xg-tip-hdr">
+              ${crestHTML(d.team, 22)}
+              <div style="min-width:0;flex:1;">
+                <div class="xg-tip-name">${esc(d.full)}</div>
+                <div class="xg-tip-sub">${esc(d.team)} · <span style="color:${posCol};font-weight:800;">${esc(d.pos)}</span> (${esc(d.ppos)}) · £${d.cost.toFixed(1)}m</div>
+              </div>
+            </div>
+            <div class="xg-tip-grid">
+              <div class="xg-tip-kv"><span class="xg-tip-k">Avg Rating</span><span class="xg-tip-v tabular">${d.r.toFixed(2)}</span></div>
+              <div class="xg-tip-kv"><span class="xg-tip-k">xGI / 90</span><span class="xg-tip-v tabular c-primary">${d.xgi.toFixed(2)}</span></div>
+              <div class="xg-tip-kv"><span class="xg-tip-k">xG / 90</span><span class="xg-tip-v tabular">${d.xg.toFixed(2)}</span></div>
+              <div class="xg-tip-kv"><span class="xg-tip-k">xA / 90</span><span class="xg-tip-v tabular">${d.xa.toFixed(2)}</span></div>
+              <div class="xg-tip-kv"><span class="xg-tip-k">G + A</span><span class="xg-tip-v tabular">${d.g}G + ${d.a}A</span></div>
+              <div class="xg-tip-kv"><span class="xg-tip-k">Minutes</span><span class="xg-tip-v tabular">${fmtNum(d.mins)}m (${d.mp})</span></div>
+            </div>
+            <div class="xg-tip-foot">
+              <span>Top 100K: <b style="color:var(--text);">${d.t100k.toFixed(1)}%</b> · 10K: ${d.t10k.toFixed(1)}%</span>
+              <span>${esc(originTxt)}</span>
+            </div>
+          `;
+          tip.style.display = "block";
+          const box = wrap.getBoundingClientRect();
+          const tipW = tip.offsetWidth || 240;
+          const tipH = tip.offsetHeight || 135;
+          let leftPx = (clientX - box.left) + 14;
+          if (leftPx + tipW > box.width - 8) leftPx = (clientX - box.left) - tipW - 14;
+          leftPx = Math.max(6, Math.min(box.width - tipW - 6, leftPx));
+          let topPx = (clientY - box.top) - tipH / 2;
+          topPx = Math.max(6, Math.min(box.height - tipH - 6, topPx));
+          tip.style.left = Math.round(leftPx) + "px";
+          tip.style.top = Math.round(topPx) + "px";
+        };
+        wrap.querySelectorAll(".xg-pt").forEach(g => {
+          g.addEventListener("mouseenter", ev => showTip(Number(g.dataset.xgi), ev.clientX, ev.clientY));
+          g.addEventListener("mousemove", ev => showTip(Number(g.dataset.xgi), ev.clientX, ev.clientY));
+          g.addEventListener("click", ev => {
+            ev.stopPropagation();
+            const pid = Number(g.dataset.pid);
+            showTip(Number(g.dataset.xgi), ev.clientX, ev.clientY);
+            ui.pinnedId = (ui.pinnedId === pid) ? null : pid;
+            render();
+          });
+        });
+        wrap.addEventListener("mouseleave", () => { tip.style.display = "none"; });
+      }
+    }
+
+    applyTheme(false);
+    try {
+      new ResizeObserver(() => updateFrameHeight()).observe(document.getElementById("app"));
+      const pObs = new MutationObserver(() => applyTheme(true));
+      pObs.observe(window.parent.document.documentElement, { attributes: true, attributeFilter: ["class", "style"] });
+      pObs.observe(window.parent.document.body, { attributes: true, attributeFilter: ["class", "style"] });
+      const stApp = window.parent.document.querySelector('[data-testid="stApp"]');
+      if (stApp) pObs.observe(stApp, { attributes: true, attributeFilter: ["class", "style"] });
+    } catch (_) {}
+    setInterval(() => applyTheme(true), 1200);
+    let resizeT = null;
+    window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => render(), 130); });
+    render();
+  </script>
+</body>
+</html>
+"""
+
+
+def _fetch_latest_scraped_at() -> str:
+    try:
+        r = requests.get(f"{API_BASE}/fpl_metadata", timeout=5)
+        if r.ok:
+            return str((r.json() or {}).get("scraped_at") or "")
+    except Exception:
+        pass
+    local_p = os.path.join(LOCAL_STREAMLIT_DIR, "fpl_metadata.json")
+    if os.path.exists(local_p):
+        try:
+            with open(local_p, "r", encoding="utf-8") as f:
+                return str((json.load(f) or {}).get("scraped_at") or "")
+        except Exception:
+            pass
+    return ""
+
+
+@st.fragment(run_every=60)
+def _watch_data_updates(rendered_ts: str) -> None:
+    latest_ts = _fetch_latest_scraped_at()
+    if (
+        latest_ts
+        and rendered_ts
+        and latest_ts != rendered_ts
+        and st.session_state.get("_xgi_last_refresh_ts") != latest_ts
+    ):
+        st.session_state["_xgi_last_refresh_ts"] = latest_ts
+        load_fpl_metadata.clear()
+        load_players_df.clear()
+        load_xgi_windows.clear()
+        st.rerun(scope="app")
+
+
+def main() -> None:
+    _inject_page_chrome_css()
+    try:
+        meta = load_fpl_metadata()
+        df_players = load_players_df()
+        teams_meta = load_team_meta()
+        win_data = load_xgi_windows()
+    except Exception as e:
+        st.error(f"Помилка завантаження даних: {e}")
+        st.stop()
+
+    active_tid = str(st.session_state.get("tr_team_id") or st.query_params.get("team_id", "") or "").strip()
+    my_team_ids = load_my_team_ids(int(active_tid)) if (active_tid.isdigit() and int(active_tid) > 0) else []
+
+    bundle = build_bundle(df_players, teams_meta, win_data, meta, my_team_ids)
+    html = HTML_TEMPLATE.replace("__BUNDLE_JSON__", json.dumps(bundle, ensure_ascii=False))
+    components.html(html, height=1350, scrolling=False)
+    _watch_data_updates(str(meta.get("scraped_at") or ""))
+
+
+if __name__ == "__main__":
+    main()
