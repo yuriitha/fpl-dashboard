@@ -147,7 +147,7 @@ def _inject_page_chrome_css() -> None:
             padding: 8px 12px !important;
             max-width: 1560px !important;
             margin: 0 auto 4px auto !important;
-            font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
         }
         .st-key-oa_nav_bar [data-testid="stVerticalBlock"] {
             gap: 0 !important;
@@ -175,7 +175,7 @@ def _inject_page_chrome_css() -> None:
             min-height: 34px !important;
             height: 34px !important;
             line-height: 1.3 !important;
-            font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
             font-size: 13px !important;
             font-weight: 700 !important;
             white-space: nowrap !important;
@@ -217,7 +217,7 @@ def _inject_page_chrome_css() -> None:
             color: var(--tr-primary-fg) !important;
         }
         .st-key-oa_tabs_row button p {
-            font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
             font-size: 13px !important;
             font-weight: 700 !important;
             margin: 0 !important;
@@ -238,7 +238,7 @@ def _inject_page_chrome_css() -> None:
             line-height: 1.4 !important;
         }
         .tr-upd-meta {
-            font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
             font-size: 12px !important;
             font-weight: 400 !important;
             color: var(--tr-muted);
@@ -875,11 +875,14 @@ HTML_TEMPLATE = r"""<!doctype html>
   html, body {
     background: var(--bg);
     color: var(--text);
-    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    font-size: 13.5px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 13px;
     line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
     overflow-x: hidden;
   }
+  button, input, select { font-family: inherit; }
   .tabular { font-variant-numeric: tabular-nums; }
   .shell {
     width: 100%;
