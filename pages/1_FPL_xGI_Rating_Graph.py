@@ -808,8 +808,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     position: absolute;
     z-index: 40;
     pointer-events: none;
-    min-width: 225px;
-    max-width: 280px;
+    min-width: 248px;
+    max-width: 300px;
     background: var(--card);
     border: 1px solid var(--border);
     border-radius: 10px;
@@ -832,7 +832,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .xg-tip-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 4px 10px;
+    gap: 4px 14px;
   }
   .xg-tip-kv {
     display: flex;
@@ -840,8 +840,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     align-items: center;
     gap: 6px;
   }
-  .xg-tip-k { color: var(--muted); font-weight: 600; font-size: 10.8px; }
-  .xg-tip-v { font-weight: 800; font-size: 11.5px; }
+  .xg-tip-k { color: var(--muted); font-weight: 600; font-size: 10.8px; white-space: nowrap; }
+  .xg-tip-v { font-weight: 800; font-size: 11.5px; white-space: nowrap; }
   .xg-tip-foot {
     margin-top: 6px;
     padding-top: 5px;
@@ -971,7 +971,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .tid-btn { height: 20px; padding: 1px 6px; font-size: 10.4px; }
     .chart-legend { padding: 6px 8px 0; font-size: 10px; }
     .chart-body { padding: 2px 4px 6px; }
-    .xg-tip { min-width: 190px; max-width: 235px; padding: 7px 9px; font-size: 10.5px; }
+    .xg-tip { min-width: 215px; max-width: 265px; padding: 7px 9px; font-size: 10.5px; }
     table.xg-tbl th, table.xg-tbl td { padding: 5px 4px; font-size: 11px; }
     table.xg-tbl th:first-child, table.xg-tbl td:first-child { padding-left: 7px; }
     table.xg-tbl th:last-child, table.xg-tbl td:last-child { padding-right: 7px; }
@@ -2061,8 +2061,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               <div class="xg-tip-kv"><span class="xg-tip-k">xGI / 90</span><span class="xg-tip-v tabular c-primary">${d.xgi.toFixed(2)}</span></div>
               <div class="xg-tip-kv"><span class="xg-tip-k">xG / 90</span><span class="xg-tip-v tabular">${d.xg.toFixed(2)}</span></div>
               <div class="xg-tip-kv"><span class="xg-tip-k">xA / 90</span><span class="xg-tip-v tabular">${d.xa.toFixed(2)}</span></div>
-              <div class="xg-tip-kv"><span class="xg-tip-k">G + A</span><span class="xg-tip-v tabular">${d.g}G + ${d.a}A${d.minsPerGa !== null ? ` (${Math.round(d.minsPerGa)}m)` : ""}</span></div>
-              <div class="xg-tip-kv"><span class="xg-tip-k">Minutes</span><span class="xg-tip-v tabular">${fmtNum(d.mins)}m (${d.mp})</span></div>
+              <div class="xg-tip-kv"><span class="xg-tip-k">G + A</span><span class="xg-tip-v tabular">${d.g}G + ${d.a}A</span></div>
+              <div class="xg-tip-kv"><span class="xg-tip-k">Mins / GI</span><span class="xg-tip-v tabular">${d.minsPerGa !== null ? Math.round(d.minsPerGa) + "m" : "—"}</span></div>
+              <div class="xg-tip-kv"><span class="xg-tip-k">Minutes</span><span class="xg-tip-v tabular">${fmtNum(d.mins)}m</span></div>
+              <div class="xg-tip-kv"><span class="xg-tip-k">Apps</span><span class="xg-tip-v tabular">${d.mp} (${d.am.toFixed(0)}m)</span></div>
             </div>
             <div class="xg-tip-foot">
               <span>Top 100K: <b style="color:var(--text);">${d.t100k.toFixed(1)}%</b> · 10K: ${d.t10k.toFixed(1)}%</span>
@@ -2081,9 +2083,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           tip.style.left = Math.round(leftPx) + "px";
           tip.style.top = Math.round(topPx) + "px";
         };
+        const hideTip = () => { tip.style.display = "none"; };
         wrap.querySelectorAll(".xg-pt").forEach(g => {
           g.addEventListener("mouseenter", ev => showTip(Number(g.dataset.xgi), ev.clientX, ev.clientY));
           g.addEventListener("mousemove", ev => showTip(Number(g.dataset.xgi), ev.clientX, ev.clientY));
+          g.addEventListener("mouseleave", hideTip);
           g.addEventListener("click", ev => {
             ev.stopPropagation();
             const pid = Number(g.dataset.pid);
@@ -2092,7 +2096,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             render();
           });
         });
-        wrap.addEventListener("mouseleave", () => { tip.style.display = "none"; });
+        wrap.addEventListener("mouseleave", hideTip);
+        wrap.addEventListener("click", hideTip);
       }
     }
 
