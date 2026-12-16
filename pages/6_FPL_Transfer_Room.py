@@ -1958,15 +1958,17 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (diffSec <= 0) diffSec += 86400;
         const hrs = Math.floor(diffSec / 3600);
         const mins = Math.floor((diffSec % 3600) / 60);
-        return `${hrs}h ${String(mins).padStart(2, "0")}m`;
+        const secs = diffSec % 60;
+        return `${String(hrs).padStart(2, "0")}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
       } catch (_) {
         const now = new Date();
         const target = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0));
         if (now.getTime() >= target.getTime()) target.setUTCDate(target.getUTCDate() + 1);
-        const diffMs = target.getTime() - now.getTime();
-        const hrs = Math.floor(diffMs / 3600000);
-        const mins = Math.floor((diffMs % 3600000) / 60000);
-        return `${hrs}h ${String(mins).padStart(2, "0")}m`;
+        const diffSec = Math.floor((target.getTime() - now.getTime()) / 1000);
+        const hrs = Math.floor(diffSec / 3600);
+        const mins = Math.floor((diffSec % 3600) / 60);
+        const secs = diffSec % 60;
+        return `${String(hrs).padStart(2, "0")}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
       }
     }
 
@@ -2194,7 +2196,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           </div>
           <div class="card kpi-card">
             <div class="kpi-lbl"><span>Next Price Change</span></div>
-            <div class="kpi-val c-primary tabular" id="countdown-val">${nextPriceWindowText()}</div>
+            <div class="kpi-val tabular" id="countdown-val">${nextPriceWindowText()}</div>
             <div class="kpi-sub">${PLAYERS.length} tracked · GW${DATA.current_gw || "-"}</div>
           </div>
         </div>
@@ -3266,10 +3268,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       if (stApp) pObs.observe(stApp, { attributes: true, attributeFilter: ["class", "style"] });
     } catch (_) {}
     setInterval(() => applyTheme(true), 1200);
-    setInterval(() => {
+    if (window._trCdTimer) clearInterval(window._trCdTimer);
+    window._trCdTimer = setInterval(() => {
       const cd = document.getElementById("countdown-val");
       if (cd) cd.textContent = nextPriceWindowText();
-    }, 30000);
+    }, 1000);
 
     let resizeTimer = null;
     window.addEventListener("resize", () => {

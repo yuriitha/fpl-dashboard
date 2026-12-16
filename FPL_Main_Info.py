@@ -22,7 +22,7 @@ if _ROOT_DIR not in sys.path:
 
 import sidebar_icons
 
-if "FPL_Player_Matrix" not in getattr(sidebar_icons, "_SIDEBAR_ICONS_CSS", ""):
+if "FPL Main Hub" not in getattr(sidebar_icons, "_SIDEBAR_ICONS_CSS", ""):
     importlib.reload(sidebar_icons)
 sidebar_icons.inject_sidebar_icons()
 
@@ -320,7 +320,7 @@ def build_bundle(
             ko_str = ""
             if ko_raw:
                 try:
-                    ko_str = pd.to_datetime(ko_raw).strftime("%a %H:%M")
+                    ko_str = pd.to_datetime(ko_raw, utc=True).tz_convert("Europe/Kyiv").strftime("%a %H:%M")
                 except Exception:
                     ko_str = ko_raw[:16]
             gw_fixtures.append({
@@ -426,9 +426,9 @@ def build_bundle(
             "status": status, "chance": chance, "inj": inj, "exp_ret": exp_ret, "news": news,
         }
 
-        if pct >= 95.0:
+        if pp1 >= 100.0:
             rising_cnt += 1
-        elif pct <= -95.0:
+        elif pp1 <= -100.0:
             falling_cnt += 1
 
         if abs(pct) >= 20.0 or t100k >= 5.0:
@@ -870,39 +870,62 @@ HTML_TEMPLATE = r"""<!doctype html>
   .fx-grid {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 8px;
-    padding: 10px 12px;
+    gap: 10px;
+    padding: 12px 14px;
   }
   .fx-card {
     background: var(--card-2);
     border: 1px solid var(--border);
-    border-radius: 9px;
-    padding: 7px 9px;
+    border-radius: 10px;
+    padding: 11px 13px;
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 7px;
   }
   .fx-ko {
-    font-size: 9.8px;
+    font-size: 10.8px;
     font-weight: 700;
     color: var(--muted);
     display: flex;
     justify-content: space-between;
+    padding-bottom: 5px;
+    border-bottom: 1px solid var(--border);
   }
   .fx-tm {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    font-size: 11.6px;
+    gap: 8px;
+    font-size: 13px;
     font-weight: 700;
   }
-  .fx-tm-l { display: inline-flex; align-items: center; gap: 5px; }
-  .fx-tm-r { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; }
+  .fx-tm-l {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .fx-full {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .fx-abbr { display: none; }
+  .fx-tm-r {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12.6px;
+    flex-shrink: 0;
+  }
   .cs-chip {
-    font-size: 9.6px;
+    font-size: 10.6px;
     font-weight: 800;
-    padding: 0.5px 4px;
-    border-radius: 4px;
+    padding: 1.5px 6px;
+    border-radius: 5px;
+    min-width: 34px;
+    text-align: center;
   }
 
   /* 6-GW Run Pills */
@@ -958,6 +981,14 @@ HTML_TEMPLATE = r"""<!doctype html>
     .kpi-card { padding: 9px 10px; }
     .kpi-val { font-size: 16.5px; }
     .fx-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 8px; }
+    .fx-card { padding: 7px 9px; gap: 5px; }
+    .fx-card .crest-ico { width: 15px !important; height: 15px !important; }
+    .fx-ko { font-size: 9.8px; padding-bottom: 3px; }
+    .fx-tm { font-size: 11.4px; gap: 5px; }
+    .fx-full { display: none; }
+    .fx-abbr { display: inline; }
+    .fx-tm-r { font-size: 10.8px; gap: 4px; }
+    .cs-chip { font-size: 9.4px; padding: 0.5px 4px; min-width: 28px; }
     table.mini-tbl th, table.mini-tbl td { padding: 5px 5px; font-size: 11px; }
     table.mini-tbl th.l, table.mini-tbl td.l { padding-left: 8px; }
     .run-pill { min-width: 26px; font-size: 8.8px; padding: 1.5px 3px; }
@@ -1267,15 +1298,17 @@ HTML_TEMPLATE = r"""<!doctype html>
       const fxHtml = (DATA.gw_fixtures || []).map(f => {
         const hCol = f.h_cs >= 38 ? "background:var(--green-soft);color:var(--green);" : (f.h_cs <= 15 ? "background:var(--red-soft);color:var(--red);" : "color:var(--muted);");
         const aCol = f.a_cs >= 38 ? "background:var(--green-soft);color:var(--green);" : (f.a_cs <= 15 ? "background:var(--red-soft);color:var(--red);" : "color:var(--muted);");
+        const hName = (TEAMS[f.h] && TEAMS[f.h].name) || f.h;
+        const aName = (TEAMS[f.a] && TEAMS[f.a].name) || f.a;
         return `
           <div class="fx-card">
             <div class="fx-ko"><span>GW${DATA.next_gw}</span><span>${esc(f.ko)}</span></div>
             <div class="fx-tm">
-              <span class="fx-tm-l">${crestHTML(f.h, 16)} ${esc(f.h)}</span>
+              <span class="fx-tm-l">${crestHTML(f.h, 20)} <span class="fx-full">${esc(hName)}</span><span class="fx-abbr">${esc(f.h)}</span></span>
               <span class="fx-tm-r tabular"><b class="${f.h_xg >= 2.0 ? "c-green" : ""}">${f.h_xg.toFixed(2)}</b><span class="cs-chip" style="${hCol}">${f.h_cs.toFixed(0)}%</span></span>
             </div>
             <div class="fx-tm">
-              <span class="fx-tm-l">${crestHTML(f.a, 16)} ${esc(f.a)}</span>
+              <span class="fx-tm-l">${crestHTML(f.a, 20)} <span class="fx-full">${esc(aName)}</span><span class="fx-abbr">${esc(f.a)}</span></span>
               <span class="fx-tm-r tabular"><b class="${f.a_xg >= 2.0 ? "c-green" : ""}">${f.a_xg.toFixed(2)}</b><span class="cs-chip" style="${aCol}">${f.a_cs.toFixed(0)}%</span></span>
             </div>
           </div>
@@ -1383,9 +1416,9 @@ HTML_TEMPLATE = r"""<!doctype html>
             <span class="kpi-sub">${esc(DATA.next_deadline_kyiv || "Upcoming")}</span>
           </div>
           <div class="card kpi-card">
-            <span class="kpi-lbl">Next Price Change (02:00 Kyiv)</span>
+            <span class="kpi-lbl">Next Price Change</span>
             <span class="kpi-val tabular" id="cd-price">—</span>
-            <span class="kpi-sub"><span class="tag tag-up">↑ ${DATA.rising_cnt} near rise</span><span class="tag tag-dn">↓ ${DATA.falling_cnt} near drop</span></span>
+            <span class="kpi-sub"><span class="tag tag-up">▲ ${DATA.rising_cnt} likely rise</span><span class="tag tag-dn">▼ ${DATA.falling_cnt} likely fall</span></span>
           </div>
           <div class="card kpi-card">
             <span class="kpi-lbl">GW${DATA.next_gw} Model Leaders</span>

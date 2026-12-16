@@ -261,6 +261,16 @@ _PL_FIRST_SELECTORS = (
     'a[data-testid="stSidebarNavLink"][href$="/FPL_Main_Info"]::before,'
     'a[data-testid="stSidebarNavLink"][href="/"]::before'
 )
+_PL_FIRST_TEXT_SELECTORS = (
+    '[data-testid="stSidebarNavItems"] > li:first-child a[data-testid="stSidebarNavLink"] > span,'
+    'a[data-testid="stSidebarNavLink"][href$="/FPL_Main_Info"] > span,'
+    'a[data-testid="stSidebarNavLink"][href="/"] > span'
+)
+_PL_FIRST_TEXT_AFTER_SELECTORS = (
+    '[data-testid="stSidebarNavItems"] > li:first-child a[data-testid="stSidebarNavLink"] > span::after,'
+    'a[data-testid="stSidebarNavLink"][href$="/FPL_Main_Info"] > span::after,'
+    'a[data-testid="stSidebarNavLink"][href="/"] > span::after'
+)
 
 
 def _slug_selectors(slug: str) -> str:
@@ -300,6 +310,8 @@ def _build_css() -> str:
             ' box-shadow: 0 0 0 0.6px rgba(128, 128, 128, 0.35); flex-shrink: 0; }'
         ),
         _emblem_mask_rule(_PL_FIRST_SELECTORS, tournament_uris["pl"]),
+        f"{_PL_FIRST_TEXT_SELECTORS} {{ font-size: 0 !important; line-height: 0 !important; }}",
+        f'{_PL_FIRST_TEXT_AFTER_SELECTORS} {{ content: "FPL Main Hub"; font-size: 0.875rem !important; line-height: 1.4 !important; display: inline !important; }}',
     ]
 
     for slug, icon_key in _PAGE_ICONS:
