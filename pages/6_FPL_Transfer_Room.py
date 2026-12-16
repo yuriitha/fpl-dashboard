@@ -1657,18 +1657,24 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     function forecastInfo(p) {
       const a1 = Math.abs(p.pp1), a2 = Math.abs(p.pp2), a3 = Math.abs(p.pp3);
       const al1 = Math.abs(p.l1), al2 = Math.abs(p.l2), al3 = Math.abs(p.l3);
-      let label = ">3d", cls = "";
+      let label = ">2d", cls = "";
       if (a1 >= 100 || al1 >= 4) {
         label = "Tonight";
         cls = p.pp1 >= 0 ? "fc-tonight-pos" : "fc-tonight-neg";
       } else if (a2 >= 98 || al2 >= 4) {
-        label = "2 days";
+        label = "Tomorrow";
         cls = "fc-soon";
       } else if (a3 >= 98 || al3 >= 4) {
-        label = "3 days";
+        label = "2 days";
       }
       const valStr = fmtSignedPct(p.pp1, 1);
       return { label, cls, valStr };
+    }
+
+    function fmtDayForecast(pp, l) {
+      const lv = Number(l || 0);
+      const arrow = lv === 5 ? ` <span class="c-green">▲</span>` : (lv === -5 ? ` <span class="c-red">▼</span>` : "");
+      return `${fmtSignedPct(pp)}${arrow}`;
     }
 
     function rateHTML(hr) {
@@ -1825,7 +1831,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               <td colspan="10">
                 <div class="det-grid">
                   <div class="det-item"><span class="det-k">Full Name</span><span class="det-v">${esc(p.full)} (${esc(p.ppos || p.pos)})</span></div>
-                  <div class="det-item"><span class="det-k">Day 1 / 2 / 3 Forecast</span><span class="det-v tabular">${fmtSignedPct(p.pp1)} (${p.l1}) · ${fmtSignedPct(p.pp2)} (${p.l2}) · ${fmtSignedPct(p.pp3)} (${p.l3})</span></div>
+                  <div class="det-item"><span class="det-k">Day 1 / 2 / 3 Forecast</span><span class="det-v tabular">${fmtDayForecast(p.pp1, p.l1)} · ${fmtDayForecast(p.pp2, p.l2)} · ${fmtDayForecast(p.pp3, p.l3)}</span></div>
                   <div class="det-item"><span class="det-k">24h Transfers (In / Out / Net)</span><span class="det-v tabular">+${fmtNum(p.in24)} / -${fmtNum(p.out24)} / ${fmtSignedInt(p.net24)}</span></div>
                   <div class="det-item"><span class="det-k">GW Transfers (In / Out)</span><span class="det-v tabular">+${fmtNum(p.inev)} / -${fmtNum(p.outev)}</span></div>
                   <div class="det-item"><span class="det-k">Ownership (All / T100k / T10k)</span><span class="det-v tabular">${p.sel.toFixed(1)}% / ${p.t100k.toFixed(1)}% / ${p.t10k.toFixed(1)}%</span></div>
