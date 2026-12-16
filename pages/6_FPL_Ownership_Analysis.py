@@ -697,7 +697,7 @@ def load_players_df() -> pd.DataFrame:
 
 
 @st.cache_data(ttl=120)
-def load_my_team(entry_id: int, _v: int = 3) -> tuple[dict | None, str | None]:
+def load_my_team(entry_id: int, _v: int = 4) -> tuple[dict | None, str | None]:
     try:
         r = requests.get(f"{API_BASE}/fpl_my_team/{entry_id}", timeout=15)
         if r.ok:
@@ -1691,17 +1691,31 @@ HTML_TEMPLATE = r"""<!doctype html>
     align-items: center;
     gap: 10px 16px;
   }
-  .h2h-side { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .h2h-side { min-width: 0; display: flex; flex-direction: column; gap: 2px; justify-content: center; }
   .h2h-side.right { text-align: right; align-items: flex-end; }
   .h2h-side-tag {
     font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em;
-    display: inline-flex; align-items: center; gap: 5px;
+    display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; min-height: 18px;
   }
-  .h2h-dot-you { width: 8px; height: 8px; border-radius: 999px; background: var(--primary); display: inline-block; }
-  .h2h-dot-riv { width: 8px; height: 8px; border-radius: 999px; background: var(--amber); display: inline-block; }
-  .h2h-side-name { font-size: 14.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-  .h2h-side-sub { font-size: 11.5px; color: var(--muted); font-weight: 600; display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+  .h2h-ft-pill {
+    font-size: 9.5px; font-weight: 800; letter-spacing: 0.02em; text-transform: uppercase;
+    padding: 1px 6px; border-radius: 999px;
+    background: var(--card-2); border: 1px solid var(--border); color: var(--text);
+    line-height: 1.3; white-space: nowrap;
+  }
+  .h2h-dot-you { width: 8px; height: 8px; border-radius: 999px; background: var(--primary); display: inline-block; flex-shrink: 0; }
+  .h2h-dot-riv { width: 8px; height: 8px; border-radius: 999px; background: var(--amber); display: inline-block; flex-shrink: 0; }
+  .h2h-side-name { font-size: 14.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; line-height: 1.25; }
+  .h2h-side-sub {
+    font-size: 11.5px; color: var(--muted); font-weight: 600;
+    display: flex; align-items: center; max-width: 100%; overflow: hidden; white-space: nowrap; line-height: 1.25;
+  }
   .h2h-side.right .h2h-side-sub { justify-content: flex-end; }
+  .h2h-mgr-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .h2h-side-stats {
+    font-size: 11.5px; color: var(--muted); font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; line-height: 1.25;
+  }
   .h2h-vs-mid { display: flex; flex-direction: column; align-items: center; gap: 3px; flex-shrink: 0; }
   .h2h-vs-badge {
     font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em; color: var(--muted);
@@ -1711,7 +1725,7 @@ HTML_TEMPLATE = r"""<!doctype html>
 
   .h2h-cal-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.0fr) minmax(0, 1.08fr);
     gap: 10px;
     align-items: start;
   }
@@ -1722,6 +1736,43 @@ HTML_TEMPLATE = r"""<!doctype html>
   .h2h-gw-card { display: flex; flex-direction: column; }
   .h2h-gw-body { padding: 10px 12px; }
   .h2h-gw-svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .h2h-sub-hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 10.8px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.03em;
+    color: var(--muted); padding: 2px 2px 3px; border-bottom: 1px dashed var(--border); margin-bottom: 4px;
+  }
+  .h2h-pts-wrap { position: relative; }
+  .h2h-pts-tip {
+    display: none;
+    position: absolute;
+    z-index: 35;
+    pointer-events: none;
+    min-width: 190px;
+    max-width: 245px;
+    padding: 8px 10px;
+    border-radius: 9px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.22);
+    font-size: 11.2px;
+    line-height: 1.38;
+    color: var(--text);
+  }
+  .h2h-pts-tip-hdr {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    font-weight: 800; font-size: 11.5px; padding-bottom: 4px; margin-bottom: 4px;
+    border-bottom: 1px solid var(--border);
+  }
+  .h2h-pts-tip-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin-top: 2px;
+  }
+  table.h2h-club-tbl th, table.h2h-club-tbl td { padding: 5px 4.5px; font-size: 11.6px; }
+  table.h2h-club-tbl th:first-child, table.h2h-club-tbl td:first-child { width: 125px; padding-left: 8px; }
+  table.h2h-club-tbl th:last-child, table.h2h-club-tbl td:last-child { padding-right: 8px; }
+  table.h2h-club-tbl tr.grp-head th { padding: 5px 4.5px; font-size: 10px; }
+  table.h2h-club-tbl .p-name { font-size: 11.5px; }
+  table.h2h-club-tbl .fix-cal-pill { font-size: 10.6px; padding: 1.5px 5px; }
   .h2h-chips-bar {
     display: flex; align-items: center; justify-content: space-between;
     flex-wrap: wrap; gap: 6px 12px; margin-bottom: 6px; font-size: 11px;
@@ -1875,10 +1926,13 @@ HTML_TEMPLATE = r"""<!doctype html>
     .h2h-side.right .h2h-side-sub { justify-content: flex-end; }
     .h2h-vs-mid { flex-direction: column; align-items: center; gap: 2px; }
     .h2h-side-name { font-size: 12px; }
-    .h2h-side-sub { font-size: 10px; gap: 3px; }
+    .h2h-side-sub { font-size: 10.2px; }
+    .h2h-side-stats { font-size: 10px; }
+    .h2h-ft-pill { font-size: 8.8px; padding: 0.5px 5px; }
     .h2h-vs-badge { font-size: 9.5px; padding: 1.5px 7px; }
     .h2h-pts-gap { font-size: 10.5px; }
     .h2h-gw-body { padding: 8px 8px; }
+    .h2h-pts-tip { min-width: 168px; max-width: 215px; padding: 6px 8px; font-size: 10.5px; }
     .h2h-seg-mob {
       display: grid !important;
       grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
@@ -1973,10 +2027,12 @@ HTML_TEMPLATE = r"""<!doctype html>
       h2hView: "pitch",       // pitch | table
       h2hFilter: "all",       // all | diffs | shared
       h2hPos: "ALL",          // ALL | GK | DEF | MID | FW
+      h2hGwMode: "both",      // both | atk | def
+      h2hClubMobGrp: "atk",   // atk | def (mobile club calendar view)
       h2hPtsMode: "gap",      // gap | gw
       h2hSortCol: "bench",
       h2hSortAsc: false,
-      h2hClubSortCol: "cal",
+      h2hClubSortCol: "att_cal",
       h2hClubSortAsc: false,
       h2hExpandedClub: null,
     };
@@ -2009,10 +2065,12 @@ HTML_TEMPLATE = r"""<!doctype html>
         if (s.h2hView === "table" || s.h2hView === "pitch") ui.h2hView = s.h2hView;
         if (s.h2hFilter === "diffs" || s.h2hFilter === "shared" || s.h2hFilter === "all") ui.h2hFilter = s.h2hFilter;
         if (s.h2hPos) ui.h2hPos = s.h2hPos;
+        if (s.h2hGwMode === "both" || s.h2hGwMode === "atk" || s.h2hGwMode === "def") ui.h2hGwMode = s.h2hGwMode;
+        if (s.h2hClubMobGrp === "atk" || s.h2hClubMobGrp === "def") ui.h2hClubMobGrp = s.h2hClubMobGrp;
         if (s.h2hPtsMode === "gap" || s.h2hPtsMode === "gw") ui.h2hPtsMode = s.h2hPtsMode;
         if (s.h2hSortCol) ui.h2hSortCol = s.h2hSortCol;
         if (typeof s.h2hSortAsc === "boolean") ui.h2hSortAsc = s.h2hSortAsc;
-        if (s.h2hClubSortCol) ui.h2hClubSortCol = s.h2hClubSortCol;
+        if (s.h2hClubSortCol) ui.h2hClubSortCol = (s.h2hClubSortCol === "cal" ? "att_cal" : s.h2hClubSortCol);
         if (typeof s.h2hClubSortAsc === "boolean") ui.h2hClubSortAsc = s.h2hClubSortAsc;
         if (MINILEAGUE && s.lastMlKey !== `${MINILEAGUE.league_id}:${MINILEAGUE.gw}`) {
           ui.bench = "ml";
@@ -2046,6 +2104,8 @@ HTML_TEMPLATE = r"""<!doctype html>
           h2hView: ui.h2hView,
           h2hFilter: ui.h2hFilter,
           h2hPos: ui.h2hPos,
+          h2hGwMode: ui.h2hGwMode,
+          h2hClubMobGrp: ui.h2hClubMobGrp,
           h2hPtsMode: ui.h2hPtsMode,
           h2hSortCol: ui.h2hSortCol,
           h2hSortAsc: ui.h2hSortAsc,
@@ -3673,14 +3733,15 @@ HTML_TEMPLATE = r"""<!doctype html>
       };
     }
 
-    function renderH2HGwChartSVG(ctx, gwSeries) {
+    function renderH2HGwChartSVG(ctx, gwSeries, isAtkOverride = null, compact = false) {
+      const grpAtk = (isAtkOverride !== null) ? Boolean(isAtkOverride) : ctx.isAtk;
       const winW = window.innerWidth || 1200;
       const isMob = winW <= 640;
       const W = isMob
         ? Math.max(320, Math.round(winW - 26))
-        : (winW >= 1024 ? Math.max(520, Math.round(winW * 0.50)) : Math.max(520, Math.round(winW - 40)));
-      const H = isMob ? 260 : 320;
-      const PL = isMob ? 38 : 48, PR = 14, PT = 24, PB = 30;
+        : (winW >= 1024 ? Math.max(520, Math.round(winW * 0.48)) : Math.max(520, Math.round(winW - 40)));
+      const H = compact ? (isMob ? 156 : 178) : (isMob ? 248 : 298);
+      const PL = isMob ? 38 : 46, PR = 14, PT = compact ? 18 : 24, PB = compact ? 26 : 30;
       const PW = W - PL - PR;
       const PH = H - PT - PB;
 
@@ -3690,11 +3751,11 @@ HTML_TEMPLATE = r"""<!doctype html>
       const yMin = ctx.isFdr ? Math.max(0, Math.floor((rawMin - 0.12) * 10) / 10) : 0;
       const yMax = ctx.isFdr
         ? Math.max(yMin + 0.25, rawMax + 0.12)
-        : Math.max(ctx.isAtk ? 1.5 : 35, rawMax) * 1.15;
+        : Math.max(grpAtk ? 1.5 : 35, rawMax) * 1.15;
       const ySpan = Math.max(1e-6, yMax - yMin);
       const sy = v => PT + PH - ((Math.max(yMin, v) - yMin) / ySpan) * PH;
 
-      const isCsAbs = (!ctx.isAtk && !ctx.isFdr);
+      const isCsAbs = (!grpAtk && !ctx.isFdr);
       const fmtY = v => isCsAbs ? `${v.toFixed(0)}%` : (ctx.isFdr ? v.toFixed(2) : v.toFixed(1));
       const fmtBar = v => isCsAbs ? `${v.toFixed(0)}%` : v.toFixed(2);
 
@@ -3711,7 +3772,8 @@ HTML_TEMPLATE = r"""<!doctype html>
       const barW = Math.max(5, Math.min(28, slotW * 0.36));
       const gap = Math.max(2, Math.min(6, slotW * 0.08));
       const showNums = n <= 9;
-      const unitHint = ctx.isFdr ? "FDR" : (ctx.isAtk ? "xG/ply" : "CS%/ply");
+      const unitHint = ctx.isFdr ? "FDR" : (grpAtk ? "xG/ply" : "CS%/ply");
+      const numFs = compact ? (isMob ? 8.5 : 9.5) : (isMob ? 9.5 : 10.5);
 
       let barsHtml = "";
       gwSeries.forEach((d, idx) => {
@@ -3729,22 +3791,21 @@ HTML_TEMPLATE = r"""<!doctype html>
             <rect x="${x1.toFixed(1)}" y="${y1.toFixed(1)}" width="${barW.toFixed(1)}" height="${h1.toFixed(1)}" rx="3" fill="var(--primary)" fill-opacity="0.92" />
             <rect x="${x2.toFixed(1)}" y="${y2.toFixed(1)}" width="${barW.toFixed(1)}" height="${h2.toFixed(1)}" rx="3" fill="var(--amber)" fill-opacity="0.90" />
             ${showNums ? `
-              <text x="${(x1 + barW / 2).toFixed(1)}" y="${Math.max(PT + 10, y1 - 5).toFixed(1)}" text-anchor="middle" font-size="${isMob ? 9.5 : 10.5}" font-weight="800" fill="var(--primary)">${fmtBar(d.youVal)}</text>
-              <text x="${(x2 + barW / 2).toFixed(1)}" y="${Math.max(PT + 10, y2 - 5).toFixed(1)}" text-anchor="middle" font-size="${isMob ? 9.5 : 10.5}" font-weight="800" fill="var(--amber)">${fmtBar(d.rivVal)}</text>
+              <text x="${(x1 + barW / 2).toFixed(1)}" y="${Math.max(PT + 9, y1 - 4).toFixed(1)}" text-anchor="middle" font-size="${numFs}" font-weight="800" fill="var(--primary)">${fmtBar(d.youVal)}</text>
+              <text x="${(x2 + barW / 2).toFixed(1)}" y="${Math.max(PT + 9, y2 - 4).toFixed(1)}" text-anchor="middle" font-size="${numFs}" font-weight="800" fill="var(--amber)">${fmtBar(d.rivVal)}</text>
             ` : ""}
-            <text x="${cx.toFixed(1)}" y="${PT + PH + 16}" text-anchor="middle" font-size="${n > 14 ? 8.5 : (isMob ? 9.5 : 10.5)}" font-weight="700" fill="var(--muted)">GW${d.gw}</text>
+            <text x="${cx.toFixed(1)}" y="${PT + PH + 15}" text-anchor="middle" font-size="${n > 14 ? 8.5 : (isMob ? 9.5 : 10.5)}" font-weight="700" fill="var(--muted)">GW${d.gw}</text>
           </g>
         `;
       });
 
-      const rowsHtml = `
+      return `
         <svg class="h2h-gw-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="GW-by-GW Calendar Comparison">
           ${gridHtml}
           <line x1="${PL}" y1="${PT + PH}" x2="${PL + PW}" y2="${PT + PH}" stroke="var(--border)" stroke-width="1" shape-rendering="crispEdges" />
           ${barsHtml}
         </svg>
       `;
-      return rowsHtml;
     }
 
     function chipShortName(name) {
@@ -3805,7 +3866,10 @@ HTML_TEMPLATE = r"""<!doctype html>
       `;
     }
 
+    let H2H_PTS_TIPS = [];
+
     function renderH2HSeasonPointsSVG(myTeam, rivTeam) {
+      H2H_PTS_TIPS = [];
       const yHist = Array.isArray(myTeam?.history) ? myTeam.history : [];
       const rHist = Array.isArray(rivTeam?.history) ? rivTeam.history : [];
       const yChips = Array.isArray(myTeam?.chips) ? myTeam.chips : [];
@@ -3836,12 +3900,14 @@ HTML_TEMPLATE = r"""<!doctype html>
       const isMob = winW <= 640;
       const W = isMob
         ? Math.max(320, Math.round(winW - 26))
-        : (winW >= 1024 ? Math.max(520, Math.round(winW * 0.50)) : Math.max(520, Math.round(winW - 40)));
+        : (winW >= 1024 ? Math.max(520, Math.round(winW * 0.48)) : Math.max(520, Math.round(winW - 40)));
       const H = isMob ? 235 : 275;
       const PL = isMob ? 38 : 48, PR = 28, PT = 26, PB = 30;
       const PW = W - PL - PR;
       const PH = H - PT - PB;
       const n = gws.length;
+      const xFs = isMob ? (n > 22 ? 7.8 : (n > 12 ? 8.8 : 9.5)) : (n > 26 ? 8.8 : (n > 14 ? 9.8 : 10.5));
+      const useNumX = n > 10;
 
       if (ui.h2hPtsMode === "gw") {
         // Paired GW points bars
@@ -3865,12 +3931,17 @@ HTML_TEMPLATE = r"""<!doctype html>
         const barW = Math.max(3.5, Math.min(16, slotW * 0.34));
         const gap = Math.max(1.5, Math.min(4, slotW * 0.08));
         let barsHtml = "";
+        let hitsHtml = "";
 
         gws.forEach((g, idx) => {
           const yh = yMap[g];
           const rh = rMap[g];
           const yPts = yh ? Number(yh.points || 0) : 0;
           const rPts = rh ? Number(rh.points || 0) : 0;
+          const yTot = yh ? Number(yh.total_points || 0) : 0;
+          const rTot = rh ? Number(rh.total_points || 0) : 0;
+          const yHit = yh ? Number(yh.hit || 0) : 0;
+          const rHit = rh ? Number(rh.hit || 0) : 0;
           const cx = PL + slotW * (idx + 0.5);
           const x1 = cx - gap * 0.5 - barW;
           const x2 = cx + gap * 0.5;
@@ -3878,7 +3949,13 @@ HTML_TEMPLATE = r"""<!doctype html>
           const y2 = sy(rPts), h2 = Math.max(2, PT + PH - y2);
           const yC = yChipByGw[g] ? yChipByGw[g].join("+") : "";
           const rC = rChipByGw[g] ? rChipByGw[g].join("+") : "";
-          const tip = `GW${g} · GW Pts: You ${yPts}${yC ? " (" + yC + ")" : ""} vs Rival ${rPts}${rC ? " (" + rC + ")" : ""}`;
+
+          const tipIdx = H2H_PTS_TIPS.length;
+          H2H_PTS_TIPS.push({
+            g, gap: yTot - rTot, yPts, rPts, gwDiff: (yPts - yHit) - (rPts - rHit),
+            rawDiff: yPts - rPts, yTot, rTot, yC, rC, yHit, rHit,
+            px: cx, py: Math.min(y1, y2), w: W, h: H, pt: PT, pb: PT + PH, dotColor: (yPts >= rPts ? "var(--primary)" : "var(--amber)"),
+          });
 
           const chipOnBar = (chipTxt, bx, by, colorCss) => {
             if (!chipTxt) return "";
@@ -3887,25 +3964,30 @@ HTML_TEMPLATE = r"""<!doctype html>
             return `<rect x="${(bx + barW / 2 - pw / 2).toFixed(1)}" y="${(pyPos - 7).toFixed(1)}" width="${pw}" height="12.5" rx="6" fill="${colorCss}" /><text x="${(bx + barW / 2).toFixed(1)}" y="${(pyPos + 2).toFixed(1)}" text-anchor="middle" font-size="8" font-weight="800" fill="#fff">${esc(chipTxt)}</text>`;
           };
 
-          const showLbl = !(n > 14 && idx % 2 === 1 && idx !== n - 1);
           barsHtml += `
             <g>
-              <title>${esc(tip)}</title>
               <rect x="${x1.toFixed(1)}" y="${y1.toFixed(1)}" width="${barW.toFixed(1)}" height="${h1.toFixed(1)}" rx="2.5" fill="var(--primary)" fill-opacity="0.92" />
               <rect x="${x2.toFixed(1)}" y="${y2.toFixed(1)}" width="${barW.toFixed(1)}" height="${h2.toFixed(1)}" rx="2.5" fill="var(--amber)" fill-opacity="0.90" />
               ${chipOnBar(yC, x1, y1, "var(--primary)")}
               ${chipOnBar(rC, x2, y2, "var(--amber)")}
-              ${showLbl ? `<text x="${cx.toFixed(1)}" y="${PT + PH + 16}" text-anchor="middle" font-size="${isMob ? 9 : 10}" font-weight="700" fill="var(--muted)">${n > 14 ? g : "GW" + g}</text>` : ""}
+              <text x="${cx.toFixed(1)}" y="${PT + PH + 16}" text-anchor="middle" font-size="${xFs}" font-weight="700" fill="var(--muted)">${useNumX ? g : "GW" + g}</text>
             </g>
           `;
+          hitsHtml += `<rect class="h2h-pts-hit" data-h2h-ptsi="${tipIdx}" x="${(PL + slotW * idx).toFixed(1)}" y="${PT}" width="${slotW.toFixed(1)}" height="${PH}" fill="transparent" style="cursor:crosshair;" />`;
         });
 
         return `
-          <svg class="h2h-gw-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="GW-by-GW Points and Chips">
-            ${gridHtml}
-            <line x1="${PL}" y1="${PT + PH}" x2="${PL + PW}" y2="${PT + PH}" stroke="var(--border)" stroke-width="1" shape-rendering="crispEdges" />
-            ${barsHtml}
-          </svg>
+          <div class="h2h-pts-wrap" id="h2h-pts-wrap">
+            <svg class="h2h-gw-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="GW-by-GW Points and Chips">
+              ${gridHtml}
+              <line x1="${PL}" y1="${PT + PH}" x2="${PL + PW}" y2="${PT + PH}" stroke="var(--border)" stroke-width="1" shape-rendering="crispEdges" />
+              ${useNumX ? `<text x="${PL - 6}" y="${PT + PH + 16}" text-anchor="end" font-size="${isMob ? 8.5 : 9.5}" font-weight="700" fill="var(--muted)">GW</text>` : ""}
+              ${barsHtml}
+              <line id="h2h-pts-vline" x1="0" y1="${PT}" x2="0" y2="${PT + PH}" stroke="var(--primary)" stroke-opacity="0.45" stroke-width="1.2" stroke-dasharray="3 2" visibility="hidden" pointer-events="none" />
+              ${hitsHtml}
+            </svg>
+            <div class="h2h-pts-tip" id="h2h-pts-tip"></div>
+          </div>
         `;
       }
 
@@ -3920,6 +4002,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         gapPts.push({
           g, idx, gap: yTot - rTot, yTot, rTot,
           yPts: Number(yh.points || 0), rPts: Number(rh.points || 0),
+          yHit: Number(yh.hit || 0), rHit: Number(rh.hit || 0),
           yC: yChipByGw[g] ? yChipByGw[g].join("+") : "",
           rC: rChipByGw[g] ? rChipByGw[g].join("+") : "",
         });
@@ -3950,10 +4033,9 @@ HTML_TEMPLATE = r"""<!doctype html>
         gridHtml += `<text x="${PL - 6}" y="${(py + 3.5).toFixed(1)}" text-anchor="end" font-size="${isMob ? 9.5 : 10.5}" font-weight="600" fill="var(--muted)">${lbl}</text>`;
       }
 
-      const xLabelsHtml = gws.map((g, idx) => {
-        if (n > 12 && idx % 2 === 1 && idx !== n - 1) return "";
-        return `<text x="${sx(idx).toFixed(1)}" y="${PT + PH + 16}" text-anchor="middle" font-size="${isMob ? 9 : 10}" font-weight="700" fill="var(--muted)">${n > 14 ? g : "GW" + g}</text>`;
-      }).join("");
+      const xLabelsHtml = gws.map((g, idx) =>
+        `<text x="${sx(idx).toFixed(1)}" y="${PT + PH + 16}" text-anchor="middle" font-size="${xFs}" font-weight="700" fill="var(--muted)">${useNumX ? g : "GW" + g}</text>`
+      ).join("");
 
       const lineCoords = gapPts.map(d => `${sx(d.idx).toFixed(1)},${sy(d.gap).toFixed(1)}`);
       const firstX = sx(gapPts[0].idx).toFixed(1);
@@ -3961,16 +4043,23 @@ HTML_TEMPLATE = r"""<!doctype html>
       const areaCoords = `${firstX},${zeroY.toFixed(1)} ${lineCoords.join(" ")} ${lastX},${zeroY.toFixed(1)}`;
 
       let nodesHtml = "";
+      let hitsHtml = "";
+      const hitStep = n > 1 ? (PW / (n - 1)) : PW;
+
       gapPts.forEach((d, i) => {
         const px = sx(d.idx);
         const py = sy(d.gap);
         const isPos = d.gap >= 0;
         const dotColor = isPos ? "var(--primary)" : "var(--amber)";
-        const dotR = (d.yC || d.rC || i === gapPts.length - 1) ? 4.2 : 2.8;
-        const chipList = [];
-        if (d.yC) chipList.push(`You: ${d.yC}`);
-        if (d.rC) chipList.push(`Rival: ${d.rC}`);
-        const tip = `GW${d.g} · Gap ${d.gap >= 0 ? "+" : ""}${d.gap} pts · GW: ${d.yPts} vs ${d.rPts} · Total: ${d.yTot} vs ${d.rTot}${chipList.length ? " · " + chipList.join(", ") : ""}`;
+        const dotR = (d.yC || d.rC || i === gapPts.length - 1) ? 4.2 : 3.0;
+
+        const tipIdx = H2H_PTS_TIPS.length;
+        H2H_PTS_TIPS.push({
+          g: d.g, gap: d.gap, yPts: d.yPts, rPts: d.rPts,
+          gwDiff: (d.yPts - d.yHit) - (d.rPts - d.rHit), rawDiff: d.yPts - d.rPts,
+          yTot: d.yTot, rTot: d.rTot, yC: d.yC, rC: d.rC, yHit: d.yHit, rHit: d.rHit,
+          px, py, w: W, h: H, pt: PT, pb: PT + PH, dotColor,
+        });
 
         const renderChipPill = (txt, colorCss, yOff) => {
           if (!txt) return "";
@@ -3988,34 +4077,44 @@ HTML_TEMPLATE = r"""<!doctype html>
 
         nodesHtml += `
           <g>
-            <title>${esc(tip)}</title>
             <circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${dotR}" fill="${dotColor}" stroke="var(--card)" stroke-width="1.3" />
             ${renderChipPill(d.yC, "var(--primary)", -14)}
             ${renderChipPill(d.rC, "var(--amber)", 15)}
             ${endLabel}
           </g>
         `;
+
+        const hx = Math.max(PL - 8, px - hitStep * 0.5);
+        const hw = Math.min(PL + PW + 12, px + hitStep * 0.5) - hx;
+        hitsHtml += `<rect class="h2h-pts-hit" data-h2h-ptsi="${tipIdx}" x="${hx.toFixed(1)}" y="${PT}" width="${Math.max(8, hw).toFixed(1)}" height="${PH}" fill="transparent" style="cursor:crosshair;" />`;
       });
 
       return `
-        <svg class="h2h-gw-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Cumulative Points Gap and Chips">
-          <defs>
-            <clipPath id="h2hGapPosClip">
-              <rect x="${PL}" y="${PT}" width="${PW}" height="${Math.max(0, zeroY - PT).toFixed(1)}" />
-            </clipPath>
-            <clipPath id="h2hGapNegClip">
-              <rect x="${PL}" y="${zeroY.toFixed(1)}" width="${PW}" height="${Math.max(0, PT + PH - zeroY).toFixed(1)}" />
-            </clipPath>
-          </defs>
-          ${gridHtml}
-          <polygon points="${areaCoords}" fill="rgba(2, 132, 199, 0.16)" clip-path="url(#h2hGapPosClip)" />
-          <polygon points="${areaCoords}" fill="rgba(217, 119, 6, 0.16)" clip-path="url(#h2hGapNegClip)" />
-          <line x1="${PL}" y1="${zeroY.toFixed(1)}" x2="${PL + PW}" y2="${zeroY.toFixed(1)}" stroke="var(--muted)" stroke-width="1.3" stroke-dasharray="4 3" stroke-opacity="0.7" shape-rendering="crispEdges" />
-          <line x1="${PL}" y1="${PT + PH}" x2="${PL + PW}" y2="${PT + PH}" stroke="var(--border)" stroke-width="1" shape-rendering="crispEdges" />
-          ${xLabelsHtml}
-          ${gapPts.length >= 2 ? `<polyline fill="none" stroke="var(--text)" stroke-opacity="0.78" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" points="${lineCoords.join(" ")}" />` : ""}
-          ${nodesHtml}
-        </svg>
+        <div class="h2h-pts-wrap" id="h2h-pts-wrap">
+          <svg class="h2h-gw-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Cumulative Points Gap and Chips">
+            <defs>
+              <clipPath id="h2hGapPosClip">
+                <rect x="${PL}" y="${PT}" width="${PW}" height="${Math.max(0, zeroY - PT).toFixed(1)}" />
+              </clipPath>
+              <clipPath id="h2hGapNegClip">
+                <rect x="${PL}" y="${zeroY.toFixed(1)}" width="${PW}" height="${Math.max(0, PT + PH - zeroY).toFixed(1)}" />
+              </clipPath>
+            </defs>
+            ${gridHtml}
+            <polygon points="${areaCoords}" fill="rgba(2, 132, 199, 0.16)" clip-path="url(#h2hGapPosClip)" />
+            <polygon points="${areaCoords}" fill="rgba(217, 119, 6, 0.16)" clip-path="url(#h2hGapNegClip)" />
+            <line x1="${PL}" y1="${zeroY.toFixed(1)}" x2="${PL + PW}" y2="${zeroY.toFixed(1)}" stroke="var(--muted)" stroke-width="1.3" stroke-dasharray="4 3" stroke-opacity="0.7" shape-rendering="crispEdges" />
+            <line x1="${PL}" y1="${PT + PH}" x2="${PL + PW}" y2="${PT + PH}" stroke="var(--border)" stroke-width="1" shape-rendering="crispEdges" />
+            ${useNumX ? `<text x="${PL - 6}" y="${PT + PH + 16}" text-anchor="end" font-size="${isMob ? 8.5 : 9.5}" font-weight="700" fill="var(--muted)">GW</text>` : ""}
+            ${xLabelsHtml}
+            ${gapPts.length >= 2 ? `<polyline fill="none" stroke="var(--text)" stroke-opacity="0.78" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" points="${lineCoords.join(" ")}" />` : ""}
+            <line id="h2h-pts-vline" x1="0" y1="${PT}" x2="0" y2="${PT + PH}" stroke="var(--primary)" stroke-opacity="0.45" stroke-width="1.2" stroke-dasharray="3 2" visibility="hidden" pointer-events="none" />
+            ${nodesHtml}
+            <circle id="h2h-pts-hdot" cx="0" cy="0" r="5.2" fill="var(--primary)" stroke="var(--card)" stroke-width="2" visibility="hidden" pointer-events="none" />
+            ${hitsHtml}
+          </svg>
+          <div class="h2h-pts-tip" id="h2h-pts-tip"></div>
+        </div>
       `;
     }
 
@@ -4084,14 +4183,20 @@ HTML_TEMPLATE = r"""<!doctype html>
       const winW = window.innerWidth || 1200;
       const isMob = winW <= 640;
       const rankStr = t => isMob ? fmtCompactRank(t.overall_rank) : fmtNum(t.overall_rank);
+      const ftPill = t => (t && t.free_transfers != null)
+        ? `<span class="h2h-ft-pill tabular" title="Estimated Free Transfers entering next GW">${Number(t.free_transfers)} FT</span>`
+        : "";
 
       const matchupCard = `
         <div class="card h2h-vs-card">
           <div class="h2h-side">
-            <span class="h2h-side-tag c-primary"><span class="h2h-dot-you"></span>You ${fhWarnYou}</span>
+            <span class="h2h-side-tag c-primary"><span class="h2h-dot-you"></span>You ${ftPill(MY_TEAM)} ${fhWarnYou}</span>
             <div class="h2h-side-name">${esc(MY_TEAM.team_name)}</div>
             <div class="h2h-side-sub">
-              ${flagHTML(MY_TEAM.region_code, MY_TEAM.region_name, isMob ? 12 : 14)}${esc(MY_TEAM.manager_name)} · OR ${rankStr(MY_TEAM)} · <b class="tabular">${fmtNum(MY_TEAM.overall_points)} pts</b>
+              ${flagHTML(MY_TEAM.region_code, MY_TEAM.region_name, isMob ? 12 : 14)}<span class="h2h-mgr-name">${esc(MY_TEAM.manager_name)}</span>
+            </div>
+            <div class="h2h-side-stats tabular">
+              <b>${fmtNum(MY_TEAM.overall_points)} pts</b> · OR ${rankStr(MY_TEAM)}
             </div>
           </div>
           <div class="h2h-vs-mid">
@@ -4099,10 +4204,13 @@ HTML_TEMPLATE = r"""<!doctype html>
             <span class="h2h-pts-gap tabular ${ptsGap >= 0 ? "c-green" : "c-red"}">${ptsGap >= 0 ? "+" : "-"}${fmtNum(Math.abs(ptsGap))}<span class="hide-sm"> pts</span></span>
           </div>
           <div class="h2h-side right">
-            <span class="h2h-side-tag" style="color:var(--amber);"><span class="h2h-dot-riv"></span>Rival ${fhWarnRiv}</span>
+            <span class="h2h-side-tag" style="color:var(--amber);">${fhWarnRiv} ${ftPill(RIVAL_TEAM)} <span class="h2h-dot-riv"></span>Rival</span>
             <div class="h2h-side-name">${esc(RIVAL_TEAM.team_name)}</div>
             <div class="h2h-side-sub">
-              ${flagHTML(RIVAL_TEAM.region_code, RIVAL_TEAM.region_name, isMob ? 12 : 14)}${esc(RIVAL_TEAM.manager_name)} · OR ${rankStr(RIVAL_TEAM)} · <b class="tabular">${fmtNum(RIVAL_TEAM.overall_points)} pts</b>
+              ${flagHTML(RIVAL_TEAM.region_code, RIVAL_TEAM.region_name, isMob ? 12 : 14)}<span class="h2h-mgr-name">${esc(RIVAL_TEAM.manager_name)}</span>
+            </div>
+            <div class="h2h-side-stats tabular">
+              <b>${fmtNum(RIVAL_TEAM.overall_points)} pts</b> · OR ${rankStr(RIVAL_TEAM)}
             </div>
           </div>
         </div>
@@ -4316,54 +4424,130 @@ HTML_TEMPLATE = r"""<!doctype html>
         `;
       };
 
-      // GW-by-GW calendar series (Optimal 1 GK + 10 Outfield per GW, averaged per starting player in group)
-      const gwSeries = gwPicks.map(d => ({
+      // GW-by-GW calendar series (Optimal 1 GK + 10 Outfield per GW, for both Attack and Defense)
+      const gwAtkSeries = gwPicks.map(d => ({
         gw: d.gw,
-        youVal: ctx.isAtk ? d.you.atkAvg : d.you.defAvg,
-        rivVal: ctx.isAtk ? d.riv.atkAvg : d.riv.defAvg,
-        youCnt: ctx.isAtk ? d.you.atkCount : d.you.defCount,
-        rivCnt: ctx.isAtk ? d.riv.atkCount : d.riv.defCount,
+        youVal: d.you.atkAvg,
+        rivVal: d.riv.atkAvg,
+        youCnt: d.you.atkCount,
+        rivCnt: d.riv.atkCount,
+      }));
+      const gwDefSeries = gwPicks.map(d => ({
+        gw: d.gw,
+        youVal: d.you.defAvg,
+        rivVal: d.riv.defAvg,
+        youCnt: d.you.defCount,
+        rivCnt: d.riv.defCount,
       }));
 
-      const avgYouGw = ctx.isAtk ? youAtkCal : youDefCal;
-      const avgRivGw = ctx.isAtk ? rivAtkCal : rivDefCal;
-      const gwSummaryVal = ctx.isFdr
-        ? `${avgYouGw.toFixed(2)} vs ${avgRivGw.toFixed(2)} avg`
-        : `${fmtCalVal(avgYouGw, ctx.isAtk, false)} vs ${fmtCalVal(avgRivGw, ctx.isAtk, false)} avg`;
+      const gwAtkSummary = ctx.isFdr
+        ? `${youAtkCal.toFixed(2)} vs ${rivAtkCal.toFixed(2)} Att FDR`
+        : `${fmtCalVal(youAtkCal, true, false)} vs ${fmtCalVal(rivAtkCal, true, false)} xG/ply`;
+      const gwDefSummary = ctx.isFdr
+        ? `${youDefCal.toFixed(2)} vs ${rivDefCal.toFixed(2)} Def FDR`
+        : `${fmtCalVal(youDefCal, false, false)} vs ${fmtCalVal(rivDefCal, false, false)} CS%/ply`;
 
-      // Club-level H2H calendar table (You vs Rival vs Bench)
-      const unitLbl = calUnitShort(ctx.isAtk, ctx.isFdr);
-      const rivClubUnits = {};
-      const rivClubPlayers = {};
+      const gwTitleLabel = ui.h2hGwMode === "atk"
+        ? "GW-by-GW Attack"
+        : (ui.h2hGwMode === "def"
+            ? "GW-by-GW Defense"
+            : `GW-by-GW <span class="hide-sm">Attack &amp; Defense</span><span class="mob-inline">Atk &amp; Def</span>`);
+
+      let gwChartsHtml = "";
+      if (ui.h2hGwMode === "both") {
+        gwChartsHtml = `
+          <div class="h2h-sub-hdr">
+            <span>Attack · MID + FWD</span>
+            <span class="tabular">${gwAtkSummary}</span>
+          </div>
+          ${renderH2HGwChartSVG(ctx, gwAtkSeries, true, true)}
+          <div class="h2h-sub-hdr" style="margin-top:8px;">
+            <span>Defense · DEF + GK</span>
+            <span class="tabular">${gwDefSummary}</span>
+          </div>
+          ${renderH2HGwChartSVG(ctx, gwDefSeries, false, true)}
+        `;
+      } else if (ui.h2hGwMode === "atk") {
+        gwChartsHtml = `
+          <div class="h2h-sub-hdr">
+            <span>Attack · MID + FWD</span>
+            <span class="tabular">${gwAtkSummary}</span>
+          </div>
+          ${renderH2HGwChartSVG(ctx, gwAtkSeries, true, false)}
+        `;
+      } else {
+        gwChartsHtml = `
+          <div class="h2h-sub-hdr">
+            <span>Defense · DEF + GK</span>
+            <span class="tabular">${gwDefSummary}</span>
+          </div>
+          ${renderH2HGwChartSVG(ctx, gwDefSeries, false, false)}
+        `;
+      }
+
+      // Club-level H2H calendar table (ALL 20 clubs · Attack AND Defense together)
+      const attUnitLbl = calUnitShort(true, ctx.isFdr);
+      const defUnitLbl = calUnitShort(false, ctx.isFdr);
+      const rivAttUnits = {};
+      const rivDefUnits = {};
+      const rivAttPlayers = {};
+      const rivDefPlayers = {};
       const srcRivMap = (effectiveMode === "eo") ? rivalLiveMap : rivalSquadMap;
       Object.entries(srcRivMap).forEach(([idStr, pk]) => {
         const p = PMAP[Number(idStr)];
         if (!p) return;
         const pAtk = (p.pos === "MID" || p.pos === "FW");
-        if (pAtk !== ctx.isAtk) return;
         const u = (effectiveMode === "eo") ? Number(pk.multiplier || 0) : 1;
         if (u <= 0) return;
-        rivClubUnits[p.team] = (rivClubUnits[p.team] || 0) + u;
-        if (!rivClubPlayers[p.team]) rivClubPlayers[p.team] = [];
-        rivClubPlayers[p.team].push({ p, u, bp: benchPctFor(p, meta) });
+        if (pAtk) {
+          rivAttUnits[p.team] = (rivAttUnits[p.team] || 0) + u;
+          if (!rivAttPlayers[p.team]) rivAttPlayers[p.team] = [];
+          rivAttPlayers[p.team].push({ p, u, bp: benchPctFor(p, meta) });
+        } else {
+          rivDefUnits[p.team] = (rivDefUnits[p.team] || 0) + u;
+          if (!rivDefPlayers[p.team]) rivDefPlayers[p.team] = [];
+          rivDefPlayers[p.team].push({ p, u, bp: benchPctFor(p, meta) });
+        }
       });
 
       const clubH2hRows = ctx.rows.map(c => {
-        const rivU = rivClubUnits[c.code] || 0;
-        const h2hDelta = c.you - rivU;
-        return { ...c, rivU, h2hDelta, rivPlayers: rivClubPlayers[c.code] || [] };
+        const attCal = ctx.isFdr ? c.avgXgFdr : c.avgXg;
+        const defCal = ctx.isFdr ? c.avgCsFdr : c.avgCs;
+        const attYou = c.you_atk;
+        const attRiv = rivAttUnits[c.code] || 0;
+        const attDelta = attYou - attRiv;
+        const defYou = c.you_def;
+        const defRiv = rivDefUnits[c.code] || 0;
+        const defDelta = defYou - defRiv;
+        return {
+          ...c,
+          attCal, defCal,
+          attYou, attRiv, attDelta,
+          defYou, defRiv, defDelta,
+          youAttPlayers: c.ownedList.filter(x => x.isAtk).sort((a, b) => b.bp - a.bp),
+          youDefPlayers: c.ownedList.filter(x => !x.isAtk).sort((a, b) => b.bp - a.bp),
+          rivAttPlayers: (rivAttPlayers[c.code] || []).sort((a, b) => b.bp - a.bp),
+          rivDefPlayers: (rivDefPlayers[c.code] || []).sort((a, b) => b.bp - a.bp),
+        };
       });
+
+      const clubN = Math.max(1, clubH2hRows.length);
+      const avgAttCal = clubH2hRows.reduce((s, r) => s + r.attCal, 0) / clubN;
+      const avgDefCal = clubH2hRows.reduce((s, r) => s + r.defCal, 0) / clubN;
 
       clubH2hRows.sort((a, b) => {
         let va, vb;
         switch (ui.h2hClubSortCol) {
           case "name": va = a.name; vb = b.name; break;
-          case "you": va = a.you; vb = b.you; break;
-          case "rival": va = a.rivU; vb = b.rivU; break;
-          case "delta": va = a.h2hDelta; vb = b.h2hDelta; break;
-          case "bench": va = a.bench; vb = b.bench; break;
-          case "cal":
-          default: va = a.calScore; vb = b.calScore; break;
+          case "att_you": va = a.attYou; vb = b.attYou; break;
+          case "att_riv": va = a.attRiv; vb = b.attRiv; break;
+          case "att_delta": va = a.attDelta; vb = b.attDelta; break;
+          case "def_cal": va = a.defCal; vb = b.defCal; break;
+          case "def_you": va = a.defYou; vb = b.defYou; break;
+          case "def_riv": va = a.defRiv; vb = b.defRiv; break;
+          case "def_delta": va = a.defDelta; vb = b.defDelta; break;
+          case "att_cal":
+          default: va = a.attCal; vb = b.attCal; break;
         }
         if (typeof va === "string") return ui.h2hClubSortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
         return ui.h2hClubSortAsc ? (va - vb) : (vb - va);
@@ -4375,36 +4559,51 @@ HTML_TEMPLATE = r"""<!doctype html>
         return `<th class="sortable ${cls}" data-h2h-csort="${col}">${lbl}${arr}</th>`;
       };
       const fmtUnit = v => (effectiveMode === "eo" ? v.toFixed(2) : String(Math.round(v)));
+      const mobClubAtk = (ui.h2hClubMobGrp !== "def");
+      const clubColSpan = isMob ? 5 : 9;
 
       const clubRowsHtml = clubH2hRows.map(r => {
         const isOpen = (ui.h2hExpandedClub === r.code);
-        const eCls = calEaseClass(r.calScore, ctx.avgCal);
-        let html = `
+        const attECls = calEaseClass(r.attCal, avgAttCal);
+        const defECls = calEaseClass(r.defCal, avgDefCal);
+        let html = isMob ? `
           <tr class="p-row" data-h2h-club="${esc(r.code)}">
-            <td><div class="p-cell">${crestHTML(r.code, 16)}<span class="p-name">${esc(r.name)}</span></div></td>
-            <td class="ctr tabular"><span class="fix-cal-pill ${eCls}">${fmtCalVal(r.calScore, ctx.isAtk, ctx.isFdr)}</span></td>
-            <td class="ctr tabular c-primary" style="font-weight:800;">${fmtUnit(r.you)}</td>
-            <td class="ctr tabular" style="font-weight:800;color:var(--amber);">${fmtUnit(r.rivU)}</td>
-            <td class="ctr tabular" style="${clubHeatStyle(r.h2hDelta)}">${fmtSignedDec(r.h2hDelta, effectiveMode === "eo" ? 2 : 0)}</td>
-            <td class="ctr tabular hide-sm">${r.bench.toFixed(2)}</td>
+            <td><div class="p-cell">${crestHTML(r.code, 15)}<span class="p-name">${esc(r.name)}</span></div></td>
+            <td class="ctr tabular"><span class="fix-cal-pill ${mobClubAtk ? attECls : defECls}">${fmtCalVal(mobClubAtk ? r.attCal : r.defCal, mobClubAtk, ctx.isFdr)}</span></td>
+            <td class="ctr tabular c-primary" style="font-weight:800;">${fmtUnit(mobClubAtk ? r.attYou : r.defYou)}</td>
+            <td class="ctr tabular" style="font-weight:800;color:var(--amber);">${fmtUnit(mobClubAtk ? r.attRiv : r.defRiv)}</td>
+            <td class="ctr tabular" style="${clubHeatStyle(mobClubAtk ? r.attDelta : r.defDelta)}">${fmtSignedDec(mobClubAtk ? r.attDelta : r.defDelta, effectiveMode === "eo" ? 2 : 0)}</td>
+          </tr>
+        ` : `
+          <tr class="p-row" data-h2h-club="${esc(r.code)}">
+            <td><div class="p-cell">${crestHTML(r.code, 15)}<span class="p-name">${esc(r.name)}</span></div></td>
+            <td class="ctr tabular grp-sep"><span class="fix-cal-pill ${attECls}">${fmtCalVal(r.attCal, true, ctx.isFdr)}</span></td>
+            <td class="ctr tabular c-primary" style="font-weight:800;">${fmtUnit(r.attYou)}</td>
+            <td class="ctr tabular" style="font-weight:800;color:var(--amber);">${fmtUnit(r.attRiv)}</td>
+            <td class="ctr tabular" style="${clubHeatStyle(r.attDelta)}">${fmtSignedDec(r.attDelta, effectiveMode === "eo" ? 2 : 0)}</td>
+            <td class="ctr tabular grp-sep"><span class="fix-cal-pill ${defECls}">${fmtCalVal(r.defCal, false, ctx.isFdr)}</span></td>
+            <td class="ctr tabular c-primary" style="font-weight:800;">${fmtUnit(r.defYou)}</td>
+            <td class="ctr tabular" style="font-weight:800;color:var(--amber);">${fmtUnit(r.defRiv)}</td>
+            <td class="ctr tabular" style="${clubHeatStyle(r.defDelta)}">${fmtSignedDec(r.defDelta, effectiveMode === "eo" ? 2 : 0)}</td>
           </tr>
         `;
         if (isOpen) {
+          const pillsCtx = isMob ? { ...ctx, isAtk: mobClubAtk } : ctx;
           html += `
             <tr class="det-row">
-              <td colspan="6">
-                <div class="fix-run-pills">${renderFixtureRunPills(r, ctx)}</div>
+              <td colspan="${clubColSpan}">
+                <div class="fix-run-pills">${renderFixtureRunPills(r, pillsCtx)}</div>
                 <div class="club-det-cols">
                   <div class="club-det-box">
-                    <div class="club-det-hdr">Your ${ctx.isAtk ? "MID + FWD" : "DEF + GK"}</div>
+                    <div class="club-det-hdr">Your Squad · Atk (${r.youAttPlayers.length}) &amp; Def (${r.youDefPlayers.length})</div>
                     <div class="club-chip-list">
-                      ${r.grpOwned.length ? r.grpOwned.map(x => `<span class="club-chip"><span>${esc(x.p.name)}</span>${myBadgeHtml(x.p.id)}<span class="tabular c-primary">${x.bp.toFixed(1)}%</span></span>`).join("") : `<span class="c-muted" style="font-size:11px;">None</span>`}
+                      ${[...r.youAttPlayers, ...r.youDefPlayers].length ? [...r.youAttPlayers, ...r.youDefPlayers].map(x => `<span class="club-chip"><span>${esc(x.p.name)}</span><span class="c-muted" style="font-size:9.5px;">${x.p.pos}</span>${myBadgeHtml(x.p.id)}<span class="tabular c-primary">${x.bp.toFixed(1)}%</span></span>`).join("") : `<span class="c-muted" style="font-size:11px;">None</span>`}
                     </div>
                   </div>
                   <div class="club-det-box">
-                    <div class="club-det-hdr">Rival ${ctx.isAtk ? "MID + FWD" : "DEF + GK"}</div>
+                    <div class="club-det-hdr">Rival Squad · Atk (${r.rivAttPlayers.length}) &amp; Def (${r.rivDefPlayers.length})</div>
                     <div class="club-chip-list">
-                      ${r.rivPlayers.length ? r.rivPlayers.map(x => `<span class="club-chip"><span>${esc(x.p.name)}</span>${rivalBadgeHtml(x.p.id)}<span class="tabular" style="color:var(--amber);">${x.bp.toFixed(1)}%</span></span>`).join("") : `<span class="c-muted" style="font-size:11px;">None</span>`}
+                      ${[...r.rivAttPlayers, ...r.rivDefPlayers].length ? [...r.rivAttPlayers, ...r.rivDefPlayers].map(x => `<span class="club-chip"><span>${esc(x.p.name)}</span><span class="c-muted" style="font-size:9.5px;">${x.p.pos}</span>${rivalBadgeHtml(x.p.id)}<span class="tabular" style="color:var(--amber);">${x.bp.toFixed(1)}%</span></span>`).join("") : `<span class="c-muted" style="font-size:11px;">None</span>`}
                     </div>
                   </div>
                 </div>
@@ -4479,16 +4678,20 @@ HTML_TEMPLATE = r"""<!doctype html>
           <div class="h2h-left-col">
             <div class="card tbl-card h2h-gw-card">
               <div class="section-hdr">
-                <span>GW-by-GW ${ctx.isAtk ? "Attack" : "Defense"} · GW${ctx.startGw}–${ctx.endGw}</span>
-                <span class="tabular">${gwSummaryVal}</span>
+                <span>${gwTitleLabel} · GW${ctx.startGw}–${ctx.endGw}</span>
+                <div class="seg" style="text-transform:none;letter-spacing:0;">
+                  <button type="button" class="${ui.h2hGwMode === "both" ? "active" : ""}" data-h2h-gwmode="both">Both</button>
+                  <button type="button" class="${ui.h2hGwMode === "atk" ? "active" : ""}" data-h2h-gwmode="atk">Atk</button>
+                  <button type="button" class="${ui.h2hGwMode === "def" ? "active" : ""}" data-h2h-gwmode="def">Def</button>
+                </div>
               </div>
               <div class="h2h-gw-body">
                 <div class="h2h-legend" style="margin-bottom:6px;">
                   <span class="h2h-leg-item"><span class="h2h-dot-you"></span>You</span>
                   <span class="h2h-leg-item"><span class="h2h-dot-riv"></span>Rival</span>
-                  <span class="c-muted" style="font-size:10.5px;">Best XI (1 GK + 10) · ${ctx.isFdr ? "Avg FDR" : (ctx.isAtk ? "Mean xG / Attacker" : "Mean CS% / Defender")}</span>
+                  <span class="c-muted" style="font-size:10.5px;">Best XI (1 GK + 10) · ${ctx.isFdr ? "Avg FDR" : "Mean xG &amp; CS%"}</span>
                 </div>
-                ${renderH2HGwChartSVG(ctx, gwSeries)}
+                ${gwChartsHtml}
               </div>
             </div>
 
@@ -4527,21 +4730,46 @@ HTML_TEMPLATE = r"""<!doctype html>
 
           <div class="card tbl-card">
             <div class="section-hdr">
-              <span>Club Calendar H2H · ${ctx.isAtk ? "Atk" : "Def"}</span>
-              <span class="tabular">${esc(unitLbl)} · Click club</span>
+              <span>Club Calendar H2H · 20 Clubs</span>
+              ${isMob ? `
+                <div class="seg" style="text-transform:none;letter-spacing:0;">
+                  <button type="button" class="${mobClubAtk ? "active" : ""}" data-h2h-cmob="atk">Atk</button>
+                  <button type="button" class="${!mobClubAtk ? "active" : ""}" data-h2h-cmob="def">Def</button>
+                </div>
+              ` : `<span class="tabular">Atk (${esc(attUnitLbl)}) &amp; Def (${esc(defUnitLbl)})</span>`}
             </div>
             <div class="tbl-wrap">
-              <table class="tr-tbl fix-tbl">
-                <thead>
-                  <tr>
-                    ${hcth("name", "Club")}
-                    ${hcth("cal", unitLbl, "ctr")}
-                    ${hcth("you", "You", "ctr")}
-                    ${hcth("rival", "Riv", "ctr")}
-                    ${hcth("delta", "Δ", "ctr")}
-                    ${hcth("bench", meta.short, "ctr hide-sm")}
-                  </tr>
-                </thead>
+              <table class="tr-tbl fix-tbl h2h-club-tbl">
+                ${isMob ? `
+                  <thead>
+                    <tr>
+                      ${hcth("name", "Club")}
+                      ${hcth(mobClubAtk ? "att_cal" : "def_cal", mobClubAtk ? attUnitLbl : defUnitLbl, "ctr")}
+                      ${hcth(mobClubAtk ? "att_you" : "def_you", "You", "ctr")}
+                      ${hcth(mobClubAtk ? "att_riv" : "def_riv", "Riv", "ctr")}
+                      ${hcth(mobClubAtk ? "att_delta" : "def_delta", "Δ", "ctr")}
+                    </tr>
+                  </thead>
+                ` : `
+                  <thead>
+                    <tr class="grp-head">
+                      <th>Club</th>
+                      <th class="ctr grp-sep" colspan="4">Attack · ${esc(attUnitLbl)}</th>
+                      <th class="ctr grp-sep" colspan="4">Defense · ${esc(defUnitLbl)}</th>
+                    </tr>
+                    <tr>
+                      ${hcth("name", "Team")}
+                      ${hcth("att_cal", "Cal", "ctr grp-sep")}
+                      ${hcth("att_you", "You", "ctr")}
+                      ${hcth("att_riv", "Riv", "ctr")}
+                      ${hcth("att_delta", "Δ", "ctr")}
+                      ${hcth("def_cal", "Cal", "ctr grp-sep")}
+                      ${hcth("def_you", "You", "ctr")}
+                      ${hcth("def_riv", "Riv", "ctr")}
+                      ${hcth("def_delta", "Δ", "ctr")}
+                    </tr>
+                  </thead>
+                `}
                 <tbody>${clubRowsHtml}</tbody>
               </table>
             </div>
@@ -4841,6 +5069,104 @@ HTML_TEMPLATE = r"""<!doctype html>
           render();
         });
       });
+      document.querySelectorAll("[data-h2h-gwmode]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          ui.h2hGwMode = btn.dataset.h2hGwmode;
+          saveUi();
+          render();
+        });
+      });
+      document.querySelectorAll("[data-h2h-cmob]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          ui.h2hClubMobGrp = btn.dataset.h2hCmob;
+          if (ui.h2hClubSortCol !== "name") {
+            const suf = ui.h2hClubSortCol.replace(/^(att|def)_/, "");
+            ui.h2hClubSortCol = (ui.h2hClubMobGrp === "def" ? "def_" : "att_") + (suf || "cal");
+          }
+          saveUi();
+          render();
+        });
+      });
+      const ptsWrap = document.getElementById("h2h-pts-wrap");
+      const ptsTip = document.getElementById("h2h-pts-tip");
+      const ptsVline = document.getElementById("h2h-pts-vline");
+      const ptsHdot = document.getElementById("h2h-pts-hdot");
+      if (ptsWrap && ptsTip) {
+        const hidePtsTip = () => {
+          ptsTip.style.display = "none";
+          if (ptsVline) ptsVline.setAttribute("visibility", "hidden");
+          if (ptsHdot) ptsHdot.setAttribute("visibility", "hidden");
+        };
+        const showPtsTip = (idx) => {
+          const d = H2H_PTS_TIPS[idx];
+          if (!d) { hidePtsTip(); return; }
+          if (ptsVline) {
+            ptsVline.setAttribute("x1", d.px.toFixed(1));
+            ptsVline.setAttribute("x2", d.px.toFixed(1));
+            ptsVline.setAttribute("visibility", "visible");
+          }
+          if (ptsHdot) {
+            ptsHdot.setAttribute("cx", d.px.toFixed(1));
+            ptsHdot.setAttribute("cy", d.py.toFixed(1));
+            ptsHdot.setAttribute("fill", d.dotColor || "var(--primary)");
+            ptsHdot.setAttribute("visibility", "visible");
+          }
+          const gapSign = d.gap > 0 ? "+" : (d.gap < 0 ? "-" : "");
+          const gapStatus = d.gap > 0
+            ? `<span class="c-primary">+${d.gap} pts · You ahead</span>`
+            : (d.gap < 0
+                ? `<span style="color:var(--amber);font-weight:800;">−${Math.abs(d.gap)} pts · Rival ahead</span>`
+                : `<span class="c-muted">0 pts · Level</span>`);
+          const gwNetDiff = d.gwDiff;
+          const gwDiffCls = gwNetDiff > 0 ? "c-green" : (gwNetDiff < 0 ? "c-red" : "c-muted");
+          const gwDiffStr = gwNetDiff > 0 ? `+${gwNetDiff}` : (gwNetDiff < 0 ? `−${Math.abs(gwNetDiff)}` : "0");
+          const chipsHtml = (d.yC || d.rC)
+            ? `<span style="display:inline-flex;gap:4px;">${d.yC ? `<span class="h2h-chip-pill you" style="font-size:9px;padding:0.5px 5px;">You: ${esc(d.yC)}</span>` : ""}${d.rC ? `<span class="h2h-chip-pill riv" style="font-size:9px;padding:0.5px 5px;">Riv: ${esc(d.rC)}</span>` : ""}</span>`
+            : "";
+
+          ptsTip.innerHTML = `
+            <div class="h2h-pts-tip-hdr">
+              <span>Gameweek ${d.g}</span>
+              ${chipsHtml}
+            </div>
+            <div class="h2h-pts-tip-row">
+              <span class="c-muted">Cumulative Gap</span>
+              <b class="tabular">${gapStatus}</b>
+            </div>
+            <div class="h2h-pts-tip-row">
+              <span class="c-muted">GW${d.g} Score</span>
+              <span class="tabular">
+                <b class="c-primary">${d.yPts}</b>${d.yHit ? `<span class="c-red" style="font-size:9.5px;"> (-${d.yHit})</span>` : ""} vs
+                <b style="color:var(--amber);">${d.rPts}</b>${d.rHit ? `<span class="c-red" style="font-size:9.5px;"> (-${d.rHit})</span>` : ""}
+                <b class="${gwDiffCls}"> (${gwDiffStr})</b>
+              </span>
+            </div>
+            <div class="h2h-pts-tip-row">
+              <span class="c-muted">Season Total</span>
+              <span class="tabular"><b>${fmtNum(d.yTot)}</b> vs <b>${fmtNum(d.rTot)}</b> pts</span>
+            </div>
+          `;
+          ptsTip.style.display = "block";
+          const wrapW = ptsWrap.clientWidth || d.w;
+          const wrapH = ptsWrap.clientHeight || d.h;
+          const xFrac = d.px / Math.max(1, d.w);
+          const yFrac = d.py / Math.max(1, d.h);
+          const tipW = ptsTip.offsetWidth || 205;
+          const tipH = ptsTip.offsetHeight || 82;
+          let leftPx = xFrac * wrapW + 12;
+          if (leftPx + tipW > wrapW - 6) leftPx = xFrac * wrapW - tipW - 12;
+          leftPx = Math.max(4, Math.min(wrapW - tipW - 4, leftPx));
+          let topPx = yFrac * wrapH - tipH - 10;
+          if (topPx < 4) topPx = Math.min(wrapH - tipH - 4, yFrac * wrapH + 14);
+          ptsTip.style.left = Math.round(leftPx) + "px";
+          ptsTip.style.top = Math.round(Math.max(4, topPx)) + "px";
+        };
+        ptsWrap.querySelectorAll(".h2h-pts-hit").forEach(rect => {
+          rect.addEventListener("mouseenter", () => showPtsTip(Number(rect.dataset.h2hPtsi)));
+          rect.addEventListener("click", (e) => { e.stopPropagation(); showPtsTip(Number(rect.dataset.h2hPtsi)); });
+        });
+        ptsWrap.addEventListener("mouseleave", hidePtsTip);
+      }
       document.querySelectorAll("[data-h2h-filter]").forEach(btn => {
         btn.addEventListener("click", () => {
           ui.h2hFilter = btn.dataset.h2hFilter;
