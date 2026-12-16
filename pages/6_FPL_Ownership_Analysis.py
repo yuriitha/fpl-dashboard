@@ -66,6 +66,7 @@ TABS = [
     ("players", "Player Ownership"),
     ("clubs", "Club Exposure"),
     ("fixtures", "Fixture Exposure"),
+    ("h2h", "Head-to-Head"),
 ]
 TAB_KEYS = [t[0] for t in TABS]
 
@@ -425,7 +426,7 @@ def _inject_page_chrome_css() -> None:
             }
             .st-key-oa_tabs_row [data-testid="stHorizontalBlock"] {
                 display: grid !important;
-                grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+                grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
                 gap: 4px !important;
             }
             .st-key-oa_tabs_row [data-testid="stColumn"],
@@ -442,14 +443,14 @@ def _inject_page_chrome_css() -> None:
                 align-items: center !important;
                 justify-content: center !important;
                 text-align: center !important;
-                padding: 0 4px !important;
+                padding: 0 6px !important;
                 min-height: 28px !important;
                 height: 28px !important;
-                font-size: 10.3px !important;
+                font-size: 10.8px !important;
                 line-height: 1.3 !important;
             }
             .st-key-oa_tabs_row button p {
-                font-size: 10.3px !important;
+                font-size: 10.8px !important;
                 line-height: 1.3 !important;
             }
             .tr-upd-meta {
@@ -711,7 +712,7 @@ def load_my_team(entry_id: int, _v: int = 2) -> tuple[dict | None, str | None]:
 
 
 @st.cache_data(ttl=1800)
-def load_minileague_ownership(league_id: int, gw: int | None = None) -> tuple[dict | None, str | None]:
+def load_minileague_ownership(league_id: int, gw: int | None = None, _v: int = 2) -> tuple[dict | None, str | None]:
     try:
         params = {"gw": int(gw)} if gw else {}
         r = requests.get(f"{API_BASE}/fpl_minileague_ownership/{league_id}", params=params, timeout=30)
@@ -1678,6 +1679,63 @@ HTML_TEMPLATE = r"""<!doctype html>
     table.fix-tbl th, table.fix-tbl td { padding: 4px 3px; font-size: 10.8px; }
     table.fix-tbl .p-name { font-size: 10.8px; }
   }
+
+  /* ── Head-to-Head tab styles ─────────────────────────────────── */
+  .h2h-vs-card {
+    padding: 10px 14px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 10px 16px;
+  }
+  .h2h-side { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .h2h-side.right { text-align: right; align-items: flex-end; }
+  .h2h-side-tag {
+    font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em;
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .h2h-dot-you { width: 8px; height: 8px; border-radius: 999px; background: var(--primary); display: inline-block; }
+  .h2h-dot-riv { width: 8px; height: 8px; border-radius: 999px; background: var(--amber); display: inline-block; }
+  .h2h-side-name { font-size: 14.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .h2h-side-sub { font-size: 11.5px; color: var(--muted); font-weight: 600; display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+  .h2h-side.right .h2h-side-sub { justify-content: flex-end; }
+  .h2h-vs-mid { display: flex; flex-direction: column; align-items: center; gap: 3px; flex-shrink: 0; }
+  .h2h-vs-badge {
+    font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em; color: var(--muted);
+    background: var(--card-2); border: 1px solid var(--border); border-radius: 999px; padding: 2px 9px;
+  }
+  .h2h-pts-gap { font-size: 12px; font-weight: 800; }
+
+  .h2h-cal-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 10px;
+    align-items: start;
+  }
+  @media (max-width: 1023px) {
+    .h2h-cal-grid { grid-template-columns: 1fr; }
+  }
+  .h2h-gw-card { display: flex; flex-direction: column; }
+  .h2h-gw-body { padding: 10px 12px; }
+  .h2h-gw-svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .h2h-legend { display: flex; align-items: center; gap: 12px; font-size: 11px; font-weight: 700; color: var(--muted); flex-wrap: wrap; }
+  .h2h-leg-item { display: inline-flex; align-items: center; gap: 5px; }
+
+  table.tr-tbl tbody tr.p-row.h2h-you-row { background: rgba(2, 132, 199, 0.055); }
+  table.tr-tbl tbody tr.p-row.h2h-riv-row { background: rgba(217, 119, 6, 0.06); }
+  table.tr-tbl tbody tr.p-row.h2h-sh-row { background: transparent; }
+  table.tr-tbl tbody tr.p-row.h2h-you-row:hover,
+  table.tr-tbl tbody tr.p-row.h2h-riv-row:hover { background: var(--card-2); }
+
+  @media (max-width: 640px) {
+    .h2h-vs-card { grid-template-columns: 1fr; padding: 9px 10px; gap: 7px; }
+    .h2h-side.right { text-align: left; align-items: flex-start; }
+    .h2h-side.right .h2h-side-sub { justify-content: flex-start; }
+    .h2h-vs-mid { flex-direction: row; justify-content: flex-start; gap: 8px; }
+    .h2h-side-name { font-size: 13px; }
+    .h2h-side-sub { font-size: 10.8px; }
+    .h2h-gw-body { padding: 8px 8px; }
+  }
 </style>
 </head>
 <body>
@@ -1694,6 +1752,8 @@ HTML_TEMPLATE = r"""<!doctype html>
     const MINILEAGUE = DATA.minileague || null;
     const MINILEAGUE_ERR = DATA.minileague_error || null;
     const FIX_CAL = DATA.fixtures_cal || { next_gw: 16, max_gw: 38, by_team: {} };
+    const RIVAL_TEAM = DATA.rival_team || null;
+    const RIVAL_TEAM_ERR = DATA.rival_team_error || null;
 
     const PMAP = {};
     PLAYERS.forEach(p => { PMAP[p.id] = p; });
@@ -1738,6 +1798,13 @@ HTML_TEMPLATE = r"""<!doctype html>
       fixSortCol: "cal",
       fixSortAsc: false,
       fixExpandedClub: null,
+      h2hFilter: "diffs",     // diffs | shared | all
+      h2hPos: "ALL",          // ALL | GK | DEF | MID | FW
+      h2hSortCol: "bench",
+      h2hSortAsc: false,
+      h2hClubSortCol: "cal",
+      h2hClubSortAsc: false,
+      h2hExpandedClub: null,
     };
 
     (function loadUi() {
@@ -1765,6 +1832,12 @@ HTML_TEMPLATE = r"""<!doctype html>
         }
         if (s.fixSortCol) ui.fixSortCol = s.fixSortCol;
         if (typeof s.fixSortAsc === "boolean") ui.fixSortAsc = s.fixSortAsc;
+        if (s.h2hFilter === "diffs" || s.h2hFilter === "shared" || s.h2hFilter === "all") ui.h2hFilter = s.h2hFilter;
+        if (s.h2hPos) ui.h2hPos = s.h2hPos;
+        if (s.h2hSortCol) ui.h2hSortCol = s.h2hSortCol;
+        if (typeof s.h2hSortAsc === "boolean") ui.h2hSortAsc = s.h2hSortAsc;
+        if (s.h2hClubSortCol) ui.h2hClubSortCol = s.h2hClubSortCol;
+        if (typeof s.h2hClubSortAsc === "boolean") ui.h2hClubSortAsc = s.h2hClubSortAsc;
         if (MINILEAGUE && s.lastMlKey !== `${MINILEAGUE.league_id}:${MINILEAGUE.gw}`) {
           ui.bench = "ml";
           ui.lastMlKey = `${MINILEAGUE.league_id}:${MINILEAGUE.gw}`;
@@ -1794,6 +1867,12 @@ HTML_TEMPLATE = r"""<!doctype html>
           fixExcludedGws: ui.fixExcludedGws,
           fixSortCol: ui.fixSortCol,
           fixSortAsc: ui.fixSortAsc,
+          h2hFilter: ui.h2hFilter,
+          h2hPos: ui.h2hPos,
+          h2hSortCol: ui.h2hSortCol,
+          h2hSortAsc: ui.h2hSortAsc,
+          h2hClubSortCol: ui.h2hClubSortCol,
+          h2hClubSortAsc: ui.h2hClubSortAsc,
         }));
       } catch (_) {}
     }
@@ -2015,6 +2094,56 @@ HTML_TEMPLATE = r"""<!doctype html>
     }
     rebuildPickMaps();
 
+    let rivalSquadMap = {};
+    let rivalLiveMap = {};
+    let hasRival = false;
+    (function buildRivalMaps() {
+      rivalSquadMap = {};
+      rivalLiveMap = {};
+      if (!RIVAL_TEAM) {
+        hasRival = false;
+        return;
+      }
+      (RIVAL_TEAM.picks || []).forEach(pk => {
+        const pid = Number(pk.element);
+        if (pid > 0) rivalSquadMap[pid] = { ...pk, element: pid };
+      });
+      (RIVAL_TEAM.live_picks || RIVAL_TEAM.picks || []).forEach(pk => {
+        const pid = Number(pk.element);
+        if (pid > 0) rivalLiveMap[pid] = { ...pk, element: pid };
+      });
+      hasRival = Object.keys(rivalSquadMap).length > 0;
+    })();
+
+    function rivalPctFor(pid) {
+      if (!hasRival) return 0;
+      if (ui.mode === "eo") {
+        const lp = rivalLiveMap[pid];
+        return lp ? Number(lp.multiplier || 0) * 100.0 : 0.0;
+      }
+      return rivalSquadMap[pid] ? 100.0 : 0.0;
+    }
+
+    function pickMapBadgeHtml(pid, sqMap, lvMap, hasFlag) {
+      if (!hasFlag) return "";
+      const sq = sqMap[pid];
+      const lv = lvMap[pid];
+      if (!sq && !lv) return "";
+      const parts = [];
+      if (lv && lv.is_captain) parts.push(`<span class="badge b-cap">${Number(lv.multiplier) >= 3 ? "TC" : "C"}</span>`);
+      else if (lv && lv.is_vice_captain) parts.push(`<span class="badge b-bench">VC</span>`);
+      if (sq) {
+        parts.push(sq.position <= 11 ? `<span class="badge b-xi">XI</span>` : `<span class="badge b-bench">B</span>`);
+      } else if (lv) {
+        parts.push(`<span class="badge b-ml">FH</span>`);
+      }
+      return parts.join(" ");
+    }
+
+    function rivalBadgeHtml(pid) {
+      return pickMapBadgeHtml(pid, rivalSquadMap, rivalLiveMap, hasRival);
+    }
+
     function myPctFor(pid) {
       if (!hasTeam) return 0;
       if (ui.mode === "eo") {
@@ -2193,12 +2322,13 @@ HTML_TEMPLATE = r"""<!doctype html>
         </div>
       ` : "";
 
+      const isH2H = (TAB === "h2h");
       return `
         ${teamWarn}
         ${mlWarn}
-        ${teamHeader}
-        ${fhBanner}
-        ${teamPrompt}
+        ${isH2H ? "" : teamHeader}
+        ${isH2H ? "" : fhBanner}
+        ${isH2H ? "" : teamPrompt}
         <div class="card toolbar bench-toolbar">
           <span class="bench-lbl">Benchmark</span>
           ${benchButtons}
@@ -2209,7 +2339,7 @@ HTML_TEMPLATE = r"""<!doctype html>
           </div>
         </div>
         ${eoNote}
-        ${kpiHtml}
+        ${isH2H ? "" : kpiHtml}
       `;
     }
 
@@ -3055,16 +3185,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       `;
     }
 
-    function renderFixturesTab() {
-      const meta = benchMeta();
-      const ctx = buildFixturesTabData(meta);
-      const unitLbl = calUnitShort(ctx.isAtk, ctx.isFdr);
-
-      const selectedCode = (ui.fixSelectedClub && ctx.rows.some(r => r.code === ui.fixSelectedClub))
-        ? ui.fixSelectedClub
-        : null;
-      const selRow = selectedCode ? (ctx.rows.find(r => r.code === selectedCode) || null) : null;
-
+    function renderFixControlsHtml(ctx) {
       const span = ctx.endGw - ctx.startGw + 1;
       const isP4 = (span === 4);
       const isP6 = (span === 6);
@@ -3084,6 +3205,69 @@ HTML_TEMPLATE = r"""<!doctype html>
       const resetExHtml = ctx.excludedSet.size > 0
         ? `<button type="button" class="fix-reset-btn" id="btn-fex-reset">Reset (${ctx.excludedSet.size})</button>`
         : "";
+
+      return `
+        <div class="card toolbar">
+          <div class="fix-ctrl-stack">
+            <div class="fix-controls-row">
+              <div class="fix-grp-main">
+                <div class="ctrl-group">
+                  <span class="fix-lbl">Group</span>
+                  <div class="seg">
+                    <button type="button" class="${ctx.isAtk ? "active" : ""}" data-fgrp="atk">Attack<span class="hide-sm">&nbsp;(MID+FWD)</span></button>
+                    <button type="button" class="${!ctx.isAtk ? "active" : ""}" data-fgrp="def">Defense<span class="hide-sm">&nbsp;(DEF+GK)</span></button>
+                  </div>
+                </div>
+                <div class="seg">
+                  <button type="button" class="${!ctx.isFdr ? "active" : ""}" data-fmet="abs"><span class="hide-sm">Abs&nbsp;(</span>${ctx.isAtk ? "xG" : "CS%"}<span class="hide-sm">)</span></button>
+                  <button type="button" class="${ctx.isFdr ? "active" : ""}" data-fmet="fdr"><span class="hide-sm">Pure&nbsp;</span>FDR</button>
+                </div>
+              </div>
+
+              <div class="fix-grp-horizon">
+                <div class="ctrl-group">
+                  <span class="fix-lbl">Horizon</span>
+                  <div class="seg">
+                    <button type="button" class="${isP4 ? "active" : ""}" data-fpreset="4">4</button>
+                    <button type="button" class="${isP6 ? "active" : ""}" data-fpreset="6">6</button>
+                    <button type="button" class="${isP8 ? "active" : ""}" data-fpreset="8">8</button>
+                    <button type="button" class="${isPRest ? "active" : ""}" data-fpreset="rest">Rest</button>
+                  </div>
+                </div>
+                <div class="fix-range-wrap" id="fix-range-wrap" data-min="${ctx.minGw}" data-max="${ctx.maxGw}">
+                  <span class="fix-lbl">Gameweeks</span>
+                  <button type="button" class="fix-step" data-fshift="-1" ${ctx.startGw <= ctx.minGw ? "disabled" : ""} title="Shift window 1 GW earlier">◀</button>
+                  <div class="fix-range-box">
+                    <div class="fix-range-rail"></div>
+                    <div class="fix-range-fill" id="fix-range-fill" style="left:${leftPct.toFixed(2)}%;width:${Math.max(0, rightPct - leftPct).toFixed(2)}%;"></div>
+                    <input type="range" id="rng-fix-start" class="fix-range-input" min="${ctx.minGw}" max="${ctx.maxGw}" step="1" value="${ctx.startGw}" aria-label="Start Gameweek" style="z-index:${ctx.startGw >= ctx.maxGw ? 4 : 3};" />
+                    <input type="range" id="rng-fix-end" class="fix-range-input" min="${ctx.minGw}" max="${ctx.maxGw}" step="1" value="${ctx.endGw}" aria-label="End Gameweek" style="z-index:${ctx.startGw >= ctx.maxGw ? 3 : 4};" />
+                  </div>
+                  <button type="button" class="fix-step" data-fshift="1" ${ctx.endGw >= ctx.maxGw ? "disabled" : ""} title="Shift window 1 GW later">▶</button>
+                  <span class="fix-range-val" id="fix-range-val">${rangeTxt}</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="fix-gw-chips">
+              <span class="fix-lbl">Exclude:</span>
+              ${gwChipsHtml}
+              ${resetExHtml}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderFixturesTab() {
+      const meta = benchMeta();
+      const ctx = buildFixturesTabData(meta);
+      const unitLbl = calUnitShort(ctx.isAtk, ctx.isFdr);
+
+      const selectedCode = (ui.fixSelectedClub && ctx.rows.some(r => r.code === ui.fixSelectedClub))
+        ? ui.fixSelectedClub
+        : null;
+      const selRow = selectedCode ? (ctx.rows.find(r => r.code === selectedCode) || null) : null;
 
       const inspHtml = selRow ? `
         <div class="fix-insp-card">
@@ -3161,55 +3345,7 @@ HTML_TEMPLATE = r"""<!doctype html>
 
       return `
         ${renderToolbarHtml(meta)}
-        <div class="card toolbar">
-          <div class="fix-ctrl-stack">
-            <div class="fix-controls-row">
-              <div class="fix-grp-main">
-                <div class="ctrl-group">
-                  <span class="fix-lbl">Group</span>
-                  <div class="seg">
-                    <button type="button" class="${ctx.isAtk ? "active" : ""}" data-fgrp="atk">Attack<span class="hide-sm">&nbsp;(MID+FWD)</span></button>
-                    <button type="button" class="${!ctx.isAtk ? "active" : ""}" data-fgrp="def">Defense<span class="hide-sm">&nbsp;(DEF+GK)</span></button>
-                  </div>
-                </div>
-                <div class="seg">
-                  <button type="button" class="${!ctx.isFdr ? "active" : ""}" data-fmet="abs"><span class="hide-sm">Abs&nbsp;(</span>${ctx.isAtk ? "xG" : "CS%"}<span class="hide-sm">)</span></button>
-                  <button type="button" class="${ctx.isFdr ? "active" : ""}" data-fmet="fdr"><span class="hide-sm">Pure&nbsp;</span>FDR</button>
-                </div>
-              </div>
-
-              <div class="fix-grp-horizon">
-                <div class="ctrl-group">
-                  <span class="fix-lbl">Horizon</span>
-                  <div class="seg">
-                    <button type="button" class="${isP4 ? "active" : ""}" data-fpreset="4">4</button>
-                    <button type="button" class="${isP6 ? "active" : ""}" data-fpreset="6">6</button>
-                    <button type="button" class="${isP8 ? "active" : ""}" data-fpreset="8">8</button>
-                    <button type="button" class="${isPRest ? "active" : ""}" data-fpreset="rest">Rest</button>
-                  </div>
-                </div>
-                <div class="fix-range-wrap" id="fix-range-wrap" data-min="${ctx.minGw}" data-max="${ctx.maxGw}">
-                  <span class="fix-lbl">Gameweeks</span>
-                  <button type="button" class="fix-step" data-fshift="-1" ${ctx.startGw <= ctx.minGw ? "disabled" : ""} title="Shift window 1 GW earlier">◀</button>
-                  <div class="fix-range-box">
-                    <div class="fix-range-rail"></div>
-                    <div class="fix-range-fill" id="fix-range-fill" style="left:${leftPct.toFixed(2)}%;width:${Math.max(0, rightPct - leftPct).toFixed(2)}%;"></div>
-                    <input type="range" id="rng-fix-start" class="fix-range-input" min="${ctx.minGw}" max="${ctx.maxGw}" step="1" value="${ctx.startGw}" aria-label="Start Gameweek" style="z-index:${ctx.startGw >= ctx.maxGw ? 4 : 3};" />
-                    <input type="range" id="rng-fix-end" class="fix-range-input" min="${ctx.minGw}" max="${ctx.maxGw}" step="1" value="${ctx.endGw}" aria-label="End Gameweek" style="z-index:${ctx.startGw >= ctx.maxGw ? 3 : 4};" />
-                  </div>
-                  <button type="button" class="fix-step" data-fshift="1" ${ctx.endGw >= ctx.maxGw ? "disabled" : ""} title="Shift window 1 GW later">▶</button>
-                  <span class="fix-range-val" id="fix-range-val">${rangeTxt}</span>
-                </div>
-              </div>
-            </div>
-
-            <div class="fix-gw-chips">
-              <span class="fix-lbl">Exclude:</span>
-              ${gwChipsHtml}
-              ${resetExHtml}
-            </div>
-          </div>
-        </div>
+        ${renderFixControlsHtml(ctx)}
 
         <div class="fix-main-grid">
           <div class="card tbl-card fix-chart-card">
@@ -3240,6 +3376,508 @@ HTML_TEMPLATE = r"""<!doctype html>
                   </tr>
                 </thead>
                 <tbody>${tblBodyHtml}</tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function squadCalSummaryFor(sqMap, lvMap, isAtk, isFdr, ctx, effectiveMode) {
+      const byTeam = FIX_CAL.by_team || {};
+      const gwCount = Math.max(1, ctx.activeGws.length);
+      let unitTotal = 0;
+      let valSum = 0;
+      let matchWtSum = 0;
+      const src = (effectiveMode === "eo") ? lvMap : sqMap;
+      Object.entries(src).forEach(([pidStr, pk]) => {
+        const p = PMAP[Number(pidStr)];
+        if (!p) return;
+        const pIsAtk = (p.pos === "MID" || p.pos === "FW");
+        if (pIsAtk !== isAtk) return;
+        const unit = (effectiveMode === "eo") ? Number(pk.multiplier || 0) : 1;
+        if (unit <= 0) return;
+        unitTotal += unit;
+        const winFix = (byTeam[p.team] || []).filter(f => f.gw >= ctx.startGw && f.gw <= ctx.endGw && !ctx.excludedSet.has(f.gw));
+        if (isFdr) {
+          winFix.forEach(f => {
+            valSum += unit * Number(isAtk ? (f.xg_fdr || 0) : (f.cs_fdr || 0));
+            matchWtSum += unit;
+          });
+        } else {
+          winFix.forEach(f => {
+            valSum += unit * Number(isAtk ? (f.xg || 0) : (f.cs || 0));
+          });
+        }
+      });
+      if (isFdr) return matchWtSum > 0 ? (valSum / matchWtSum) : 0;
+      return unitTotal > 0 ? (valSum / (unitTotal * gwCount)) : 0;
+    }
+
+    function renderH2HGwChartSVG(ctx, gwSeries) {
+      const winW = window.innerWidth || 1200;
+      const isMob = winW <= 640;
+      const W = isMob ? Math.max(320, Math.round(winW - 26)) : 560;
+      const H = isMob ? 230 : 275;
+      const PL = isMob ? 34 : 42, PR = 12, PT = 20, PB = 28;
+      const PW = W - PL - PR;
+      const PH = H - PT - PB;
+
+      const vals = gwSeries.flatMap(d => [d.youVal, d.rivVal]);
+      const yMax = Math.max(0.5, ...vals, 1.0) * 1.16;
+      const sy = v => PT + PH - (Math.max(0, v) / yMax) * PH;
+
+      let gridHtml = "";
+      for (let i = 0; i <= 4; i++) {
+        const v = (yMax * i) / 4;
+        const py = sy(v);
+        gridHtml += `<line x1="${PL}" y1="${py.toFixed(1)}" x2="${PL + PW}" y2="${py.toFixed(1)}" stroke="currentColor" stroke-opacity="0.08" />`;
+        gridHtml += `<text x="${PL - 6}" y="${(py + 3.5).toFixed(1)}" text-anchor="end" font-size="${isMob ? 9.2 : 10}" font-weight="600" fill="var(--muted)">${v.toFixed(v >= 10 ? 0 : 1)}</text>`;
+      }
+
+      const n = Math.max(1, gwSeries.length);
+      const slotW = PW / n;
+      const barW = Math.max(4, Math.min(20, slotW * 0.34));
+      const gap = Math.max(2, Math.min(5, slotW * 0.08));
+      const showNums = n <= 9;
+      const unitHint = ctx.isFdr ? "FDR" : (ctx.isAtk ? "xG" : "Exp CS");
+
+      let barsHtml = "";
+      gwSeries.forEach((d, idx) => {
+        const cx = PL + slotW * (idx + 0.5);
+        const y1 = sy(d.youVal);
+        const h1 = Math.max(1, PT + PH - y1);
+        const y2 = sy(d.rivVal);
+        const h2 = Math.max(1, PT + PH - y2);
+        const x1 = cx - gap * 0.5 - barW;
+        const x2 = cx + gap * 0.5;
+        const tip = `GW${d.gw}: You ${d.youVal.toFixed(2)} vs Rival ${d.rivVal.toFixed(2)} ${unitHint}`;
+        barsHtml += `
+          <g>
+            <title>${esc(tip)}</title>
+            <rect x="${x1.toFixed(1)}" y="${y1.toFixed(1)}" width="${barW.toFixed(1)}" height="${h1.toFixed(1)}" rx="3" fill="var(--primary)" fill-opacity="0.90" />
+            <rect x="${x2.toFixed(1)}" y="${y2.toFixed(1)}" width="${barW.toFixed(1)}" height="${h2.toFixed(1)}" rx="3" fill="var(--amber)" fill-opacity="0.88" />
+            ${showNums ? `
+              <text x="${(x1 + barW / 2).toFixed(1)}" y="${Math.max(PT + 9, y1 - 4).toFixed(1)}" text-anchor="middle" font-size="${isMob ? 8.5 : 9.5}" font-weight="700" fill="var(--primary)">${d.youVal.toFixed(2)}</text>
+              <text x="${(x2 + barW / 2).toFixed(1)}" y="${Math.max(PT + 9, y2 - 4).toFixed(1)}" text-anchor="middle" font-size="${isMob ? 8.5 : 9.5}" font-weight="700" fill="var(--amber)">${d.rivVal.toFixed(2)}</text>
+            ` : ""}
+            <text x="${cx.toFixed(1)}" y="${PT + PH + 15}" text-anchor="middle" font-size="${n > 14 ? 8.5 : (isMob ? 9.2 : 10)}" font-weight="700" fill="var(--muted)">GW${d.gw}</text>
+          </g>
+        `;
+      });
+
+      return `
+        <svg class="h2h-gw-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="GW-by-GW Calendar Comparison">
+          ${gridHtml}
+          <line x1="${PL}" y1="${PT + PH}" x2="${PL + PW}" y2="${PT + PH}" stroke="var(--border)" stroke-width="1" />
+          ${barsHtml}
+        </svg>
+      `;
+    }
+
+    function renderH2HTab() {
+      const meta = benchMeta();
+      const ctx = buildFixturesTabData(meta);
+      const effectiveMode = ctx.effectiveMode;
+      const byTeam = FIX_CAL.by_team || {};
+
+      const rivWarn = RIVAL_TEAM_ERR
+        ? `<div class="banner banner-warn">Rival team error: ${esc(RIVAL_TEAM_ERR)}</div>`
+        : "";
+
+      if (!hasTeam || !hasRival) {
+        return `
+          ${renderToolbarHtml(meta)}
+          ${rivWarn}
+          <div class="card empty-box">
+            ${!hasTeam ? "Enter your <b>FPL Manager ID</b> above and load your squad.<br/>" : ""}
+            ${!hasRival ? "Select a rival from your active <b>Mini-League</b> above or enter any <b>Rival FPL Manager ID</b> to compare both squads head-to-head against benchmark ownership and upcoming fixtures." : ""}
+          </div>
+        `;
+      }
+
+      // Compute H2H KPIs
+      const youIds = new Set(Object.keys(squadPickMap).map(Number));
+      const rivIds = new Set(Object.keys(rivalSquadMap).map(Number));
+      let sharedCount = 0;
+      youIds.forEach(id => { if (rivIds.has(id)) sharedCount++; });
+
+      const teamAvgOwn = (sqMap, lvMap) => {
+        const src = (effectiveMode === "eo") ? lvMap : sqMap;
+        let wt = 0, sum = 0;
+        Object.entries(src).forEach(([idStr, pk]) => {
+          const p = PMAP[Number(idStr)];
+          if (!p) return;
+          const u = (effectiveMode === "eo") ? Number(pk.multiplier || 0) : 1;
+          if (u <= 0) return;
+          wt += u;
+          sum += u * benchPctFor(p, meta);
+        });
+        return wt > 0 ? (sum / wt) : 0;
+      };
+      const youAvgOwn = teamAvgOwn(squadPickMap, livePickMap);
+      const rivAvgOwn = teamAvgOwn(rivalSquadMap, rivalLiveMap);
+
+      const youAtkCal = squadCalSummaryFor(squadPickMap, livePickMap, true, ctx.isFdr, ctx, effectiveMode);
+      const rivAtkCal = squadCalSummaryFor(rivalSquadMap, rivalLiveMap, true, ctx.isFdr, ctx, effectiveMode);
+      const youDefCal = squadCalSummaryFor(squadPickMap, livePickMap, false, ctx.isFdr, ctx, effectiveMode);
+      const rivDefCal = squadCalSummaryFor(rivalSquadMap, rivalLiveMap, false, ctx.isFdr, ctx, effectiveMode);
+
+      const ptsGap = Number(MY_TEAM.overall_points || 0) - Number(RIVAL_TEAM.overall_points || 0);
+      const fhWarnYou = MY_TEAM.free_hit_active ? `<span class="badge b-ml">FH GW${MY_TEAM.current_gw} → GW${MY_TEAM.picks_gw}</span>` : "";
+      const fhWarnRiv = RIVAL_TEAM.free_hit_active ? `<span class="badge b-ml">FH GW${RIVAL_TEAM.current_gw} → GW${RIVAL_TEAM.picks_gw}</span>` : "";
+
+      const matchupCard = `
+        <div class="card h2h-vs-card">
+          <div class="h2h-side">
+            <span class="h2h-side-tag c-primary"><span class="h2h-dot-you"></span>You ${fhWarnYou}</span>
+            <div class="h2h-side-name">${esc(MY_TEAM.team_name)}</div>
+            <div class="h2h-side-sub">
+              ${flagHTML(MY_TEAM.region_code, MY_TEAM.region_name, 14)}${esc(MY_TEAM.manager_name)} · OR ${fmtNum(MY_TEAM.overall_rank)} · <b class="tabular">${fmtNum(MY_TEAM.overall_points)} pts</b>
+            </div>
+          </div>
+          <div class="h2h-vs-mid">
+            <span class="h2h-vs-badge">VS</span>
+            <span class="h2h-pts-gap tabular ${ptsGap >= 0 ? "c-green" : "c-red"}">${ptsGap >= 0 ? "+" : "-"}${fmtNum(Math.abs(ptsGap))} pts</span>
+          </div>
+          <div class="h2h-side right">
+            <span class="h2h-side-tag" style="color:var(--amber);"><span class="h2h-dot-riv"></span>Rival ${fhWarnRiv}</span>
+            <div class="h2h-side-name">${esc(RIVAL_TEAM.team_name)}</div>
+            <div class="h2h-side-sub">
+              ${flagHTML(RIVAL_TEAM.region_code, RIVAL_TEAM.region_name, 14)}${esc(RIVAL_TEAM.manager_name)} · OR ${fmtNum(RIVAL_TEAM.overall_rank)} · <b class="tabular">${fmtNum(RIVAL_TEAM.overall_points)} pts</b>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const kpisHtml = `
+        <div class="kpi-grid">
+          <div class="card kpi-card">
+            <div class="kpi-lbl"><span>Squad Overlap</span><span>15-man</span></div>
+            <div class="kpi-val tabular c-primary">${sharedCount} / 15</div>
+            <div class="kpi-sub tabular">${((sharedCount / 15) * 100).toFixed(0)}% shared · ${15 - sharedCount} diffs each</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-lbl"><span>Template Backing</span><span>${esc(meta.short)}</span></div>
+            <div class="kpi-val tabular">${youAvgOwn.toFixed(1)}% vs ${rivAvgOwn.toFixed(1)}%</div>
+            <div class="kpi-sub tabular">${fmtSignedPct(youAvgOwn - rivAvgOwn, 1)} vs rival</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-lbl"><span>Attack Cal</span><span>GW${ctx.startGw}–${ctx.endGw}</span></div>
+            <div class="kpi-val tabular">${youAtkCal.toFixed(2)} vs ${rivAtkCal.toFixed(2)}</div>
+            <div class="kpi-sub tabular">${ctx.isFdr ? "Att FDR" : "Mean xG/GW"} (${fmtSignedDec(youAtkCal - rivAtkCal, 2)})</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-lbl"><span>Defense Cal</span><span>GW${ctx.startGw}–${ctx.endGw}</span></div>
+            <div class="kpi-val tabular">${fmtCalVal(youDefCal, false, ctx.isFdr)} vs ${fmtCalVal(rivDefCal, false, ctx.isFdr)}</div>
+            <div class="kpi-sub tabular">${ctx.isFdr ? "Def FDR" : "Mean CS%/GW"}</div>
+          </div>
+        </div>
+      `;
+
+      // Unified player comparison rows
+      const teamCalCache = {};
+      const getPlayerCalVal = (p) => {
+        const pAtk = (p.pos === "MID" || p.pos === "FW");
+        const ck = `${p.team}|${pAtk ? 1 : 0}|${ctx.isFdr ? 1 : 0}`;
+        if (teamCalCache[ck] !== undefined) return teamCalCache[ck];
+        const winFix = (byTeam[p.team] || []).filter(f => f.gw >= ctx.startGw && f.gw <= ctx.endGw && !ctx.excludedSet.has(f.gw));
+        let sum = 0;
+        winFix.forEach(f => { sum += fixSingleMetricVal(f, pAtk, ctx.isFdr); });
+        const denom = ctx.isFdr ? Math.max(1, winFix.length) : Math.max(1, ctx.activeGws.length);
+        const val = winFix.length ? (sum / denom) : 0;
+        teamCalCache[ck] = { val, pAtk, winFix };
+        return teamCalCache[ck];
+      };
+
+      const unionRowsAll = [];
+      PLAYERS.forEach(p => {
+        const yHas = effectiveMode === "eo"
+          ? Boolean((livePickMap[p.id] && Number(livePickMap[p.id].multiplier || 0) > 0) || squadPickMap[p.id])
+          : Boolean(squadPickMap[p.id]);
+        const rHas = effectiveMode === "eo"
+          ? Boolean((rivalLiveMap[p.id] && Number(rivalLiveMap[p.id].multiplier || 0) > 0) || rivalSquadMap[p.id])
+          : Boolean(rivalSquadMap[p.id]);
+        if (!yHas && !rHas) return;
+        const youPct = myPctFor(p.id);
+        const rivPct = rivalPctFor(p.id);
+        const bp = benchPctFor(p, meta);
+        const calObj = getPlayerCalVal(p);
+        const isDiff = (yHas !== rHas) || (effectiveMode === "eo" && Math.abs(youPct - rivPct) > 0.5);
+        unionRowsAll.push({
+          p, yHas, rHas, youPct, rivPct, bp, isDiff,
+          calVal: calObj.val,
+          pAtk: calObj.pAtk,
+          winFix: calObj.winFix,
+        });
+      });
+
+      const diffsCount = unionRowsAll.filter(r => r.isDiff).length;
+      const sharedRowsCount = unionRowsAll.filter(r => r.yHas && r.rHas).length;
+
+      let pFiltered = unionRowsAll.filter(r => {
+        if (ui.h2hFilter === "diffs" && !r.isDiff) return false;
+        if (ui.h2hFilter === "shared" && !(r.yHas && r.rHas)) return false;
+        if (ui.h2hPos !== "ALL" && r.p.pos !== ui.h2hPos) return false;
+        return true;
+      });
+
+      pFiltered.sort((a, b) => {
+        let va, vb;
+        switch (ui.h2hSortCol) {
+          case "name": va = a.p.name; vb = b.p.name; break;
+          case "you": va = a.youPct; vb = b.youPct; break;
+          case "rival": va = a.rivPct; vb = b.rivPct; break;
+          case "cal": va = a.calVal; vb = b.calVal; break;
+          case "bench":
+          default: va = a.bp; vb = b.bp; break;
+        }
+        if (typeof va === "string") return ui.h2hSortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
+        const diff = ui.h2hSortAsc ? (va - vb) : (vb - va);
+        return diff !== 0 ? diff : (b.bp - a.bp);
+      });
+
+      const hth = (col, lbl, cls = "") => {
+        const act = ui.h2hSortCol === col;
+        const arr = act ? (ui.h2hSortAsc ? " ▲" : " ▼") : "";
+        return `<th class="sortable ${cls}" data-h2h-sort="${col}">${lbl}${arr}</th>`;
+      };
+
+      const pRowsHtml = pFiltered.length ? pFiltered.map(r => {
+        const p = r.p;
+        const rowCls = (r.yHas && !r.rHas) ? "h2h-you-row" : ((!r.yHas && r.rHas) ? "h2h-riv-row" : "h2h-sh-row");
+        const yBadge = r.yHas ? (myBadgeHtml(p.id) || `<span class="badge b-xi">XI</span>`) : `<span class="c-muted">—</span>`;
+        const rBadge = r.rHas ? (rivalBadgeHtml(p.id) || `<span class="badge b-bench">R</span>`) : `<span class="c-muted">—</span>`;
+        const bw = Math.max(0, Math.min(100, r.bp));
+        const calText = ctx.isFdr
+          ? `${r.calVal.toFixed(2)} ${r.pAtk ? "Att" : "Def"}`
+          : (r.pAtk ? `${r.calVal.toFixed(2)} xG` : `${r.calVal.toFixed(1)}% CS`);
+        const avgRef = r.pAtk ? (ctx.isFdr ? 1.0 : 1.35) : (ctx.isFdr ? 1.0 : 28.0);
+        const eCls = calEaseClass(r.calVal, avgRef);
+        return `
+          <tr class="p-row ${rowCls}">
+            <td>
+              <div class="p-cell">
+                ${crestHTML(p.team, 18)}
+                <div class="p-meta">
+                  <div class="p-name">${esc(p.name)}</div>
+                  <div class="p-sub">${esc(p.team)} · ${esc(p.pos)} · £${p.cost.toFixed(1)}m</div>
+                </div>
+              </div>
+            </td>
+            <td class="ctr">${yBadge}${effectiveMode === "eo" && r.yHas ? `<div class="tabular c-primary" style="font-size:10px;font-weight:800;">${r.youPct.toFixed(0)}%</div>` : ""}</td>
+            <td class="ctr">${rBadge}${effectiveMode === "eo" && r.rHas ? `<div class="tabular" style="font-size:10px;font-weight:800;color:var(--amber);">${r.rivPct.toFixed(0)}%</div>` : ""}</td>
+            <td class="ctr">
+              <div class="own-wrap">
+                <div class="own-val tabular">${r.bp.toFixed(1)}%</div>
+                <div class="own-track"><div class="own-fill" style="width:${bw.toFixed(1)}%;"></div></div>
+              </div>
+            </td>
+            <td class="ctr"><span class="fix-cal-pill ${eCls} tabular">${calText}</span></td>
+          </tr>
+        `;
+      }).join("") : `<tr><td colspan="5"><div class="empty-box">No matching players for current filter.</div></td></tr>`;
+
+      // GW-by-GW calendar series (You vs Rival for active group & horizon)
+      const gwSeries = ctx.activeGws.map(gw => {
+        const sumForGw = (sqMap, lvMap) => {
+          const src = (effectiveMode === "eo") ? lvMap : sqMap;
+          let sum = 0, wt = 0;
+          Object.entries(src).forEach(([idStr, pk]) => {
+            const p = PMAP[Number(idStr)];
+            if (!p) return;
+            const pAtk = (p.pos === "MID" || p.pos === "FW");
+            if (pAtk !== ctx.isAtk) return;
+            const unit = (effectiveMode === "eo") ? Number(pk.multiplier || 0) : 1;
+            if (unit <= 0) return;
+            const gwFixes = (byTeam[p.team] || []).filter(f => f.gw === gw);
+            gwFixes.forEach(f => {
+              if (ctx.isFdr) {
+                sum += unit * Number(ctx.isAtk ? (f.xg_fdr || 0) : (f.cs_fdr || 0));
+                wt += unit;
+              } else {
+                sum += unit * (ctx.isAtk ? Number(f.xg || 0) : (Number(f.cs || 0) / 100.0));
+              }
+            });
+          });
+          if (ctx.isFdr) return wt > 0 ? (sum / wt) : 0;
+          return sum;
+        };
+        return {
+          gw,
+          youVal: sumForGw(squadPickMap, livePickMap),
+          rivVal: sumForGw(rivalSquadMap, rivalLiveMap),
+        };
+      });
+
+      const totYouGw = gwSeries.reduce((s, d) => s + d.youVal, 0);
+      const totRivGw = gwSeries.reduce((s, d) => s + d.rivVal, 0);
+      const gwSummaryVal = ctx.isFdr
+        ? `${(totYouGw / Math.max(1, gwSeries.length)).toFixed(2)} vs ${(totRivGw / Math.max(1, gwSeries.length)).toFixed(2)} avg`
+        : `${totYouGw.toFixed(2)} vs ${totRivGw.toFixed(2)} ${ctx.isAtk ? "xG" : "CS"}`;
+
+      // Club-level H2H calendar table (You vs Rival vs Bench)
+      const unitLbl = calUnitShort(ctx.isAtk, ctx.isFdr);
+      const rivClubUnits = {};
+      const rivClubPlayers = {};
+      const srcRivMap = (effectiveMode === "eo") ? rivalLiveMap : rivalSquadMap;
+      Object.entries(srcRivMap).forEach(([idStr, pk]) => {
+        const p = PMAP[Number(idStr)];
+        if (!p) return;
+        const pAtk = (p.pos === "MID" || p.pos === "FW");
+        if (pAtk !== ctx.isAtk) return;
+        const u = (effectiveMode === "eo") ? Number(pk.multiplier || 0) : 1;
+        if (u <= 0) return;
+        rivClubUnits[p.team] = (rivClubUnits[p.team] || 0) + u;
+        if (!rivClubPlayers[p.team]) rivClubPlayers[p.team] = [];
+        rivClubPlayers[p.team].push({ p, u, bp: benchPctFor(p, meta) });
+      });
+
+      const clubH2hRows = ctx.rows.map(c => {
+        const rivU = rivClubUnits[c.code] || 0;
+        const h2hDelta = c.you - rivU;
+        return { ...c, rivU, h2hDelta, rivPlayers: rivClubPlayers[c.code] || [] };
+      }).filter(c => c.you > 0 || c.rivU > 0 || c.bench >= 0.35);
+
+      clubH2hRows.sort((a, b) => {
+        let va, vb;
+        switch (ui.h2hClubSortCol) {
+          case "name": va = a.name; vb = b.name; break;
+          case "you": va = a.you; vb = b.you; break;
+          case "rival": va = a.rivU; vb = b.rivU; break;
+          case "delta": va = a.h2hDelta; vb = b.h2hDelta; break;
+          case "bench": va = a.bench; vb = b.bench; break;
+          case "cal":
+          default: va = a.calScore; vb = b.calScore; break;
+        }
+        if (typeof va === "string") return ui.h2hClubSortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
+        return ui.h2hClubSortAsc ? (va - vb) : (vb - va);
+      });
+
+      const hcth = (col, lbl, cls = "") => {
+        const act = ui.h2hClubSortCol === col;
+        const arr = act ? (ui.h2hClubSortAsc ? " ▲" : " ▼") : "";
+        return `<th class="sortable ${cls}" data-h2h-csort="${col}">${lbl}${arr}</th>`;
+      };
+      const fmtUnit = v => (effectiveMode === "eo" ? v.toFixed(2) : String(Math.round(v)));
+
+      const clubRowsHtml = clubH2hRows.map(r => {
+        const isOpen = (ui.h2hExpandedClub === r.code);
+        const eCls = calEaseClass(r.calScore, ctx.avgCal);
+        let html = `
+          <tr class="p-row" data-h2h-club="${esc(r.code)}">
+            <td><div class="p-cell">${crestHTML(r.code, 16)}<span class="p-name">${esc(r.name)}</span></div></td>
+            <td class="ctr tabular"><span class="fix-cal-pill ${eCls}">${fmtCalVal(r.calScore, ctx.isAtk, ctx.isFdr)}</span></td>
+            <td class="ctr tabular c-primary" style="font-weight:800;">${fmtUnit(r.you)}</td>
+            <td class="ctr tabular" style="font-weight:800;color:var(--amber);">${fmtUnit(r.rivU)}</td>
+            <td class="ctr tabular" style="${clubHeatStyle(r.h2hDelta)}">${fmtSignedDec(r.h2hDelta, effectiveMode === "eo" ? 2 : 0)}</td>
+            <td class="ctr tabular hide-sm">${r.bench.toFixed(2)}</td>
+          </tr>
+        `;
+        if (isOpen) {
+          html += `
+            <tr class="det-row">
+              <td colspan="6">
+                <div class="fix-run-pills">${renderFixtureRunPills(r, ctx)}</div>
+                <div class="club-det-cols">
+                  <div class="club-det-box">
+                    <div class="club-det-hdr">Your ${ctx.isAtk ? "MID + FWD" : "DEF + GK"}</div>
+                    <div class="club-chip-list">
+                      ${r.grpOwned.length ? r.grpOwned.map(x => `<span class="club-chip"><span>${esc(x.p.name)}</span>${myBadgeHtml(x.p.id)}<span class="tabular c-primary">${x.bp.toFixed(1)}%</span></span>`).join("") : `<span class="c-muted" style="font-size:11px;">None</span>`}
+                    </div>
+                  </div>
+                  <div class="club-det-box">
+                    <div class="club-det-hdr">Rival ${ctx.isAtk ? "MID + FWD" : "DEF + GK"}</div>
+                    <div class="club-chip-list">
+                      ${r.rivPlayers.length ? r.rivPlayers.map(x => `<span class="club-chip"><span>${esc(x.p.name)}</span>${rivalBadgeHtml(x.p.id)}<span class="tabular" style="color:var(--amber);">${x.bp.toFixed(1)}%</span></span>`).join("") : `<span class="c-muted" style="font-size:11px;">None</span>`}
+                    </div>
+                  </div>
+                </div>
+              </td>
+            </tr>
+          `;
+        }
+        return html;
+      }).join("");
+
+      return `
+        ${renderToolbarHtml(meta)}
+        ${rivWarn}
+        ${matchupCard}
+        ${kpisHtml}
+        ${renderFixControlsHtml(ctx)}
+
+        <div class="card tbl-card">
+          <div class="section-hdr">
+            <span>Squad Comparison · Player by Player</span>
+            <span class="tabular">${pFiltered.length} players · ${esc(meta.short)} (${effectiveMode === "eo" ? "EO%" : "Squad%"})</span>
+          </div>
+          <div class="toolbar" style="border:none;border-bottom:1px solid var(--border);border-radius:0;box-shadow:none;padding:8px 12px;">
+            <div class="ctrl-row">
+              <div class="ctrl-group">
+                <div class="seg">
+                  <button type="button" class="${ui.h2hFilter === "diffs" ? "active" : ""}" data-h2h-filter="diffs">Differentials (${diffsCount})</button>
+                  <button type="button" class="${ui.h2hFilter === "shared" ? "active" : ""}" data-h2h-filter="shared">Shared (${sharedRowsCount})</button>
+                  <button type="button" class="${ui.h2hFilter === "all" ? "active" : ""}" data-h2h-filter="all">All (${unionRowsAll.length})</button>
+                </div>
+              </div>
+              <div class="ctrl-group">
+                ${["ALL","GK","DEF","MID","FW"].map(pos =>
+                  `<button type="button" class="pill-btn ${ui.h2hPos === pos ? "active" : ""}" data-h2h-pos="${pos}">${pos === "ALL" ? "All Pos" : pos}</button>`
+                ).join("")}
+              </div>
+            </div>
+          </div>
+          <div class="tbl-wrap">
+            <table class="tr-tbl">
+              <thead>
+                <tr>
+                  ${hth("name", "Player")}
+                  ${hth("you", "You", "ctr")}
+                  ${hth("rival", "Rival", "ctr")}
+                  ${hth("bench", meta.short + " %", "ctr")}
+                  ${hth("cal", ctx.isFdr ? "Cal FDR" : "Cal / GW", "ctr")}
+                </tr>
+              </thead>
+              <tbody>${pRowsHtml}</tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="h2h-cal-grid">
+          <div class="card tbl-card h2h-gw-card">
+            <div class="section-hdr">
+              <span>GW-by-GW ${ctx.isAtk ? "Attack" : "Defense"} · GW${ctx.startGw}–${ctx.endGw}</span>
+              <span class="tabular">${gwSummaryVal}</span>
+            </div>
+            <div class="h2h-gw-body">
+              <div class="h2h-legend" style="margin-bottom:6px;">
+                <span class="h2h-leg-item"><span class="h2h-dot-you"></span>You</span>
+                <span class="h2h-leg-item"><span class="h2h-dot-riv"></span>Rival</span>
+                <span class="c-muted" style="font-size:10.5px;">${ctx.isFdr ? "Weighted avg FDR" : (ctx.isAtk ? "Sum Expected Goals (xG)" : "Sum Expected Clean Sheets")}</span>
+              </div>
+              ${renderH2HGwChartSVG(ctx, gwSeries)}
+            </div>
+          </div>
+
+          <div class="card tbl-card">
+            <div class="section-hdr">
+              <span>Club Calendar H2H · ${ctx.isAtk ? "Atk" : "Def"}</span>
+              <span class="tabular">${esc(unitLbl)} · Click club</span>
+            </div>
+            <div class="tbl-wrap">
+              <table class="tr-tbl fix-tbl">
+                <thead>
+                  <tr>
+                    ${hcth("name", "Club")}
+                    ${hcth("cal", unitLbl, "ctr")}
+                    ${hcth("you", "You", "ctr")}
+                    ${hcth("rival", "Riv", "ctr")}
+                    ${hcth("delta", "Δ", "ctr")}
+                    ${hcth("bench", meta.short, "ctr hide-sm")}
+                  </tr>
+                </thead>
+                <tbody>${clubRowsHtml}</tbody>
               </table>
             </div>
           </div>
@@ -3524,6 +4162,51 @@ HTML_TEMPLATE = r"""<!doctype html>
           render();
         });
       });
+      document.querySelectorAll("[data-h2h-filter]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          ui.h2hFilter = btn.dataset.h2hFilter;
+          saveUi();
+          render();
+        });
+      });
+      document.querySelectorAll("[data-h2h-pos]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          ui.h2hPos = btn.dataset.h2hPos;
+          saveUi();
+          render();
+        });
+      });
+      document.querySelectorAll("th[data-h2h-sort]").forEach(th => {
+        th.addEventListener("click", () => {
+          const col = th.dataset.h2hSort;
+          if (ui.h2hSortCol === col) ui.h2hSortAsc = !ui.h2hSortAsc;
+          else {
+            ui.h2hSortCol = col;
+            ui.h2hSortAsc = (col === "name");
+          }
+          saveUi();
+          render();
+        });
+      });
+      document.querySelectorAll("th[data-h2h-csort]").forEach(th => {
+        th.addEventListener("click", () => {
+          const col = th.dataset.h2hCsort;
+          if (ui.h2hClubSortCol === col) ui.h2hClubSortAsc = !ui.h2hClubSortAsc;
+          else {
+            ui.h2hClubSortCol = col;
+            ui.h2hClubSortAsc = (col === "name");
+          }
+          saveUi();
+          render();
+        });
+      });
+      document.querySelectorAll("tr.p-row[data-h2h-club]").forEach(tr => {
+        tr.addEventListener("click", () => {
+          const code = tr.dataset.h2hClub;
+          ui.h2hExpandedClub = (ui.h2hExpandedClub === code) ? null : code;
+          render();
+        });
+      });
     }
 
     function closeSwapModal() {
@@ -3636,6 +4319,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       if (!app) return;
       if (TAB === "clubs") app.innerHTML = renderClubsTab();
       else if (TAB === "fixtures") app.innerHTML = renderFixturesTab();
+      else if (TAB === "h2h") app.innerHTML = renderH2HTab();
       else app.innerHTML = renderPlayersTab();
       bindEvents();
       updateFrameHeight();
@@ -3655,7 +4339,7 @@ HTML_TEMPLATE = r"""<!doctype html>
     let _resizeTid = null;
     window.addEventListener("resize", () => {
       updateFrameHeight();
-      if (TAB === "fixtures") {
+      if (TAB === "fixtures" || TAB === "h2h") {
         const w = window.innerWidth || 0;
         if (Math.abs(w - _lastWinW) > 20) {
           _lastWinW = w;
@@ -3684,6 +4368,21 @@ def _on_league_select() -> None:
         st.session_state["oa_league_err"] = None
         if "league_id" in st.query_params:
             del st.query_params["league_id"]
+
+
+def _on_rival_select() -> None:
+    sel_val = st.session_state.get("oa_rival_sel")
+    if isinstance(sel_val, int) and sel_val > 0:
+        st.session_state["oa_rival_id"] = str(sel_val)
+        st.session_state["oa_rival_id_input"] = str(sel_val)
+        st.session_state["oa_rival_err"] = None
+        st.query_params["rival_id"] = str(sel_val)
+    elif sel_val == 0:
+        st.session_state["oa_rival_id"] = ""
+        st.session_state["oa_rival_id_input"] = ""
+        st.session_state["oa_rival_err"] = None
+        if "rival_id" in st.query_params:
+            del st.query_params["rival_id"]
 
 
 def _fetch_latest_scraped_at() -> str:
@@ -3764,6 +4463,9 @@ def main() -> None:
     if "oa_league_id" not in st.session_state:
         qp_lid = str(st.query_params.get("league_id", "") or "").strip()
         st.session_state["oa_league_id"] = qp_lid if (qp_lid.isdigit() and int(qp_lid) > 0) else ""
+    if "oa_rival_id" not in st.session_state:
+        qp_rid = str(st.query_params.get("rival_id", "") or "").strip()
+        st.session_state["oa_rival_id"] = qp_rid if (qp_rid.isdigit() and int(qp_rid) > 0) else ""
 
     if st.session_state.pop("oa_clear_team_pending", False):
         st.session_state["oa_team_id_input"] = ""
@@ -3777,6 +4479,13 @@ def main() -> None:
     elif "oa_league_id_input" not in st.session_state:
         st.session_state["oa_league_id_input"] = st.session_state["oa_league_id"]
 
+    clear_rv_pending = st.session_state.pop("oa_clear_rival_pending", False)
+    if clear_rv_pending:
+        st.session_state["oa_rival_id_input"] = ""
+        st.session_state["oa_rival_sel"] = 0
+    elif "oa_rival_id_input" not in st.session_state:
+        st.session_state["oa_rival_id_input"] = st.session_state["oa_rival_id"]
+
     active_tid = str(st.session_state.get("tr_team_id", "") or "").strip()
     my_team_data = None
     my_team_err = st.session_state.get("oa_team_err")
@@ -3786,6 +4495,16 @@ def main() -> None:
         if st.query_params.get("team_id") != active_tid:
             st.query_params["team_id"] = active_tid
         my_team_data, my_team_err = load_my_team(int(active_tid))
+
+    active_lid = str(st.session_state.get("oa_league_id", "") or "").strip()
+    minileague_data = None
+    minileague_err = st.session_state.get("oa_league_err")
+    if not minileague_err and active_lid.isdigit() and int(active_lid) > 0:
+        if st.query_params.get("league_id") != active_lid:
+            st.query_params["league_id"] = active_lid
+        gw_hint = (my_team_data or {}).get("current_gw") or meta.get("current_gameweek")
+        with st.spinner("Loading mini-league standings & manager picks (up to Top 100)..."):
+            minileague_data, minileague_err = load_minileague_ownership(int(active_lid), gw_hint)
 
     with st.container(key="oa_ctrl_bar"):
         with st.form("oa_team_form", clear_on_submit=False):
@@ -3853,6 +4572,64 @@ def main() -> None:
                 with lf3:
                     clear_lg_clicked = st.form_submit_button("Clear League", width="stretch")
 
+        load_rv_clicked = False
+        clear_rv_clicked = False
+        if active_tab == "h2h":
+            ml_managers = [
+                m for m in ((minileague_data or {}).get("managers") or [])
+                if str(m.get("entry") or "") != active_tid
+            ]
+            rival_choices = [0] + [int(m["entry"]) for m in ml_managers if m.get("entry")]
+            ml_title = (minileague_data or {}).get("league_name") or "Mini-League"
+            rival_labels = {0: f"Select rival from {ml_title}..."}
+            for m in ml_managers:
+                eid_m = int(m["entry"])
+                rk = m.get("rank")
+                pts = m.get("total")
+                e_name = m.get("entry_name") or f"Team {eid_m}"
+                p_name = m.get("player_name") or ""
+                rk_str = f"#{rk} " if rk else ""
+                pts_str = f" ({pts} pts)" if pts else ""
+                p_str = f" · {p_name}" if p_name else ""
+                rival_labels[eid_m] = f"{rk_str}{e_name}{p_str}{pts_str}"
+
+            cur_rid_str = str(st.session_state.get("oa_rival_id", "") or "").strip()
+            cur_rid_int = int(cur_rid_str) if cur_rid_str.isdigit() else 0
+            if "oa_rival_sel" not in st.session_state or st.session_state["oa_rival_sel"] not in rival_choices:
+                st.session_state["oa_rival_sel"] = cur_rid_int if cur_rid_int in rival_choices else 0
+
+            if len(rival_choices) > 1:
+                r_sel_col, r_form_col = st.columns([1.8, 2.2], vertical_alignment="center")
+            else:
+                r_sel_col = None
+                r_form_col = st.container()
+
+            if r_sel_col is not None:
+                with r_sel_col:
+                    st.selectbox(
+                        "Mini-League Rival",
+                        options=rival_choices,
+                        format_func=lambda x: rival_labels.get(x, str(x)),
+                        label_visibility="collapsed",
+                        key="oa_rival_sel",
+                        on_change=_on_rival_select,
+                    )
+
+            with r_form_col:
+                with st.form("oa_rival_form", clear_on_submit=False):
+                    rf1, rf2, rf3 = st.columns([1.5, 0.85, 0.85], vertical_alignment="center")
+                    with rf1:
+                        st.text_input(
+                            "Rival FPL Manager ID",
+                            placeholder="Rival FPL Manager ID",
+                            label_visibility="collapsed",
+                            key="oa_rival_id_input",
+                        )
+                    with rf2:
+                        load_rv_clicked = st.form_submit_button("Load Rival", type="secondary", width="stretch")
+                    with rf3:
+                        clear_rv_clicked = st.form_submit_button("Clear Rival", width="stretch")
+
     if clear_team_clicked:
         st.session_state["tr_clear_swaps_nonce"] = int(st.session_state.get("tr_clear_swaps_nonce", 0)) + 1
         st.rerun()
@@ -3897,21 +4674,43 @@ def main() -> None:
                 del st.query_params["league_id"]
             st.rerun()
 
-    active_lid = str(st.session_state.get("oa_league_id", "") or "").strip()
-    minileague_data = None
-    minileague_err = st.session_state.get("oa_league_err")
-    if not minileague_err and active_lid.isdigit() and int(active_lid) > 0:
-        if st.query_params.get("league_id") != active_lid:
-            st.query_params["league_id"] = active_lid
-        gw_hint = (my_team_data or {}).get("current_gw") or meta.get("current_gameweek")
-        with st.spinner("Loading mini-league standings & manager picks (up to Top 100)..."):
-            minileague_data, minileague_err = load_minileague_ownership(int(active_lid), gw_hint)
+    if clear_rv_clicked:
+        st.session_state["oa_rival_id"] = ""
+        st.session_state["oa_rival_err"] = None
+        st.session_state["oa_clear_rival_pending"] = True
+        if "rival_id" in st.query_params:
+            del st.query_params["rival_id"]
+        st.rerun()
+    elif load_rv_clicked:
+        cleaned_rv = str(st.session_state.get("oa_rival_id_input", "") or "").strip()
+        if cleaned_rv.isdigit() and int(cleaned_rv) > 0:
+            st.session_state["oa_rival_id"] = cleaned_rv
+            st.session_state["oa_rival_err"] = None
+            st.query_params["rival_id"] = cleaned_rv
+            st.rerun()
+        elif cleaned_rv:
+            st.session_state["oa_rival_err"] = "Please enter a valid numeric Rival FPL Manager ID."
+            st.rerun()
+        else:
+            st.session_state["oa_rival_id"] = ""
+            st.session_state["oa_rival_err"] = None
+            if "rival_id" in st.query_params:
+                del st.query_params["rival_id"]
+            st.rerun()
+
+    active_rid = str(st.session_state.get("oa_rival_id", "") or "").strip()
+    rival_team_data = None
+    rival_team_err = st.session_state.get("oa_rival_err")
+    if active_tab == "h2h" and not rival_team_err and active_rid.isdigit() and int(active_rid) > 0:
+        if st.query_params.get("rival_id") != active_rid:
+            st.query_params["rival_id"] = active_rid
+        rival_team_data, rival_team_err = load_my_team(int(active_rid))
 
     try:
         df_players = load_players_df()
         teams_meta = load_team_meta()
         players_payload, has_global_eo = build_players_payload(df_players)
-        fixtures_cal = build_fixtures_calendar_payload(load_fixtures_model_df()) if active_tab == "fixtures" else None
+        fixtures_cal = build_fixtures_calendar_payload(load_fixtures_model_df()) if active_tab in ("fixtures", "h2h") else None
     except Exception as e:
         st.error(f"Помилка завантаження даних FPL Ownership Analysis: {e}")
         st.stop()
@@ -3927,6 +4726,8 @@ def main() -> None:
         "minileague": minileague_data,
         "minileague_error": minileague_err,
         "fixtures_cal": fixtures_cal,
+        "rival_team": rival_team_data,
+        "rival_team_error": rival_team_err,
     }
     html = HTML_TEMPLATE.replace("__DATA_JSON__", json.dumps(bundle, ensure_ascii=False))
     components.html(html, height=1300, scrolling=False)
