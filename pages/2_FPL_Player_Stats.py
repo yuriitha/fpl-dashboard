@@ -1072,7 +1072,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       let clr = 0, blk = 0, int_ = 0, tck = 0, rec = 0, dc = 0, dc_hit = 0;
       let cs = 0, gc = 0, xgc = 0, svs = 0, svsb = 0, xgp = 0, ps = 0;
       let yc = 0, rc = 0, aw = 0, at = 0, dw = 0, dl = 0, xg_mins = 0, pl_pct = 100;
-      let est_bps = 0, bbps = 0;
+      let est_bps = 0, bbps = 0, xcs_sum = 0, xg_mp = 0;
 
       let gwPts = 0;
 
@@ -1095,7 +1095,7 @@ HTML_TEMPLATE = r"""<!doctype html>
           dc += row[19]; dc_hit += row[20]; cs += row[21]; gc += row[22]; xgc += row[23];
           svs += row[24]; svsb += row[25]; xgp += row[26]; ps += row[27];
           yc += row[28]; rc += row[29]; aw += row[30]; at += row[31]; dw += row[32]; dl += row[33];
-          if (row[34] === 1) xg_mins += m;
+          if (row[34] === 1) { xg_mins += m; xcs_sum += (row[37] || 0); xg_mp++; }
           est_bps += (row[35] || 0);
           bbps += (row[36] || 0);
           if (m > 0) {
@@ -1124,6 +1124,7 @@ HTML_TEMPLATE = r"""<!doctype html>
           yc = v[28]; rc = v[29]; aw = v[30]; at = v[31]; dw = v[32]; dl = v[33];
           xg_mins = v[34]; pl_pct = v[35];
           est_bps = v[36] || 0; bbps = v[37] || 0;
+          xcs_sum = v[38] || 0; xg_mp = v[39] || 0;
         }
       }
 
@@ -1180,6 +1181,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         m_dc_pts: val(dc_hit * 2.0),
         m_cs: cs,
         m_cs_pct: mp > 0 ? (cs / mp) * 100.0 : null,
+        m_xcs_pct: xg_mp > 0 ? (xcs_sum / xg_mp) * 100.0 : null,
         m_gc: val(gc),
         m_xgc: val(xgc, dXgMins),
         m_cbi: val(cbi),
@@ -1319,14 +1321,14 @@ HTML_TEMPLATE = r"""<!doctype html>
           { key: "m_g", lbl: "G" + sfx, fmt: p90 ? f2 : f0 },
           { key: "m_a", lbl: "A" + sfx, fmt: p90 ? f2 : f0 },
           { key: "m_fin", lbl: "npG−xG", fmt: fSgn, title: "Non-penalty Goals minus npxG" },
-          { key: "m_xgsh", lbl: "xG/Sh", fmt: f2, title: "Average shot quality (npxG / Shot)" },
+          { key: "m_ga_min", lbl: "Mins/GI", fmt: f0, inv: 1, title: "Minutes per Goal or Assist (lower is better)" },
           { key: "m_sh", lbl: "Sh" + sfx, fmt: p90 ? f1 : f0 },
           { key: "m_sot_pct", lbl: "SoT%", fmt: fPct },
+          { key: "m_xgsh", lbl: "xG/Sh", fmt: f2, title: "Average shot quality (npxG / Shot)" },
           { key: "m_kp", lbl: "KP" + sfx, fmt: p90 ? f1 : f0 },
           { key: "m_bcc", lbl: "BCC" + sfx, fmt: p90 ? f2 : f0 },
-          { key: "m_ga_min", lbl: "Mins/GI", fmt: f0, inv: 1, title: "Minutes per Goal or Assist (lower is better)" },
           { key: "m_bps", lbl: "BPS" + sfx, fmt: p90 ? f1 : f0, hideSm: 1 },
-          { key: "m_bbps", lbl: "BPS Base" + sfx, fmt: p90 ? f1 : f0, hideSm: 1, title: "Baseline BPS excluding Goals, Assists, CS, GC & Pen Saves" },
+          { key: "m_bbps", lbl: "BPSB" + sfx, fmt: p90 ? f1 : f0, hideSm: 1, title: "Baseline BPS excluding Goals, Assists, CS, GC & Pen Saves" },
         ];
       }
       if (ui.tab === "def") {
@@ -1338,12 +1340,13 @@ HTML_TEMPLATE = r"""<!doctype html>
           { key: "m_dc_pts", lbl: "DC Pts" + sfx, fmt: p90 ? f2 : f0, heat: 1, title: "FPL DefCon bonus points (2 pts per hit)" },
           { key: "m_cs", lbl: "CS", fmt: f0, title: "Clean sheets (≥60 mins & 0 goals conceded)" },
           { key: "m_cs_pct", lbl: "CS%", fmt: fPct },
+          { key: "m_xcs_pct", lbl: "xCS%", fmt: fPct, heat: 1, title: "Average team Clean Sheet probability exp(-xGA)" },
           { key: "m_xgc", lbl: "Tm xGC" + sfx, fmt: f2, inv: 1, title: "Minute-weighted team xG conceded" },
           { key: "m_cbi", lbl: "CBI" + sfx, fmt: p90 ? f1 : f0, title: "Clearances + Blocks + Interceptions" },
           { key: "m_tck", lbl: "Tck" + sfx, fmt: p90 ? f1 : f0 },
           { key: "m_rec", lbl: "Rec" + sfx, fmt: p90 ? f1 : f0 },
           { key: "xgi", lbl: "xGI" + sfx, fmt: f2, heat: 1 },
-          { key: "m_bbps", lbl: "BPS Base" + sfx, fmt: p90 ? f1 : f0, heat: 1, title: "Baseline BPS excluding Goals, Assists, CS, GC & Pen Saves" },
+          { key: "m_bbps", lbl: "BPSB" + sfx, fmt: p90 ? f1 : f0, heat: 1, title: "Baseline BPS excluding Goals, Assists, CS, GC & Pen Saves" },
           { key: "m_aer_pct", lbl: "Aer%", fmt: fPct, hideSm: 1 },
           { key: "m_duel_pct", lbl: "Duel%", fmt: fPct, hideSm: 1 },
           { key: "m_yc", lbl: "YC" + sfx, fmt: p90 ? f2 : f0, hideSm: 1 },
@@ -1353,36 +1356,38 @@ HTML_TEMPLATE = r"""<!doctype html>
         return [
           { key: "mins", lbl: "Mins", fmt: f0, cls: "c-muted" },
           { key: "r", lbl: "Rating", fmt: f2, heat: 1 },
-          { key: "m_cs", lbl: "CS", fmt: f0, heat: 1 },
-          { key: "m_cs_pct", lbl: "CS%", fmt: fPct },
-          { key: "m_gc", lbl: "GC" + sfx, fmt: p90 ? f2 : f0 },
-          { key: "m_xgc", lbl: "xGC" + sfx, fmt: f2, inv: 1 },
           { key: "m_svs", lbl: "Saves" + sfx, fmt: p90 ? f2 : f0, heat: 1, bold: 1 },
           { key: "m_sv_pct", lbl: "Save%", fmt: fPct1, heat: 1 },
           { key: "m_svsb", lbl: "Box Sv" + sfx, fmt: p90 ? f2 : f0 },
-          { key: "m_xgp", lbl: "xGP" + sfx, fmt: fSgn, title: "Goals Prevented (xGOT faced minus Goals conceded)" },
           { key: "m_sv_pts", lbl: "Sv Pts" + sfx, fmt: p90 ? f2 : f0, title: "FPL Save Points (1 pt per 3 saves)" },
+          { key: "m_xgp", lbl: "xGP" + sfx, fmt: fSgn, title: "Goals Prevented (xGOT faced minus Goals conceded)" },
+          { key: "m_cs", lbl: "CS", fmt: f0, heat: 1 },
+          { key: "m_cs_pct", lbl: "CS%", fmt: fPct },
+          { key: "m_xcs_pct", lbl: "xCS%", fmt: fPct, heat: 1, title: "Average team Clean Sheet probability exp(-xGA)" },
+          { key: "m_gc", lbl: "GC" + sfx, fmt: p90 ? f2 : f0 },
+          { key: "m_xgc", lbl: "xGC" + sfx, fmt: f2, inv: 1 },
           { key: "m_ps", lbl: "Pen Sv", fmt: f0 },
           { key: "m_bps", lbl: "BPS" + sfx, fmt: p90 ? f1 : f0, heat: 1 },
-          { key: "m_bbps", lbl: "BPS Base" + sfx, fmt: p90 ? f1 : f0, heat: 1, title: "Baseline BPS excluding CS, Goals Conceded & Pen Saves" },
+          { key: "m_bbps", lbl: "BPSB" + sfx, fmt: p90 ? f1 : f0, heat: 1, title: "Baseline BPS excluding CS, Goals Conceded & Pen Saves" },
         ];
       }
       // FPL Overview (Official FPL API + GW-sliced calculation)
       const isFullGw = ui.gwMin === 1 && ui.gwMax === MAX_GW;
       return [
         { key: "cost", lbl: "Price", fmt: v => "£" + v.toFixed(1) + "m" },
+        { key: "ovw_starts", lbl: "Starts", fmt: f0 },
+        { key: "ovw_mins", lbl: "Mins", fmt: f0, cls: "c-muted" },
         { key: "ovw_pts", lbl: isFullGw ? "Pts" : "Pts*", fmt: f0, heat: 1, bold: 1, title: isFullGw ? "Official FPL Total Points" : "Calculated FPL pts for selected GW range (excl. bonus)" },
         { key: "ovw_ppg", lbl: "PPG", fmt: f2, heat: 1 },
         { key: "form", lbl: "Form", fmt: f1, heat: 1 },
         { key: "ovw_pts_m", lbl: "Pts/£m", fmt: f1, heat: 1 },
-        { key: "ovw_starts", lbl: "Starts", fmt: f0 },
-        { key: "ovw_mins", lbl: "Mins", fmt: f0, cls: "c-muted" },
-        { key: "bps90", lbl: "BPS/90", fmt: f1, heat: 1 },
-        { key: "bbps90", lbl: "BPS Base", fmt: f1, heat: 1, title: "Baseline BPS/90 excluding G, A, CS, GC & Pen Saves" },
-        { key: "bonus", lbl: "Bonus", fmt: f0 },
-        { key: "ict", lbl: "ICT", fmt: f1 },
         { key: "xgi90", lbl: "xGI/90", fmt: f2, heat: 1 },
         { key: "dc90", lbl: "DC/90", fmt: f1 },
+        { key: "m_xcs_pct", lbl: "xCS%", fmt: fPct, heat: 1, title: "Average team Clean Sheet probability exp(-xGA)" },
+        { key: "bps90", lbl: "BPS/90", fmt: f1, heat: 1 },
+        { key: "bbps90", lbl: "BPSB/90", fmt: f1, heat: 1, title: "Baseline BPS/90 excluding G, A, CS, GC & Pen Saves" },
+        { key: "bonus", lbl: "Bonus", fmt: f0 },
+        { key: "ict", lbl: "ICT", fmt: f1 },
         { key: "t100k", lbl: "100K%", fmt: fPct1 },
       ];
     }
@@ -1410,7 +1415,7 @@ HTML_TEMPLATE = r"""<!doctype html>
             </div>
             <div class="det-grp">
               <div class="det-hdr">FPL API &amp; Profile</div>
-              <div class="det-line">Pts: <b>${d.pts}</b> · Est. BPS/90: <b>${d.bps90.toFixed(1)}</b> · BPS Base/90: <b>${d.bbps90.toFixed(1)}</b> · Top 100K: <b>${d.t100k.toFixed(1)}%</b> · Top 10K: <b>${d.t10k.toFixed(1)}%</b></div>
+              <div class="det-line">Pts: <b>${d.pts}</b> · Est. BPS/90: <b>${d.bps90.toFixed(1)}</b> · BPSB/90: <b>${d.bbps90.toFixed(1)}</b> · xCS%: <b>${d.m_xcs_pct !== null ? d.m_xcs_pct.toFixed(1) + "%" : "—"}</b> · Top 100K: <b>${d.t100k.toFixed(1)}%</b></div>
               <div class="det-line">Set Pieces: <b>${esc(spTxt)}</b> · ${esc(bioTxt)}</div>
               ${d.news ? `<div class="det-line" style="color:var(--amber);">News: ${esc(d.news)}</div>` : ""}
             </div>

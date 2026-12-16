@@ -689,7 +689,7 @@ HTML_TEMPLATE = r"""<!doctype html>
             short: t, mp: 0, gf: 0, ga: 0, pts: 0, xpts: 0,
             xg: 0, npxg: 0, xgot: 0, xga: 0, npxga: 0, xgota: 0,
             sh: 0, sot: 0, bc: 0, sh_a: 0, sot_a: 0, bc_a: 0,
-            pass_sum: 0, pass_n: 0, opp_dc: 0, cs_n: 0, fts_n: 0,
+            pass_sum: 0, pass_n: 0, opp_dc: 0, cs_n: 0, fts_n: 0, xcs_sum: 0,
           };
         }
         const a = acc[t];
@@ -697,6 +697,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         a.gf += m[4]; a.ga += m[5]; a.pts += m[6]; a.xpts += m[7];
         a.xg += m[8]; a.npxg += m[9]; a.xgot += m[10];
         a.xga += m[11]; a.npxga += m[12]; a.xgota += m[13];
+        a.xcs_sum += Math.exp(-Math.max(0, m[11]));
         a.sh += m[14]; a.sot += m[15]; a.bc += m[16];
         a.sh_a += m[17]; a.sot_a += m[18]; a.bc_a += m[19];
         if (m[20] > 0) { a.pass_sum += m[20]; a.pass_n++; }
@@ -739,6 +740,7 @@ HTML_TEMPLATE = r"""<!doctype html>
           pass_pct: a.pass_n > 0 ? (a.pass_sum / a.pass_n) : 0,
           cs: a.cs_n,
           cs_pct: (a.cs_n / a.mp) * 100.0,
+          xcs_pct: (a.xcs_sum / a.mp) * 100.0,
           fts_pct: (a.fts_n / a.mp) * 100.0,
           // Always store per-match npxg & npxga for the scatter chart
           att_pm: a.npxg / a.mp,
@@ -906,6 +908,7 @@ HTML_TEMPLATE = r"""<!doctype html>
           { key: "npxga", lbl: "npxGA", fmt: f2, heat: 1, inv: 1 },
           { key: "xgd", lbl: "xGD", fmt: v => fSgn(v, 2), title: "Expected Goal Difference (xG − xGA)" },
           { key: "cs_pct", lbl: "CS%", fmt: fPct, heat: 1 },
+          { key: "xcs_pct", lbl: "xCS%", fmt: fPct, heat: 1, title: "Average Poisson Clean Sheet probability exp(-xGA)" },
           { key: "fts_pct", lbl: "FTS%", fmt: fPct, inv: 1, title: "Failed to Score %" },
         ];
       }
@@ -934,6 +937,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         { key: "ga_d", lbl: "GA−xGA", fmt: v => fSgnInv(v, 2), title: "Negative = conceded fewer than expected" },
         { key: "cs", lbl: "CS", fmt: f0, heat: 1 },
         { key: "cs_pct", lbl: "CS%", fmt: fPct, heat: 1 },
+        { key: "xcs_pct", lbl: "xCS%", fmt: fPct, heat: 1, title: "Average Poisson Clean Sheet probability exp(-xGA)" },
         { key: "sh_a", lbl: "Sh Ag", fmt: p ? f1 : f0, inv: 1 },
         { key: "sot_a", lbl: "SoT Ag", fmt: p ? f1 : f0, inv: 1 },
         { key: "bc_a", lbl: "BC Ag", fmt: p ? f2 : f0, inv: 1, title: "Big Chances Conceded" },
@@ -1207,7 +1211,7 @@ HTML_TEMPLATE = r"""<!doctype html>
               <div class="tip-kv"><span class="tip-k">npxGA / M</span><span class="tip-v tabular">${d.def_pm.toFixed(2)}</span></div>
               <div class="tip-kv"><span class="tip-k">GF / xG</span><span class="tip-v tabular">${(d.gf * (pm() ? 1 : 1/d.mp)).toFixed(2)} / ${(d.xg * (pm() ? 1 : 1/d.mp)).toFixed(2)}</span></div>
               <div class="tip-kv"><span class="tip-k">GA / xGA</span><span class="tip-v tabular">${(d.ga * (pm() ? 1 : 1/d.mp)).toFixed(2)} / ${(d.xga * (pm() ? 1 : 1/d.mp)).toFixed(2)}</span></div>
-              <div class="tip-kv"><span class="tip-k">CS%</span><span class="tip-v tabular">${d.cs_pct.toFixed(0)}%</span></div>
+              <div class="tip-kv"><span class="tip-k">CS% / xCS%</span><span class="tip-v tabular">${d.cs_pct.toFixed(0)}% / ${d.xcs_pct.toFixed(0)}%</span></div>
               <div class="tip-kv"><span class="tip-k">FTS%</span><span class="tip-v tabular">${d.fts_pct.toFixed(0)}%</span></div>
             </div>
           `;
