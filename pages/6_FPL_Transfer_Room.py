@@ -1528,6 +1528,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     const availGws = phRoot.available_gws || [];
     const defGw = phRoot.current_gw || (availGws.length ? availGws[0] : null);
 
+    const TR_STORE_KEY = "fpl_transfer_room_ui_v1";
     const ui = {
       isLight: true,
       themeSig: "",
@@ -1555,7 +1556,65 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       actTeam: "ALL",
     };
 
-    if (PLAYERS.length > 0) {
+    let hasSavedActPlayers = false;
+    (function loadUi() {
+      try {
+        const raw = window.sessionStorage.getItem(TR_STORE_KEY);
+        if (!raw) return;
+        const s = JSON.parse(raw);
+        if (!s || typeof s !== "object") return;
+        if (s.dir) ui.dir = s.dir;
+        if (s.pos) ui.pos = s.pos;
+        if (s.team) ui.team = s.team;
+        if (typeof s.search === "string") ui.search = s.search;
+        if (s.sortCol) ui.sortCol = s.sortCol;
+        if (typeof s.sortAsc === "boolean") ui.sortAsc = s.sortAsc;
+        if (typeof s.showAll === "boolean") ui.showAll = s.showAll;
+        if (s.histView === "daily" || s.histView === "gw") ui.histView = s.histView;
+        if (typeof s.histGw === "string" && s.histGw) ui.histGw = s.histGw;
+        if (s.histDir) ui.histDir = s.histDir;
+        if (typeof s.histSearch === "string") ui.histSearch = s.histSearch;
+        if (Array.isArray(s.actPlayers)) {
+          ui.actPlayers = s.actPlayers.map(Number).filter(id => PMAP[id]).slice(0, 10);
+          hasSavedActPlayers = true;
+        }
+        if (s.actMode === "hourly" || s.actMode === "cumulative" || (s.actMode === "fine15" && (actFine15.ts || []).length >= 2)) {
+          ui.actMode = s.actMode;
+        }
+        if (Number.isFinite(Number(s.actWindow)) && Number(s.actWindow) > 0) ui.actWindow = Number(s.actWindow);
+        if (Number.isFinite(Number(s.actWin15)) && Number(s.actWin15) > 0) ui.actWin15 = Number(s.actWin15);
+        if (["in24", "out24", "netIn", "netOut"].includes(s.leadTab)) ui.leadTab = s.leadTab;
+        if (typeof s.actSearch === "string") ui.actSearch = s.actSearch;
+        if (s.actTeam) ui.actTeam = s.actTeam;
+      } catch (_) {}
+    })();
+
+    function saveUi() {
+      try {
+        window.sessionStorage.setItem(TR_STORE_KEY, JSON.stringify({
+          dir: ui.dir,
+          pos: ui.pos,
+          team: ui.team,
+          search: ui.search,
+          sortCol: ui.sortCol,
+          sortAsc: ui.sortAsc,
+          showAll: ui.showAll,
+          histView: ui.histView,
+          histGw: ui.histGw,
+          histDir: ui.histDir,
+          histSearch: ui.histSearch,
+          actPlayers: ui.actPlayers,
+          actMode: ui.actMode,
+          actWindow: ui.actWindow,
+          actWin15: ui.actWin15,
+          leadTab: ui.leadTab,
+          actSearch: ui.actSearch,
+          actTeam: ui.actTeam,
+        }));
+      } catch (_) {}
+    }
+
+    if (!hasSavedActPlayers && !ui.actPlayers.length && PLAYERS.length > 0) {
       const topDefault = [...PLAYERS].sort((a, b) => (b.in24 + b.out24) - (a.in24 + a.out24))[0];
       if (topDefault) ui.actPlayers = [topDefault.id];
     }
@@ -3111,6 +3170,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     function render() {
+      saveUi();
       const app = document.getElementById("app");
       if (!app) return;
       if (TAB === "myteam") app.innerHTML = renderMyTeamTab();
