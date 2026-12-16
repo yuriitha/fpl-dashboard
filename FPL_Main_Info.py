@@ -400,8 +400,12 @@ def build_bundle(
         form = round(_safe_float(pm.get("form", 0.0)), 1)
 
         pct = round(_safe_float(r.get("price_change_percent")), 1)
-        rate = round(_safe_float(r.get("price_change_hourly_rate")), 2)
-        pp1 = round(_safe_float(r.get("pp1")), 1)
+        rate = round(_safe_float(r.get("price_change_hourly_rate")) / 1000.0, 2)
+        pp1 = round(_safe_float(r.get("pp1"), pct), 1)
+        pp2 = round(_safe_float(r.get("pp2"), pct), 1)
+        pp3 = round(_safe_float(r.get("pp3"), pct), 1)
+        l2 = _safe_int(r.get("likelihood2"), 0)
+        l3 = _safe_int(r.get("likelihood3"), 0)
 
         t_in = _safe_int(r.get("transfers_in_24"))
         t_out = _safe_int(r.get("transfers_out_24"))
@@ -430,7 +434,9 @@ def build_bundle(
         if abs(pct) >= 20.0 or t100k >= 5.0:
             price_rows.append({
                 "id": pid, "name": name, "team": team, "pos": pos,
-                "cost": cost, "pct": pct, "rate": rate, "pp1": pp1, "t100k": t100k,
+                "cost": cost, "pct": pct, "rate": rate,
+                "pp1": pp1, "pp2": pp2, "pp3": pp3, "l2": l2, "l3": l3,
+                "t100k": t100k,
             })
 
         if t_in > 0 or t_out > 0:
@@ -788,6 +794,7 @@ HTML_TEMPLATE = r"""<!doctype html>
     white-space: nowrap;
   }
   table.mini-tbl th.l { text-align: left; padding-left: 12px; }
+  table.mini-tbl th.ctr, table.mini-tbl td.ctr { text-align: center; }
   table.mini-tbl td {
     padding: 6.5px 8px;
     text-align: right;
@@ -821,21 +828,43 @@ HTML_TEMPLATE = r"""<!doctype html>
   .tag-dn { background: var(--red-soft); color: var(--red); }
   .tag-warn { background: var(--amber-soft); color: var(--amber); }
 
-  /* Progress Mini Bar */
+  /* Progress Bar & Forecast Pill (matching Transfer Room) */
   .prog-wrap {
-    display: inline-flex;
+    display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 6px;
-    justify-content: flex-end;
+    margin: 0 auto;
+    gap: 3px;
+    min-width: 92px;
   }
-  .prog-bar {
-    width: 48px;
-    height: 6px;
+  .prog-val { font-weight: 800; font-size: 12px; line-height: 1.1; }
+  .prog-track {
+    width: 90px;
+    height: 5.5px;
     border-radius: 999px;
-    background: var(--border);
+    background: var(--card-2);
+    border: 1px solid var(--border);
     overflow: hidden;
   }
   .prog-fill { height: 100%; border-radius: 999px; }
+  .fill-pos { background: linear-gradient(90deg, #10b981, #059669); }
+  .fill-neg { background: linear-gradient(90deg, #fb7185, #e11d48); }
+  .fill-hot { box-shadow: 0 0 8px rgba(16, 185, 129, 0.5); }
+  .fc-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2.5px 7px;
+    border-radius: 7px;
+    font-size: 11px;
+    font-weight: 700;
+    border: 1px solid var(--border);
+    background: var(--card-2);
+    white-space: nowrap;
+  }
+  .fc-tonight-pos { background: var(--green-soft); color: var(--green); border-color: rgba(16, 185, 129, 0.35); }
+  .fc-tonight-neg { background: var(--red-soft); color: var(--red); border-color: rgba(244, 63, 94, 0.35); }
+  .fc-soon { background: var(--amber-soft); color: var(--amber); border-color: rgba(245, 158, 11, 0.35); }
 
   /* Next GW Fixtures Grid */
   .fx-grid {
@@ -1155,24 +1184,65 @@ HTML_TEMPLATE = r"""<!doctype html>
         `;
       }).join("");
 
+      function fmtSignedPct(v, digits = 1) {
+        const n = Number(v || 0);
+        return (n > 0 ? "+" : "") + n.toFixed(digits) + "%";
+      }
+      function rateHTML(hr) {
+        const v = Number(hr || 0);
+        const sign = v > 0 ? "+" : "";
+        const col = v > 0.005 ? "c-green" : (v < -0.005 ? "c-red" : "");
+        const av = Math.abs(v);
+        let chev = "";
+        if (av >= 0.45) chev = v > 0 ? " ▲▲▲" : " ▼▼▼";
+        else if (av >= 0.15) chev = v > 0 ? " ▲▲" : " ▼▼";
+        else if (av >= 0.01) chev = v > 0 ? " ▲" : " ▼";
+        return `<span class="tabular ${col}" style="font-weight:700;">${sign}${v.toFixed(2)}%${chev}</span>`;
+      }
+      function forecastInfo(p) {
+        const pp1 = Number(p.pp1 ?? p.pct ?? 0);
+        const pp2 = Number(p.pp2 ?? pp1);
+        const pp3 = Number(p.pp3 ?? pp1);
+        const a1 = Math.abs(pp1), a2 = Math.abs(pp2), a3 = Math.abs(pp3);
+        const al2 = Math.abs(Number(p.l2 || 0)), al3 = Math.abs(Number(p.l3 || 0));
+        let label = ">2d", cls = "";
+        if (a1 >= 100) {
+          label = "Tonight";
+          cls = pp1 >= 0 ? "fc-tonight-pos" : "fc-tonight-neg";
+        } else if (a1 >= 95) {
+          label = "Close";
+          cls = "fc-soon";
+        } else if (a2 >= 100 || al2 >= 5) {
+          label = "Tomorrow";
+          cls = "fc-soon";
+        } else if (a3 >= 100 || al3 >= 5) {
+          label = "2 days";
+        }
+        return { label, cls, valStr: fmtSignedPct(pp1, 1) };
+      }
+
       // Price Watch rows
       const pRows = ui.priceTab === "up" ? (DATA.price_risers || []) : (DATA.price_fallers || []);
       const priceHtml = pRows.map(p => {
         const isYou = MY_TEAM_SET.has(p.id);
-        const up = p.pct >= 0;
-        const barW = Math.min(100, Math.abs(p.pct));
-        const col = up ? "var(--green)" : "var(--red)";
+        const isPos = p.pct >= 0;
+        const posPct = Math.min(100, Math.abs(p.pct));
+        const fc = forecastInfo(p);
         return `
           <tr class="${isYou ? "is-you" : ""}">
             <td class="l"><div class="p-cell">${crestHTML(p.team, 17)}<div><div class="p-name">${esc(p.name)} ${isYou ? '<span class="tag tag-you">YOU</span>' : ""}</div><div class="p-sub">${esc(p.team)} · ${esc(p.pos)} · £${p.cost.toFixed(1)}m</div></div></div></td>
-            <td class="tabular">
+            <td class="ctr">
               <div class="prog-wrap">
-                <div class="prog-bar"><div class="prog-fill" style="width:${barW.toFixed(0)}%;background:${col};"></div></div>
-                <span style="font-weight:800;color:${col};min-width:44px;">${p.pct > 0 ? "+" : ""}${p.pct.toFixed(1)}%</span>
+                <span class="prog-val tabular ${isPos ? "c-green" : "c-red"}">${fmtSignedPct(p.pct, 1)}</span>
+                <div class="prog-track">
+                  <div class="prog-fill ${isPos ? "fill-pos" : "fill-neg"} ${posPct >= 99 ? "fill-hot" : ""}" style="width:${posPct.toFixed(1)}%"></div>
+                </div>
               </div>
             </td>
-            <td class="tabular hide-sm">${p.rate > 0 ? "+" : ""}${p.rate.toFixed(2)}/h</td>
-            <td class="tabular" style="font-weight:700;">${p.pp1 > 0 ? "+" : ""}${p.pp1.toFixed(0)}%</td>
+            <td class="ctr hide-sm">${rateHTML(p.rate)}</td>
+            <td class="ctr">
+              <span class="fc-pill tabular ${fc.cls}">${fc.valStr} <span style="opacity:0.78;font-weight:600">· ${fc.label}</span></span>
+            </td>
           </tr>
         `;
       }).join("");
@@ -1381,7 +1451,7 @@ HTML_TEMPLATE = r"""<!doctype html>
               </div>
             </div>
             <table class="mini-tbl">
-              <thead><tr><th class="l">Player</th><th>Progress</th><th class="hide-sm">Rate</th><th>Day 1</th></tr></thead>
+              <thead><tr><th class="l">Player</th><th class="ctr">Progress</th><th class="ctr hide-sm">Per Hr</th><th class="ctr">Forecast</th></tr></thead>
               <tbody>${priceHtml}</tbody>
             </table>
           </section>
