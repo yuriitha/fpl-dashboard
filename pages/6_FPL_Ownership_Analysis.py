@@ -1596,13 +1596,14 @@ HTML_TEMPLATE = r"""<!doctype html>
     display: grid;
     grid-template-columns: minmax(0, 1.75fr) minmax(310px, 390px);
     gap: 10px;
-    align-items: start;
+    align-items: stretch;
   }
   @media (max-width: 1023px) {
     .fix-main-grid { grid-template-columns: 1fr; }
   }
 
-  .fix-chart-body { padding: 10px 12px; }
+  .fix-chart-card { display: flex; flex-direction: column; }
+  .fix-chart-body { padding: 10px 12px; flex: 1; display: flex; flex-direction: column; }
   .fix-quad-wrap { position: relative; width: 100%; overflow: visible; }
   .fix-quad-svg { width: 100%; height: 100%; display: block; overflow: visible; }
   .fq-node { cursor: pointer; }
@@ -1641,7 +1642,7 @@ HTML_TEMPLATE = r"""<!doctype html>
   .fix-cal-pill.ease-lo { background: rgba(244, 63, 94, 0.11); border-color: rgba(244, 63, 94, 0.32); color: var(--red); }
 
   table.fix-tbl { table-layout: auto; }
-  table.fix-tbl th, table.fix-tbl td { padding: 5px 6px; font-size: 11.5px; }
+  table.fix-tbl th, table.fix-tbl td { padding: 4.8px 6px; font-size: 11.5px; }
   table.fix-tbl th:first-child, table.fix-tbl td:first-child { padding-left: 9px; white-space: nowrap; }
   table.fix-tbl th:last-child, table.fix-tbl td:last-child { padding-right: 9px; }
   table.fix-tbl .p-cell { min-width: 0; gap: 5px; }
@@ -2897,20 +2898,21 @@ HTML_TEMPLATE = r"""<!doctype html>
       const winW = window.innerWidth || 1200;
       const isMob = winW <= 640;
       const isWide = winW >= 1024;
+      const rightColW = isWide ? Math.min(390, Math.max(310, Math.round(winW * 0.27))) : 0;
       const W = isMob
         ? Math.max(330, Math.round(winW - 24))
         : (isWide
-            ? Math.max(620, Math.min(980, Math.round(winW * 0.64)))
+            ? Math.max(620, Math.round(winW - rightColW - 50))
             : Math.max(580, Math.round(winW - 36)));
       const H = isMob
         ? Math.max(430, Math.min(540, Math.round(W * 1.12)))
         : (isWide
-            ? Math.max(540, Math.min(640, Math.round(W * 0.72)))
+            ? 626
             : Math.max(480, Math.min(580, Math.round(W * 0.68))));
-      const PL = isMob ? 34 : 52;
-      const PR = isMob ? 8 : 20;
-      const PT = isMob ? 10 : 18;
-      const PB = isMob ? 20 : 38;
+      const PL = isMob ? 34 : 50;
+      const PR = isMob ? 8 : 14;
+      const PT = isMob ? 10 : 14;
+      const PB = isMob ? 20 : 34;
       const PW = W - PL - PR;
       const PH = H - PT - PB;
 
@@ -3166,13 +3168,13 @@ HTML_TEMPLATE = r"""<!doctype html>
                 <div class="ctrl-group">
                   <span class="fix-lbl">Group</span>
                   <div class="seg">
-                    <button type="button" class="${ctx.isAtk ? "active" : ""}" data-fgrp="atk">Attack<span class="hide-sm"> (MID+FWD)</span></button>
-                    <button type="button" class="${!ctx.isAtk ? "active" : ""}" data-fgrp="def">Defense<span class="hide-sm"> (DEF+GK)</span></button>
+                    <button type="button" class="${ctx.isAtk ? "active" : ""}" data-fgrp="atk">Attack<span class="hide-sm">&nbsp;(MID+FWD)</span></button>
+                    <button type="button" class="${!ctx.isAtk ? "active" : ""}" data-fgrp="def">Defense<span class="hide-sm">&nbsp;(DEF+GK)</span></button>
                   </div>
                 </div>
                 <div class="seg">
-                  <button type="button" class="${!ctx.isFdr ? "active" : ""}" data-fmet="abs"><span class="hide-sm">Abs (</span>${ctx.isAtk ? "xG" : "CS%"}<span class="hide-sm">)</span></button>
-                  <button type="button" class="${ctx.isFdr ? "active" : ""}" data-fmet="fdr"><span class="hide-sm">Pure </span>FDR</button>
+                  <button type="button" class="${!ctx.isFdr ? "active" : ""}" data-fmet="abs"><span class="hide-sm">Abs&nbsp;(</span>${ctx.isAtk ? "xG" : "CS%"}<span class="hide-sm">)</span></button>
+                  <button type="button" class="${ctx.isFdr ? "active" : ""}" data-fmet="fdr"><span class="hide-sm">Pure&nbsp;</span>FDR</button>
                 </div>
               </div>
 
@@ -3210,7 +3212,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         </div>
 
         <div class="fix-main-grid">
-          <div class="card tbl-card">
+          <div class="card tbl-card fix-chart-card">
             <div class="section-hdr">
               <span>${esc(hdrTitle)}</span>
               <span class="tabular">Click crest to inspect / toggle</span>
