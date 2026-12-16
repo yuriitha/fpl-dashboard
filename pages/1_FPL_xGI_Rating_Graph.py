@@ -810,6 +810,40 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     text-decoration: line-through;
   }
   .leg-toggle.off .leg-dot { border-color: var(--muted) !important; }
+  .leg-toggle .leg-dot { width: 10px; height: 10px; border-width: 1.5px !important; }
+  .focus-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 6px 12px 4px;
+  }
+  .zoom-ctrl-grp {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .z-btn {
+    border: 1px solid var(--border);
+    background: var(--card-2);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 800;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border-radius: 7px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    transition: all 0.14s ease;
+  }
+  .z-btn:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
+  .z-btn:disabled { opacity: 0.4; cursor: default; }
   .chart-body {
     padding: 4px 10px 10px;
     position: relative;
@@ -1003,6 +1037,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .tid-inline { height: 26px; }
     .tid-inline input { width: 64px; font-size: 11px; padding: 0 5px; }
     .tid-btn { height: 20px; padding: 1px 6px; font-size: 10.4px; }
+    .chart-legend { padding: 5px 8px 0; font-size: 10px; gap: 4px 8px; }
+    .focus-bar { padding: 5px 8px 3px; gap: 4px; }
+    .focus-bar .seg button { padding: 3px 6px; font-size: 10.4px; }
     .mob-row { display: flex; align-items: center; gap: 5px; width: 100%; flex-wrap: nowrap; }
     .mob-row .seg { height: 28px; align-items: stretch; flex-shrink: 0; }
     .mob-row .seg button { display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; font-size: 10.6px; line-height: 1; }
@@ -1122,6 +1159,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       search: "",
       onlyMyTeam: false,
       hlMyTeam: true,
+      focus: (window.innerWidth || 1200) <= 640 ? "top50" : "all",
       showMore: false,
       selPpos: [...SORTED_PPOS],
       costMin: COST_MIN,
@@ -1154,6 +1192,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (typeof s.search === "string") ui.search = s.search;
         if (typeof s.onlyMyTeam === "boolean") ui.onlyMyTeam = s.onlyMyTeam;
         if (typeof s.hlMyTeam === "boolean") ui.hlMyTeam = s.hlMyTeam;
+        if (["all", "top50", "elite", "template"].includes(s.focus)) ui.focus = s.focus;
         if (typeof s.showMore === "boolean") ui.showMore = s.showMore;
         if (Array.isArray(s.selPpos)) ui.selPpos = s.selPpos.filter(x => SORTED_PPOS.includes(x));
         if (Number.isFinite(Number(s.costMin))) ui.costMin = Number(s.costMin);
@@ -1171,7 +1210,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         window.sessionStorage.setItem(STORE_KEY, JSON.stringify({
           tf: ui.tf, scope: ui.scope, origin: ui.origin, autoClean: ui.autoClean,
           minMins: ui.minMins, minAvg: ui.minAvg, scale: ui.scale, posGrp: ui.posGrp,
-          club: ui.club, search: ui.search, onlyMyTeam: ui.onlyMyTeam, hlMyTeam: ui.hlMyTeam, showMore: ui.showMore,
+          club: ui.club, search: ui.search, onlyMyTeam: ui.onlyMyTeam, hlMyTeam: ui.hlMyTeam, focus: ui.focus, showMore: ui.showMore,
           selPpos: ui.selPpos, costMin: ui.costMin, costMax: ui.costMax, minOwn100k: ui.minOwn100k,
           labelMode: ui.labelMode, tblPos: ui.tblPos, tblSort: ui.tblSort, tblAsc: ui.tblAsc,
         }));
@@ -1392,7 +1431,31 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         x.imp = imp;
         x.rad = 4.6 + Math.pow(imp, 1.15) * 8.6;
       });
-      return rows;
+      const totalUnfocused = rows.length;
+      let outRows = rows;
+      if (!ui.onlyMyTeam && ui.focus !== "all" && rows.length > 0) {
+        if (ui.focus === "elite") {
+          const meanRAll = rows.reduce((s, x) => s + x.r, 0) / rows.length;
+          const meanYAll = rows.reduce((s, x) => s + x.xgi, 0) / rows.length;
+          outRows = rows.filter(x => (x.r >= meanRAll && x.xgi >= meanYAll) || x.id === ui.pinnedId || x.isSearchMatch);
+        } else if (ui.focus === "template") {
+          outRows = rows.filter(x => x.t100k >= 5.0 || x.id === ui.pinnedId || x.isSearchMatch || (ui.hlMyTeam && x.isYou));
+        } else if (ui.focus === "top50") {
+          const minR = Math.min(...rows.map(x => x.r));
+          const spanR = Math.max(0.01, Math.max(...rows.map(x => x.r)) - minR);
+          const minY = Math.min(...rows.map(x => x.xgi));
+          const spanY = Math.max(0.01, Math.max(...rows.map(x => x.xgi)) - minY);
+          const ranked = [...rows].sort((a, b) => {
+            const sa = 0.40 * ((a.r - minR) / spanR) + 0.40 * ((a.xgi - minY) / spanY) + 0.20 * a.imp;
+            const sb = 0.40 * ((b.r - minR) / spanR) + 0.40 * ((b.xgi - minY) / spanY) + 0.20 * b.imp;
+            return sb - sa;
+          });
+          const topIds = new Set(ranked.slice(0, 50).map(x => x.id));
+          outRows = rows.filter(x => topIds.has(x.id) || x.id === ui.pinnedId || x.isSearchMatch);
+        }
+      }
+      outRows.totalUnfocused = totalUnfocused;
+      return outRows;
     }
 
     function niceStep(span, targetTicks = 6) {
@@ -1418,11 +1481,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const winW = window.innerWidth || 1200;
       const isMob = winW <= 640;
       const W = isMob ? Math.max(330, Math.round(winW - 22)) : Math.max(760, Math.min(1520, Math.round(winW - 56)));
-      const H = isMob ? Math.max(430, Math.min(520, Math.round(W * 1.18))) : Math.max(580, Math.min(735, Math.round(W * 0.51)));
-      const PL = isMob ? 40 : 54;
-      const PR = isMob ? 14 : 24;
-      const PT = isMob ? 18 : 24;
-      const PB = isMob ? 36 : 42;
+      const H = isMob ? Math.max(440, Math.min(540, Math.round(W * 1.25))) : Math.max(580, Math.min(735, Math.round(W * 0.51)));
+      const PL = isMob ? 34 : 54;
+      const PR = isMob ? 10 : 24;
+      const PT = isMob ? 14 : 24;
+      const PB = isMob ? 32 : 42;
       const PW = W - PL - PR;
       const PH = H - PT - PB;
 
@@ -1441,14 +1504,23 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const xSpanRaw = Math.max(0.25, rawXMax - rawXMin);
       const ySpanRaw = Math.max(0.15, rawYMax - rawYMin);
 
-      const xMin = ui.zoom ? ui.zoom.xMin : Math.max(0, Math.floor((rawXMin - xSpanRaw * 0.07) * 20) / 20);
-      const xMax = ui.zoom ? ui.zoom.xMax : Math.ceil((rawXMax + xSpanRaw * 0.07) * 20) / 20;
-      const yMin = ui.zoom ? ui.zoom.yMin : Math.max(0, Math.floor((rawYMin - ySpanRaw * 0.06) * 20) / 20);
-      const yMax = ui.zoom ? ui.zoom.yMax : Math.ceil((rawYMax + ySpanRaw * 0.08) * 20) / 20;
+      const autoXMin = Math.max(0, Math.floor((rawXMin - xSpanRaw * 0.07) * 20) / 20);
+      const autoXMax = Math.ceil((rawXMax + xSpanRaw * 0.07) * 20) / 20;
+      const autoYMin = Math.max(0, Math.floor((rawYMin - ySpanRaw * 0.06) * 20) / 20);
+      const autoYMax = Math.ceil((rawYMax + ySpanRaw * 0.08) * 20) / 20;
+
+      const xMin = ui.zoom ? ui.zoom.xMin : autoXMin;
+      const xMax = ui.zoom ? ui.zoom.xMax : autoXMax;
+      const yMin = ui.zoom ? ui.zoom.yMin : autoYMin;
+      const yMax = ui.zoom ? ui.zoom.yMax : autoYMax;
 
       const sxMin = tx(xMin), sxMax = Math.max(sxMin + 1e-4, tx(xMax));
       const syMin = ty(yMin), syMax = Math.max(syMin + 1e-4, ty(yMax));
-      CHART_META = { W, H, PL, PR, PT, PB, PW, PH, sxMin, sxMax, syMin, syMax, isSqrt, xMin, xMax, yMin, yMax };
+      CHART_META = {
+        W, H, PL, PR, PT, PB, PW, PH, sxMin, sxMax, syMin, syMax, isSqrt,
+        xMin, xMax, yMin, yMax,
+        autoBounds: { xMin: autoXMin, xMax: autoXMax, yMin: autoYMin, yMax: autoYMax },
+      };
       const px = v => PL + ((tx(v) - sxMin) / (sxMax - sxMin)) * PW;
       const py = v => PT + PH - ((ty(v) - syMin) / (syMax - syMin)) * PH;
 
@@ -1504,30 +1576,34 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const visibleRows = drawOrder.map(x => x.d);
 
       const strokeBase = ui.isLight ? "#ffffff" : "#0f172a";
+      const baseOpacity = (isMob && visibleRows.length > 75) ? 0.66 : 0.78;
+      const strokeW = isMob ? 0.85 : 1.2;
       let ptsHtml = "";
       const ptsScreen = new Map();
       drawOrder.forEach(({ d, idx }) => {
         const cx = px(d.r);
         const cy = py(d.xgi);
-        ptsScreen.set(d.id, { cx, cy });
+        const dotRad = isMob ? (2.8 + Math.pow(d.imp, 1.15) * 4.8) : d.rad;
+        ptsScreen.set(d.id, { cx, cy, dotRad });
         const col = POS_COLORS[d.pos] || "#0284c7";
         const isYouHl = ui.hlMyTeam && d.isYou;
         const isHl = (d.id === ui.pinnedId) || d.isSearchMatch || isYouHl;
-        const opacity = (ui.search && !d.isSearchMatch && d.id !== ui.pinnedId) ? 0.25 : (isHl ? 0.96 : 0.78);
+        const opacity = (ui.search && !d.isSearchMatch && d.id !== ui.pinnedId) ? 0.25 : (isHl ? 0.96 : baseOpacity);
         const ringHtml = (d.id === ui.pinnedId || d.isSearchMatch)
-          ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(d.rad + 4).toFixed(1)}" fill="none" stroke="var(--text)" stroke-width="2" />`
-          : (isYouHl ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(d.rad + 3).toFixed(1)}" fill="none" stroke="var(--primary)" stroke-width="1.8" stroke-dasharray="3 2" />` : "");
+          ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(dotRad + 4).toFixed(1)}" fill="none" stroke="var(--text)" stroke-width="2" />`
+          : (isYouHl ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(dotRad + 2.8).toFixed(1)}" fill="none" stroke="var(--primary)" stroke-width="1.6" stroke-dasharray="3 2" />` : "");
 
+        const hitHtml = isMob ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${Math.max(dotRad + 5, 11).toFixed(1)}" fill="transparent" />` : "";
         let shapeHtml = "";
         if (d.isOtherSample) {
-          const rD = d.rad * 1.12;
+          const rD = dotRad * 1.12;
           const polyPts = `${cx.toFixed(1)},${(cy - rD).toFixed(1)} ${(cx + rD).toFixed(1)},${cy.toFixed(1)} ${cx.toFixed(1)},${(cy + rD).toFixed(1)} ${(cx - rD).toFixed(1)},${cy.toFixed(1)}`;
-          shapeHtml = `<polygon points="${polyPts}" fill="${col}" fill-opacity="${opacity}" stroke="${strokeBase}" stroke-width="1.2" />`;
+          shapeHtml = `<polygon points="${polyPts}" fill="${col}" fill-opacity="${opacity}" stroke="${strokeBase}" stroke-width="${strokeW}" />`;
         } else {
-          shapeHtml = `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${d.rad.toFixed(1)}" fill="${col}" fill-opacity="${opacity}" stroke="${strokeBase}" stroke-width="1.2" />`;
+          shapeHtml = `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${dotRad.toFixed(1)}" fill="${col}" fill-opacity="${opacity}" stroke="${strokeBase}" stroke-width="${strokeW}" />`;
         }
 
-        ptsHtml += `<g class="xg-pt" data-xgi="${idx}" data-pid="${d.id}">${ringHtml}${shapeHtml}</g>`;
+        ptsHtml += `<g class="xg-pt" data-xgi="${idx}" data-pid="${d.id}">${hitHtml}${ringHtml}${shapeHtml}</g>`;
       });
 
       // Smart collision-free labels
@@ -1538,24 +1614,34 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         return (b.imp + b.xgi * 0.35 + (b.r - meanR) * 0.25) - (a.imp + a.xgi * 0.35 + (a.r - meanR) * 0.25);
       });
 
-      const placedBoxes = [];
+      // Reserve quadrant corner caption boxes so player labels never overlap them
+      const placedBoxes = [
+        { x0: PL + PW - 142, x1: PL + PW - 2, y0: PT + 2, y1: PT + 18 },
+        { x0: PL + 2, x1: PL + 64, y0: PT + 2, y1: PT + 18 },
+        { x0: PL + PW - 84, x1: PL + PW - 2, y0: PT + PH - 18, y1: PT + PH - 2 },
+      ];
       let labelsHtml = "";
+      let labelCount = 0;
       const lblFs = isMob ? 8.8 : 9.8;
-      const minSepY = isMob ? 12 : 14;
+      const padX = isMob ? 6 : 3;
+      const padY = isMob ? 4 : 2;
+      const maxLabels = isMob ? (ui.zoom ? 32 : 20) : (ui.labelMode === "all" ? 999 : 140);
       labelPriority.forEach(d => {
         const coords = ptsScreen.get(d.id);
         if (!coords) return;
-        const { cx, cy } = coords;
-        const force = (d.id === ui.pinnedId) || d.isSearchMatch || (ui.hlMyTeam && d.isYou);
-        if (ui.labelMode === "top" && !force && d.imp < 0.72) return;
+        const { cx, cy, dotRad } = coords;
+        const isYouHl = ui.hlMyTeam && d.isYou;
+        const hardForce = (d.id === ui.pinnedId) || d.isSearchMatch;
+        if (!hardForce && labelCount >= maxLabels) return;
+        if (ui.labelMode === "top" && !hardForce && !isYouHl && d.imp < 0.72) return;
 
         const wEst = Math.max(28, d.name.length * (lblFs * 0.62) + 6);
         const hEst = lblFs + 3;
         const candOffsets = [
-          [0, d.rad + lblFs + 1, "middle"],
-          [0, -(d.rad + 4), "middle"],
-          [d.rad + 4, 3, "start"],
-          [-(d.rad + 4), 3, "end"],
+          [0, dotRad + lblFs + 1, "middle"],
+          [0, -(dotRad + 4), "middle"],
+          [dotRad + 4, 3, "start"],
+          [-(dotRad + 4), 3, "end"],
         ];
 
         let chosen = null;
@@ -1568,22 +1654,23 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           const y1 = ly + 2;
           if (x0 < PL + 2 || x1 > PL + PW - 2 || y0 < PT + 2 || y1 > PT + PH - 2) continue;
 
-          if (ui.labelMode !== "all" || !force) {
-            const overlaps = placedBoxes.some(b => !(x1 + 3 < b.x0 || x0 - 3 > b.x1 || y1 + 2 < b.y0 || y0 - 2 > b.y1));
-            if (overlaps && !force) continue;
+          if (ui.labelMode !== "all" || !hardForce) {
+            const overlaps = placedBoxes.some(b => !(x1 + padX < b.x0 || x0 - padX > b.x1 || y1 + padY < b.y0 || y0 - padY > b.y1));
+            if (overlaps && !hardForce) continue;
           }
           chosen = { lx, ly, anchor, x0, x1, y0, y1 };
           break;
         }
-        if (!chosen && force) {
+        if (!chosen && hardForce) {
           const lx = Math.max(PL + 24, Math.min(PL + PW - 24, cx));
-          const ly = Math.max(PT + 14, Math.min(PT + PH - 4, cy + d.rad + lblFs + 1));
+          const ly = Math.max(PT + 14, Math.min(PT + PH - 4, cy + dotRad + lblFs + 1));
           chosen = { lx, ly, anchor: "middle", x0: lx - wEst / 2, x1: lx + wEst / 2, y0: ly - hEst, y1: ly + 2 };
         }
         if (!chosen) return;
         placedBoxes.push(chosen);
-        const col = (d.id === ui.pinnedId || d.isSearchMatch) ? "var(--primary)" : "var(--text)";
-        const fw = force ? "800" : "700";
+        labelCount++;
+        const col = hardForce ? "var(--primary)" : "var(--text)";
+        const fw = (hardForce || isYouHl) ? "800" : "700";
         labelsHtml += `<text x="${chosen.lx.toFixed(1)}" y="${chosen.ly.toFixed(1)}" text-anchor="${chosen.anchor}" font-size="${lblFs}" font-weight="${fw}" fill="${col}" paint-order="stroke" stroke="var(--card)" stroke-width="2.6" stroke-linejoin="round" style="pointer-events:none;">${esc(d.name)}</text>`;
       });
 
@@ -1885,8 +1972,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
         <section class="card chart-card" id="chart-card-sec">
           <div class="section-hdr">
-            <span>Expected Goal Involvement vs Average Rating · ${esc(tfMeta.label)} · ${ui.scope === "pl" ? "Premier League Only" : "All Leagues"}</span>
-            <span class="tabular">${ui.autoClean ? `Min ≥${minMins}m · Avg ≥${minAvg}m` : `Custom ≥${minMins}m`} · Hover / Tap dot</span>
+            ${isMob
+              ? `<span>xGI vs Rating · ${esc(tfMeta.short)} · ${ui.scope === "pl" ? "PL Only" : "All"}</span><span class="tabular">≥${minMins}m</span>`
+              : `<span>Expected Goal Involvement vs Average Rating · ${esc(tfMeta.label)} · ${ui.scope === "pl" ? "Premier League Only" : "All Leagues"}</span><span class="tabular">${ui.autoClean ? `Min ≥${minMins}m · Avg ≥${minAvg}m` : `Custom ≥${minMins}m`} · Hover / Tap dot</span>`
+            }
           </div>
           <div class="chart-legend">
             <div class="leg-items">
@@ -1896,10 +1985,20 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               ${ui.scope === "all" ? `<span class="leg-item" style="margin-left:4px;"><span class="leg-diam"></span>&lt;50% PL mins</span>` : ""}
               ${MY_TEAM_SET.size > 0 ? `<button type="button" class="leg-item leg-toggle ${ui.hlMyTeam ? "" : "off"}" id="btn-hl-myteam" title="Click to toggle Your Squad highlight on chart"><span class="leg-dot" style="background:transparent;border:2px dashed var(--primary);"></span>Your Squad</button>` : ""}
             </div>
-            ${ui.zoom
-              ? `<button type="button" class="pill-btn active zoom-reset-btn" id="btn-reset-zoom">Reset Zoom ↺</button>`
-              : `<span class="c-muted hide-sm">Drag to zoom · Click player to pin</span>`
-            }
+            <span class="c-muted hide-sm">Drag to zoom · Click player to pin</span>
+          </div>
+          <div class="focus-bar">
+            <div class="seg" title="Quick focus subset to reduce chart clutter">
+              <button type="button" class="${ui.focus === "all" ? "active" : ""}" data-focus="all">All (${activeRows.totalUnfocused ?? activeRows.length})</button>
+              <button type="button" class="${ui.focus === "top50" ? "active" : ""}" data-focus="top50">Top 50</button>
+              <button type="button" class="${ui.focus === "elite" ? "active" : ""}" data-focus="elite">Elite</button>
+              <button type="button" class="${ui.focus === "template" ? "active" : ""}" data-focus="template">Template ≥5%</button>
+            </div>
+            <div class="zoom-ctrl-grp">
+              <button type="button" class="z-btn" id="btn-zoom-out" title="Zoom out" ${ui.zoom ? "" : "disabled"}>−</button>
+              <button type="button" class="z-btn" id="btn-zoom-in" title="Zoom in (upper-right / center)">+</button>
+              ${ui.zoom ? `<button type="button" class="pill-btn active zoom-reset-btn" id="btn-reset-zoom">Reset ↺</button>` : ""}
+            </div>
           </div>
           ${pinBarHtml}
           <div class="chart-body" id="xg-chart-wrap">
@@ -2126,12 +2225,62 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         ui.tf = "1y"; ui.scope = "all"; ui.origin = "all"; ui.autoClean = true;
         ui.minMins = AUTO_MIN_MINS["1y"]; ui.minAvg = AUTO_MIN_AVG; ui.scale = "sqrt";
         ui.posGrp = "ALL"; ui.club = "ALL"; ui.search = ""; ui.onlyMyTeam = false; ui.hlMyTeam = true;
+        ui.focus = (window.innerWidth || 1200) <= 640 ? "top50" : "all";
         ui.selPpos = [...SORTED_PPOS]; ui.costMin = COST_MIN; ui.costMax = COST_MAX;
         ui.minOwn100k = 0; ui.labelMode = "smart"; ui.pinnedId = null; ui.zoom = null; ui.tblPos = "ALL";
         render();
       });
       const hlMyBtn = document.getElementById("btn-hl-myteam");
       if (hlMyBtn) hlMyBtn.addEventListener("click", () => { ui.hlMyTeam = !ui.hlMyTeam; render(); });
+      document.querySelectorAll("[data-focus]").forEach(b => b.addEventListener("click", () => {
+        ui.focus = b.dataset.focus;
+        ui.zoom = null;
+        render();
+      }));
+      const zinBtn = document.getElementById("btn-zoom-in");
+      if (zinBtn) zinBtn.addEventListener("click", () => {
+        if (!CHART_META) return;
+        const { sxMin, sxMax, syMin, syMax, isSqrt } = CHART_META;
+        const sxSpan = sxMax - sxMin;
+        const sySpan = syMax - syMin;
+        const cx = ui.zoom ? (sxMin + sxMax) / 2 : (sxMin + sxSpan * 0.58);
+        const cy = ui.zoom ? (syMin + syMax) / 2 : (syMin + sySpan * 0.58);
+        const nSpanX = sxSpan * 0.62;
+        const nSpanY = sySpan * 0.62;
+        let nx0 = cx - nSpanX / 2, nx1 = cx + nSpanX / 2;
+        if (nx0 < sxMin) { nx0 = sxMin; nx1 = sxMin + nSpanX; }
+        if (nx1 > sxMax) { nx1 = sxMax; nx0 = Math.max(sxMin, sxMax - nSpanX); }
+        let ny0 = cy - nSpanY / 2, ny1 = cy + nSpanY / 2;
+        if (ny0 < syMin) { ny0 = syMin; ny1 = syMin + nSpanY; }
+        if (ny1 > syMax) { ny1 = syMax; ny0 = Math.max(syMin, syMax - nSpanY); }
+        const inv = s => isSqrt ? s * s : s;
+        ui.zoom = { xMin: inv(nx0), xMax: inv(nx1), yMin: inv(ny0), yMax: inv(ny1) };
+        render();
+      });
+      const zoutBtn = document.getElementById("btn-zoom-out");
+      if (zoutBtn) zoutBtn.addEventListener("click", () => {
+        if (!ui.zoom || !CHART_META) return;
+        const { autoBounds, sxMin, sxMax, syMin, syMax, isSqrt } = CHART_META;
+        const tx = v => isSqrt ? Math.sqrt(Math.max(0, v)) : v;
+        const aSxMin = tx(autoBounds.xMin), aSxMax = tx(autoBounds.xMax);
+        const aSyMin = tx(autoBounds.yMin), aSyMax = tx(autoBounds.yMax);
+        const cx = (sxMin + sxMax) / 2, cy = (syMin + syMax) / 2;
+        const nSpanX = Math.min(aSxMax - aSxMin, (sxMax - sxMin) * 1.6);
+        const nSpanY = Math.min(aSyMax - aSyMin, (syMax - syMin) * 1.6);
+        let nx0 = cx - nSpanX / 2, nx1 = cx + nSpanX / 2;
+        if (nx0 < aSxMin) { nx0 = aSxMin; nx1 = Math.min(aSxMax, aSxMin + nSpanX); }
+        if (nx1 > aSxMax) { nx1 = aSxMax; nx0 = Math.max(aSxMin, aSxMax - nSpanX); }
+        let ny0 = cy - nSpanY / 2, ny1 = cy + nSpanY / 2;
+        if (ny0 < aSyMin) { ny0 = aSyMin; ny1 = Math.min(aSyMax, aSyMin + nSpanY); }
+        if (ny1 > aSyMax) { ny1 = aSyMax; ny0 = Math.max(aSyMin, aSyMax - nSpanY); }
+        if ((nx1 - nx0) >= (aSxMax - aSxMin) * 0.96 && (ny1 - ny0) >= (aSyMax - aSyMin) * 0.96) {
+          ui.zoom = null;
+        } else {
+          const inv = s => isSqrt ? s * s : s;
+          ui.zoom = { xMin: inv(nx0), xMax: inv(nx1), yMin: inv(ny0), yMax: inv(ny1) };
+        }
+        render();
+      });
       const rstZoomBtn = document.getElementById("btn-reset-zoom");
       if (rstZoomBtn) rstZoomBtn.addEventListener("click", () => { ui.zoom = null; render(); });
 
