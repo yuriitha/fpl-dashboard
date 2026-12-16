@@ -968,17 +968,27 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .p-name { font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 5px; }
   .p-sub { font-size: 11px; color: var(--muted); font-weight: 600; }
   .swap-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    padding: 0;
     border: 1px solid var(--border);
     background: var(--card-2);
     color: var(--primary);
-    border-radius: 6px;
-    padding: 1px 6px;
-    font-size: 10px;
-    font-weight: 700;
+    border-radius: 5px;
     cursor: pointer;
     opacity: 0;
-    transition: opacity 0.12s ease, border-color 0.12s ease;
-    line-height: 1.4;
+    flex-shrink: 0;
+    transition: opacity 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+  }
+  .swap-btn svg { display: block; width: 11px; height: 11px; }
+  .swap-btn.is-swapped {
+    opacity: 1;
+    background: var(--amber-soft);
+    color: var(--amber);
+    border-color: rgba(245, 158, 11, 0.4);
   }
   tr.p-row:hover .swap-btn, .swap-btn:focus-visible { opacity: 1; }
   .swap-btn:hover { border-color: var(--primary); background: var(--primary); color: var(--primary-fg); }
@@ -1400,7 +1410,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .prog-wrap { min-width: 78px; }
     .prog-track { width: 74px; }
     .p-cell { min-width: 130px; gap: 7px; }
-    .swap-btn { opacity: 0.9; }
+    .swap-btn { opacity: 0.72; width: 16px; height: 16px; border-radius: 4px; }
+    .swap-btn svg { width: 10px; height: 10px; }
     .hist-item { padding: 6px 8px; font-size: 11.8px; }
     .hist-right { font-size: 11.3px; }
   }
@@ -1789,8 +1800,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const swappedBadge = (sMeta && sMeta.swapped)
           ? `<span class="badge b-lock" title="Replaces ${esc(sMeta.origName || "")}">New</span>`
           : "";
+        const swapIconSvg = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5.5h9.5l-2.5-2.5"/><path d="M13 10.5H3.5L6 13"/></svg>`;
         const swapBtn = (allowSwap && sMeta)
-          ? `<button type="button" class="swap-btn" data-swap-orig="${sMeta.origId}" data-swap-cur="${p.id}" title="Replace player">Swap</button>`
+          ? `<button type="button" class="swap-btn ${sMeta.swapped ? "is-swapped" : ""}" data-swap-orig="${sMeta.origId}" data-swap-cur="${p.id}" title="${sMeta.swapped ? "Swapped (click to change)" : "Replace player"}" aria-label="Swap player">${swapIconSvg}</button>`
           : "";
         const lockBadge = p.lock ? `<span class="badge b-lock" title="Locked until ${esc(p.lock)}">Locked</span>` : "";
         const calBadge = p.cal ? `<span class="badge b-cal" title="Calibrating">Calib</span>` : "";
