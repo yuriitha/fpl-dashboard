@@ -1230,7 +1230,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       histSearch: "",
       // Transfer activity
       actPlayers: [],
-      actMode: "hourly",   // fine15 | hourly | cumulative
+      actMode: (window.innerWidth > 640 && (actFine15.ts || []).length >= 2) ? "fine15" : "hourly",
       actWindow: (actHourly.ts || []).length <= 30 ? 24 : 168,
       actWin15: 24,        // 6 | 12 | 24 | 48 (hours)
       leadTab: "in24",     // in24 | out24 | netIn | netOut
@@ -2218,12 +2218,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 <div class="kpi-sub tabular">GW Total: -${fmtNum(primary.outev)}</div>
               </div>
               <div class="card kpi-card">
-                <div class="kpi-lbl"><span>Net 24h</span><span>NET</span></div>
+                <div class="kpi-lbl"><span>Net 24h</span></div>
                 <div class="kpi-val tabular ${primary.net24 >= 0 ? "c-green" : "c-red"}">${fmtSignedInt(primary.net24)}</div>
                 <div class="kpi-sub tabular">Progress: ${fmtSignedPct(primary.pcp, 1)}</div>
               </div>
               <div class="card kpi-card">
-                <div class="kpi-lbl"><span>Window Peak / ${isFine ? "15m" : "hr"}</span><span>PEAK</span></div>
+                <div class="kpi-lbl"><span>Window Peak / ${isFine ? "15m" : "hr"}</span></div>
                 <div class="kpi-val tabular" style="font-size:17px;">+${fmtNum(peakIn)} / -${fmtNum(peakOut)}</div>
                 <div class="kpi-sub tabular">${isFine ? (actFine15.ts || []).length + " 15m updates" : (actHourly.ts || []).length + " hourly bins"}</div>
               </div>
