@@ -1774,10 +1774,12 @@ HTML_TEMPLATE = r"""<!doctype html>
     border-radius: 12px;
     border: 1px solid rgba(16, 185, 129, 0.34);
     background: linear-gradient(180deg, rgba(16, 185, 129, 0.13) 0%, rgba(5, 150, 105, 0.21) 50%, rgba(16, 185, 129, 0.13) 100%);
-    padding: 10px 6px;
+    padding: 18px 8px;
+    min-height: 410px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    justify-content: space-between;
+    gap: 14px;
     overflow: hidden;
   }
   .h2h-pitch::before {
@@ -1792,7 +1794,7 @@ HTML_TEMPLATE = r"""<!doctype html>
     content: "";
     position: absolute;
     left: 50%; top: 50%;
-    width: 68px; height: 68px;
+    width: 82px; height: 82px;
     transform: translate(-50%, -50%);
     border-radius: 50%;
     border: 1px solid rgba(16, 185, 129, 0.28);
@@ -1813,12 +1815,12 @@ HTML_TEMPLATE = r"""<!doctype html>
     border-radius: 8px;
     background: var(--card);
     border: 1.5px solid var(--border);
-    padding: 4px 4px 5px;
+    padding: 6px 5px 7px;
     display: flex;
     flex-direction: column;
     align-items: center;
     text-align: center;
-    gap: 2px;
+    gap: 3px;
     box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
     position: relative;
   }
@@ -1878,6 +1880,8 @@ HTML_TEMPLATE = r"""<!doctype html>
     table.h2h-tbl .own-val { font-size: 10.2px; }
     table.h2h-tbl .own-track { width: 38px; height: 4px; }
     table.h2h-tbl .fix-cal-pill { font-size: 9.6px; padding: 1.5px 4px; }
+    .h2h-pitch { min-height: 350px; padding: 14px 6px; gap: 10px; }
+    .h2h-ptile { padding: 5px 3px 6px; }
     .h2h-pname { font-size: 9.8px; }
     .h2h-pmeta { font-size: 8.6px; }
     .mob-inline { display: inline !important; }
@@ -1915,7 +1919,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       { key: "all", eoKey: null, label: "All", short: "All" },
     ];
 
-    const STORE_KEY = "fpl_ownership_analysis_ui_v5";
+    const STORE_KEY = "fpl_ownership_analysis_ui_v6";
     const DEF_FIX_START = Math.max(1, Number(FIX_CAL.next_gw || 16));
     const DEF_FIX_MAX = Math.max(DEF_FIX_START, Number(FIX_CAL.max_gw || 38));
     const ui = {
@@ -1945,7 +1949,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       fixSortCol: "cal",
       fixSortAsc: false,
       fixExpandedClub: null,
-      h2hView: "table",       // table | pitch
+      h2hView: "pitch",       // pitch | table
       h2hFilter: "all",       // all | diffs | shared
       h2hPos: "ALL",          // ALL | GK | DEF | MID | FW
       h2hSortCol: "bench",
@@ -4149,8 +4153,8 @@ HTML_TEMPLATE = r"""<!doctype html>
             <div class="ctrl-group" style="gap:8px;">
               <span class="tabular hide-sm">${pFiltered.length} players · ${esc(meta.short)} (${effectiveMode === "eo" ? "EO%" : "Squad%"})</span>
               <div class="seg" style="text-transform:none;letter-spacing:0;">
-                <button type="button" class="${ui.h2hView === "table" ? "active" : ""}" data-h2h-view="table">Table</button>
                 <button type="button" class="${ui.h2hView === "pitch" ? "active" : ""}" data-h2h-view="pitch">Pitch</button>
+                <button type="button" class="${ui.h2hView === "table" ? "active" : ""}" data-h2h-view="table">Table</button>
               </div>
             </div>
           </div>
