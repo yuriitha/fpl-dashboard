@@ -261,10 +261,10 @@ def _inject_page_chrome_css() -> None:
             align-items: center !important;
             gap: 8px !important;
         }
+        .st-key-oa_ctrl_bar [data-testid="InputInstructions"] {
+            display: none !important;
+        }
         .st-key-oa_ctrl_bar [data-testid="stTextInputRootElement"],
-        .st-key-oa_ctrl_bar [data-testid="stTextInputRootElement"] > div,
-        .st-key-oa_ctrl_bar [data-baseweb="input"],
-        .st-key-oa_ctrl_bar [data-baseweb="base-input"],
         .st-key-oa_ctrl_bar [data-baseweb="select"] > div {
             background: var(--tr-card-2) !important;
             border: 1px solid var(--tr-border) !important;
@@ -274,16 +274,26 @@ def _inject_page_chrome_css() -> None:
             min-height: 38px !important;
             color: var(--tr-text) !important;
         }
+        .st-key-oa_ctrl_bar [data-testid="stTextInputRootElement"] > div,
+        .st-key-oa_ctrl_bar [data-baseweb="input"],
+        .st-key-oa_ctrl_bar [data-baseweb="base-input"] {
+            background: transparent !important;
+            border: none !important;
+            box-shadow: none !important;
+            outline: none !important;
+            min-height: 0 !important;
+        }
         .st-key-oa_ctrl_bar [data-testid="stTextInputRootElement"]:focus-within,
-        .st-key-oa_ctrl_bar [data-baseweb="input"]:focus-within,
         .st-key-oa_ctrl_bar [data-baseweb="select"] > div:focus-within {
             border-color: var(--tr-primary) !important;
             box-shadow: 0 0 0 1px var(--tr-primary) !important;
         }
         .st-key-oa_ctrl_bar [data-testid="stTextInputRootElement"] > div:focus-within,
+        .st-key-oa_ctrl_bar [data-baseweb="input"]:focus-within,
         .st-key-oa_ctrl_bar [data-baseweb="base-input"]:focus-within {
-            border-color: transparent !important;
+            border: none !important;
             box-shadow: none !important;
+            outline: none !important;
         }
         .st-key-oa_ctrl_bar input {
             background: transparent !important;
@@ -406,12 +416,15 @@ def _inject_page_chrome_css() -> None:
                 width: 100% !important;
             }
             .st-key-oa_ctrl_bar [data-testid="stTextInputRootElement"],
-            .st-key-oa_ctrl_bar [data-testid="stTextInputRootElement"] > div,
-            .st-key-oa_ctrl_bar [data-baseweb="input"],
-            .st-key-oa_ctrl_bar [data-baseweb="base-input"],
             .st-key-oa_ctrl_bar [data-baseweb="select"] > div {
                 min-height: 32px !important;
                 height: 32px !important;
+            }
+            .st-key-oa_ctrl_bar [data-testid="stTextInputRootElement"] > div,
+            .st-key-oa_ctrl_bar [data-baseweb="input"],
+            .st-key-oa_ctrl_bar [data-baseweb="base-input"] {
+                min-height: 0 !important;
+                height: 100% !important;
             }
             .st-key-oa_ctrl_bar input,
             .st-key-oa_ctrl_bar [data-baseweb="select"] span {
