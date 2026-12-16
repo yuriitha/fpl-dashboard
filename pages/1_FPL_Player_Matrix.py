@@ -10,7 +10,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 st.set_page_config(
-    page_title="FPL xGI Rating Graph",
+    page_title="FPL Player Matrix",
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -21,7 +21,7 @@ if _ROOT_DIR not in sys.path:
 
 import sidebar_icons
 
-if "FPL_xGI_Rating_Graph" not in getattr(sidebar_icons, "_SIDEBAR_ICONS_CSS", ""):
+if "FPL_Player_Matrix" not in getattr(sidebar_icons, "_SIDEBAR_ICONS_CSS", ""):
     importlib.reload(sidebar_icons)
 sidebar_icons.inject_sidebar_icons()
 
@@ -1803,7 +1803,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         <section class="card nav-bar">
           <div class="nav-left">
             <span class="pl-emblem" style="-webkit-mask-image:url('${DATA.pl_icon}');mask-image:url('${DATA.pl_icon}');"></span>
-            <span class="nav-title">FPL xGI Rating Graph</span>
+            <span class="nav-title">FPL Player Matrix</span>
             <span class="nav-count-pill tabular">${activeRows.length} players</span>
           </div>
           <div class="upd-meta">Updated: <b>${esc(DATA.updated_at)}</b></div>

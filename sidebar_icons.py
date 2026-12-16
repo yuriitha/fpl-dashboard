@@ -233,10 +233,9 @@ _FLAG_ICONS = {
 }
 
 _PAGE_ICONS = [
-    ("FPL_xGI_Rating_Graph", "pl"),
-    ("FPL_Attacking_Stats", "pl"),
-    ("FPL_Defensive_Stats", "pl"),
-    ("FPL_GK_Stats", "pl"),
+    ("FPL_Player_Matrix", "pl"),
+    ("FPL_Player_Stats", "pl"),
+    ("FPL_Team_Stats", "pl"),
     ("FPL_Players_Form", "pl"),
     ("FPL_Ownership_Analysis", "pl"),
     ("FPL_Transfer_Room", "pl"),
