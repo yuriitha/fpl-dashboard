@@ -413,18 +413,23 @@ def build_bundle(
     for code, fx_list in club_runs.items():
         if not fx_list:
             continue
+        fx_6 = fx_list[:6]
         avg_xg = sum(x["xg"] for x in fx_list) / len(fx_list)
         avg_cs = sum(x["cs"] for x in fx_list) / len(fx_list)
+        tot_xg = sum(x["xg"] for x in fx_6)
+        tot_cs = sum(x["cs"] for x in fx_6) / 100.0
         club_avg_xg[code] = avg_xg
         swings_list.append({
             "team": code,
             "avg_xg": round(avg_xg, 2),
             "avg_cs": round(avg_cs, 1),
-            "fx": fx_list[:6],
+            "tot_xg": round(tot_xg, 1),
+            "tot_cs": round(tot_cs, 2),
+            "fx": fx_6,
         })
 
-    swings_att = sorted(swings_list, key=lambda x: x["avg_xg"], reverse=True)[:6]
-    swings_def = sorted(swings_list, key=lambda x: x["avg_cs"], reverse=True)[:6]
+    swings_att = sorted(swings_list, key=lambda x: x["avg_xg"], reverse=True)[:8]
+    swings_def = sorted(swings_list, key=lambda x: x["avg_cs"], reverse=True)[:8]
 
     # 2) Players aggregation (Captaincy, Differentials, Price Watch, Transfers, Flagged, Set Pieces)
     cap_cands: list[dict] = []
@@ -1000,16 +1005,31 @@ HTML_TEMPLATE = r"""<!doctype html>
     text-align: center;
   }
 
-  /* 6-GW Run Pills */
-  .run-pills { display: inline-flex; align-items: center; gap: 3px; }
-  .run-pill {
-    font-size: 9.6px;
-    font-weight: 800;
-    padding: 2px 4.5px;
-    border-radius: 4.5px;
-    text-align: center;
-    min-width: 31px;
+  /* 6-GW Run Pills & Runs Table */
+  table.runs-tbl th:first-child, table.runs-tbl td:first-child { width: 25%; }
+  table.runs-tbl th:nth-child(2), table.runs-tbl td:nth-child(2) { width: 11%; text-align: center; }
+  table.runs-tbl th:nth-child(3), table.runs-tbl td:nth-child(3) { width: 11%; text-align: center; }
+  table.runs-tbl th:last-child, table.runs-tbl td:last-child { width: 53%; text-align: left; }
+  .run-pills {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 5px;
+    width: 100%;
   }
+  .run-pill {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    padding: 3.5px 4px;
+    border-radius: 6px;
+    text-align: center;
+    line-height: 1.15;
+    min-width: 0;
+  }
+  .run-opp { font-size: 10.6px; font-weight: 800; letter-spacing: 0.01em; }
+  .run-val { font-size: 9.6px; font-weight: 700; opacity: 0.85; }
 
   /* Set Piece Chips */
   .sp-wrap { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -1066,7 +1086,12 @@ HTML_TEMPLATE = r"""<!doctype html>
     .cs-chip { font-size: 9.4px; padding: 0.5px 4px; min-width: 28px; }
     table.mini-tbl th, table.mini-tbl td { padding: 5px 5px; font-size: 11px; }
     table.mini-tbl th.l, table.mini-tbl td.l { padding-left: 8px; }
-    .run-pill { min-width: 26px; font-size: 8.8px; padding: 1.5px 3px; }
+    table.runs-tbl th, table.runs-tbl td { width: auto; }
+    table.runs-tbl .crest-ico { width: 15px !important; height: 15px !important; }
+    .run-pills { gap: 3px; }
+    .run-pill { padding: 2.5px 2px; border-radius: 4.5px; }
+    .run-opp { font-size: 9px; }
+    .run-val { display: none; }
   }
 </style>
 </head>
@@ -1422,17 +1447,28 @@ HTML_TEMPLATE = r"""<!doctype html>
       }).join("");
 
       // 6-GW Swings
-      const renderRuns = (list, isAtt) => list.map(row => `
-        <tr>
-          <td class="l"><div class="p-cell">${crestHTML(row.team, 17)}<span class="p-name">${esc(TEAMS[row.team]?.name || row.team)}</span></div></td>
-          <td class="tabular" style="font-weight:800;color:var(--primary);">${isAtt ? row.avg_xg.toFixed(2) : row.avg_cs.toFixed(0) + "%"}</td>
-          <td>
-            <div class="run-pills">
-              ${row.fx.map(fx => `<span class="run-pill" style="${runPillStyle(isAtt ? fx.xg : fx.cs, isAtt)}" title="GW${fx.gw}: ${fx.opp} (${fx.home ? "H" : "A"}) · ${fx.xg.toFixed(2)} xG / ${fx.cs.toFixed(0)}% CS">${fx.home ? fx.opp.toUpperCase() : fx.opp.toLowerCase()}</span>`).join("")}
-            </div>
-          </td>
-        </tr>
-      `).join("");
+      const renderRuns = (list, isAtt) => list.map(row => {
+        const totVal = isAtt
+          ? Number(row.tot_xg ?? ((row.fx || []).reduce((s, x) => s + Number(x.xg || 0), 0))).toFixed(1)
+          : Number(row.tot_cs ?? ((row.fx || []).reduce((s, x) => s + Number(x.cs || 0), 0) / 100)).toFixed(2);
+        return `
+          <tr>
+            <td class="l"><div class="p-cell">${crestHTML(row.team, 20)}<span class="p-name">${esc(TEAMS[row.team]?.name || row.team)}</span></div></td>
+            <td class="ctr tabular" style="font-weight:800;color:var(--primary);">${isAtt ? row.avg_xg.toFixed(2) : row.avg_cs.toFixed(0) + "%"}</td>
+            <td class="ctr tabular hide-sm c-muted" style="font-weight:700;">${totVal}</td>
+            <td>
+              <div class="run-pills">
+                ${row.fx.map(fx => `
+                  <span class="run-pill" style="${runPillStyle(isAtt ? fx.xg : fx.cs, isAtt)}" title="GW${fx.gw}: ${fx.opp} (${fx.home ? "H" : "A"}) · ${fx.xg.toFixed(2)} xG / ${fx.cs.toFixed(0)}% CS">
+                    <span class="run-opp">${fx.home ? fx.opp.toUpperCase() : fx.opp.toLowerCase()}</span>
+                    <span class="run-val tabular">${isAtt ? fx.xg.toFixed(2) : fx.cs.toFixed(0) + "%"}</span>
+                  </span>
+                `).join("")}
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
 
       // Bottom Card: Injuries or Set Pieces
       let bottomBodyHtml = "";
@@ -1624,8 +1660,8 @@ HTML_TEMPLATE = r"""<!doctype html>
               <span>Best Attacking Runs · GW${DATA.next_gw}–GW${DATA.next_gw + 5}</span>
               <span class="c-muted">Avg xG/GW</span>
             </div>
-            <table class="mini-tbl">
-              <thead><tr><th class="l">Club</th><th>xG/GW</th><th>Next 6 Opponents</th></tr></thead>
+            <table class="mini-tbl runs-tbl">
+              <thead><tr><th class="l">Club</th><th class="ctr">xG/GW</th><th class="ctr hide-sm">6-GW xG</th><th class="l">Next 6 Opponents</th></tr></thead>
               <tbody>${renderRuns(DATA.swings_att || [], true)}</tbody>
             </table>
           </section>
@@ -1635,8 +1671,8 @@ HTML_TEMPLATE = r"""<!doctype html>
               <span>Best Defensive Runs · GW${DATA.next_gw}–GW${DATA.next_gw + 5}</span>
               <span class="c-muted">Avg CS%</span>
             </div>
-            <table class="mini-tbl">
-              <thead><tr><th class="l">Club</th><th>CS%</th><th>Next 6 Opponents</th></tr></thead>
+            <table class="mini-tbl runs-tbl">
+              <thead><tr><th class="l">Club</th><th class="ctr">CS%</th><th class="ctr hide-sm">6-GW xCS</th><th class="l">Next 6 Opponents</th></tr></thead>
               <tbody>${renderRuns(DATA.swings_def || [], false)}</tbody>
             </table>
           </section>
