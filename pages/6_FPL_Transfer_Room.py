@@ -1301,10 +1301,16 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .chart-card { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
   .chart-head {
     display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .act-top-bar {
+    display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 8px 12px;
+    width: 100%;
   }
   .act-ctrl-bar {
     display: flex;
@@ -1314,8 +1320,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
   .act-combo {
     position: relative;
-    flex: 0 1 255px;
-    min-width: 185px;
+    flex: 0 1 265px;
+    min-width: 210px;
   }
   .act-combo-inp {
     width: 100%;
@@ -1382,7 +1388,15 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     font-weight: 600;
     white-space: nowrap;
   }
-  .chip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding-top: 7px;
+    border-top: 1px dashed var(--border);
+  }
   .cmp-chip {
     display: inline-flex;
     align-items: center;
@@ -1462,10 +1476,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .mob-flex-row .sel { flex: 0 0 auto; padding: 5px 7px; font-size: 11.5px; }
     .mob-flex-row .inp-search { min-width: 0; flex: 1; width: auto; }
     .chart-card { padding: 10px; gap: 10px; }
-    .chart-head { flex-direction: column; align-items: stretch; gap: 7px; }
-    .chip-row { width: 100%; }
-    .act-combo { flex: 1 1 165px; max-width: 100%; min-width: 150px; }
+    .chart-head { gap: 7px; }
+    .act-top-bar { flex-direction: column; align-items: stretch; gap: 6px; }
+    .act-combo { flex: 1 1 auto; width: 100%; max-width: 100%; min-width: 0; }
     .act-combo-menu { min-width: 100%; }
+    .chip-row { width: 100%; padding-top: 6px; }
     .act-ctrl-bar { width: 100%; flex-direction: column; align-items: stretch; gap: 6px; }
     .act-spacer { display: none; }
     .hide-sm { display: none !important; }
@@ -2563,8 +2578,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return `
         <div class="card chart-card" id="act-chart-anchor">
           <div class="chart-head">
-            <div class="chip-row">
-              ${chipsHtml}
+            <div class="act-top-bar">
               <div class="act-combo" id="act-combo">
                 <input type="text" class="inp act-combo-inp" id="act-add-input" autocomplete="off"
                        placeholder="${selIds.length < 10 ? `+ Compare (${selIds.length}/10) · Search...` : "Max 10 players"}"
@@ -2572,17 +2586,20 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 <span class="act-combo-arrow">▾</span>
                 <div class="act-combo-menu" id="act-combo-menu"></div>
               </div>
+              <div class="act-ctrl-bar">
+                <div class="ctrl-group mob-grid-3">
+                  <button type="button" class="pill-btn ${ui.actMode === "fine15" ? "active" : ""}" data-amode="fine15">15m Flow</button>
+                  <button type="button" class="pill-btn ${ui.actMode === "hourly" ? "active" : ""}" data-amode="hourly">Hourly Flow</button>
+                  <button type="button" class="pill-btn ${ui.actMode === "cumulative" ? "active" : ""}" data-amode="cumulative">Cumulative<span class="hide-sm"> / Net</span></button>
+                </div>
+                <span class="act-spacer" style="width:2px;"></span>
+                <div class="ctrl-group mob-grid-4">
+                  ${winButtons}
+                </div>
+              </div>
             </div>
-            <div class="act-ctrl-bar">
-              <div class="ctrl-group mob-grid-3">
-                <button type="button" class="pill-btn ${ui.actMode === "fine15" ? "active" : ""}" data-amode="fine15">15m Flow</button>
-                <button type="button" class="pill-btn ${ui.actMode === "hourly" ? "active" : ""}" data-amode="hourly">Hourly Flow</button>
-                <button type="button" class="pill-btn ${ui.actMode === "cumulative" ? "active" : ""}" data-amode="cumulative">Cumulative<span class="hide-sm"> / Net</span></button>
-              </div>
-              <span class="act-spacer" style="width:2px;"></span>
-              <div class="ctrl-group mob-grid-4">
-                ${winButtons}
-              </div>
+            <div class="chip-row">
+              ${chipsHtml}
             </div>
           </div>
 
