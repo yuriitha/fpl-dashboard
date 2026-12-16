@@ -1045,19 +1045,27 @@ HTML_TEMPLATE = r"""<!doctype html>
   }
   .swap-restore:hover { background: var(--card-2); }
 
-  /* Compact Club Exposure table */
-  table.club-tbl { font-size: 12px; }
+  /* Club Exposure table */
+  table.club-tbl {
+    width: 100%;
+    table-layout: fixed;
+    font-size: 12.8px;
+  }
+  table.club-tbl th:first-child,
+  table.club-tbl td:first-child {
+    width: 195px;
+  }
   table.club-tbl th, table.club-tbl td {
-    padding: 4px 7px;
-    font-size: 12px;
+    padding: 7px 10px;
+    font-size: 12.8px;
   }
   table.club-tbl tr.grp-head th {
-    padding: 4px 7px;
-    font-size: 10px;
+    padding: 6px 10px;
+    font-size: 10.8px;
   }
   table.club-tbl .p-cell {
-    min-width: 115px;
-    gap: 7px;
+    min-width: 0;
+    gap: 8px;
   }
 
   /* Expandable detail rows */
@@ -1154,8 +1162,10 @@ HTML_TEMPLATE = r"""<!doctype html>
     .own-wrap { min-width: 72px; }
     .own-track { width: 70px; }
     table.tr-tbl th, table.tr-tbl td { padding: 7px 6px; font-size: 12px; }
-    table.club-tbl th, table.club-tbl td { padding: 4px 5px; font-size: 11.5px; }
-    table.club-tbl .p-cell { min-width: 68px; gap: 5px; }
+    table.club-tbl { table-layout: auto; }
+    table.club-tbl th:first-child, table.club-tbl td:first-child { width: auto; }
+    table.club-tbl th, table.club-tbl td { padding: 6px 8px; font-size: 12.2px; }
+    table.club-tbl .p-cell { min-width: 72px; gap: 6px; }
     .swap-btn { opacity: 0.9; font-size: 9.5px; padding: 1px 5px; }
     .club-det-cols { grid-template-columns: 1fr; }
     .mob-grid-4 {
@@ -1714,7 +1724,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         if (ui.filter === "squad" && !owned) return false;
         if (ui.filter === "threats" && (owned || benchPct < 5.0)) return false;
         if (ui.filter === "diffs" && (!owned || benchPct >= 20.0)) return false;
-        if (ui.filter === "relevant" && !owned && benchPct < 1.5 && p.t10k < 1.0 && p.all < 2.0) return false;
+        if (ui.filter === "relevant" && !owned && benchPct <= 0) return false;
         if (ui.pos !== "ALL" && p.pos !== ui.pos) return false;
         if (ui.club !== "ALL" && p.team !== ui.club) return false;
         if (ui.search) {
@@ -1966,21 +1976,21 @@ HTML_TEMPLATE = r"""<!doctype html>
           <tr class="p-row" data-club="${esc(c.code)}">
             <td>
               <div class="p-cell">
-                ${crestHTML(c.code, 17)}
+                ${crestHTML(c.code, 19)}
                 <span class="p-name">${esc(c.name)}</span>
               </div>
             </td>
-            <td class="num tabular grp-sep" style="font-weight:800;">${fmtYou(c.you_tot)}</td>
-            <td class="num tabular">${c.bench_tot.toFixed(2)}</td>
-            <td class="num tabular" style="${clubHeatStyle(c.tot_delta)}">${hasTeam ? fmtSignedDec(c.tot_delta, 2) : "—"}</td>
+            <td class="ctr tabular grp-sep" style="font-weight:800;">${fmtYou(c.you_tot)}</td>
+            <td class="ctr tabular">${c.bench_tot.toFixed(2)}</td>
+            <td class="ctr tabular" style="${clubHeatStyle(c.tot_delta)}">${hasTeam ? fmtSignedDec(c.tot_delta, 2) : "—"}</td>
 
-            <td class="num tabular grp-sep" style="font-weight:800;">${fmtYou(c.you_atk)}</td>
-            <td class="num tabular">${c.bench_atk.toFixed(2)}</td>
-            <td class="num tabular" style="${clubHeatStyle(c.atk_delta)}">${hasTeam ? fmtSignedDec(c.atk_delta, 2) : "—"}</td>
+            <td class="ctr tabular grp-sep" style="font-weight:800;">${fmtYou(c.you_atk)}</td>
+            <td class="ctr tabular">${c.bench_atk.toFixed(2)}</td>
+            <td class="ctr tabular" style="${clubHeatStyle(c.atk_delta)}">${hasTeam ? fmtSignedDec(c.atk_delta, 2) : "—"}</td>
 
-            <td class="num tabular grp-sep" style="font-weight:800;">${fmtYou(c.you_def)}</td>
-            <td class="num tabular">${c.bench_def.toFixed(2)}</td>
-            <td class="num tabular" style="${clubHeatStyle(c.def_delta)}">${hasTeam ? fmtSignedDec(c.def_delta, 2) : "—"}</td>
+            <td class="ctr tabular grp-sep" style="font-weight:800;">${fmtYou(c.you_def)}</td>
+            <td class="ctr tabular">${c.bench_def.toFixed(2)}</td>
+            <td class="ctr tabular" style="${clubHeatStyle(c.def_delta)}">${hasTeam ? fmtSignedDec(c.def_delta, 2) : "—"}</td>
           </tr>
         `;
         if (ui.expandedClub === c.code) {
@@ -2032,7 +2042,7 @@ HTML_TEMPLATE = r"""<!doctype html>
           <tr class="p-row" data-club="${esc(c.code)}">
             <td>
               <div class="p-cell">
-                ${crestHTML(c.code, 16)}
+                ${crestHTML(c.code, 17)}
                 <span class="p-name">${esc(c.code)}</span>
               </div>
             </td>
@@ -2093,15 +2103,15 @@ HTML_TEMPLATE = r"""<!doctype html>
                 </tr>
                 <tr>
                   ${cth("name", "Team")}
-                  ${cth("you_tot", "You", "num grp-sep")}
-                  ${cth("bench_tot", meta.short, "num")}
-                  ${cth("tot_delta", "Δ", "num")}
-                  ${cth("you_atk", "You", "num grp-sep")}
-                  ${cth("bench_atk", meta.short, "num")}
-                  ${cth("atk_delta", "Δ", "num")}
-                  ${cth("you_def", "You", "num grp-sep")}
-                  ${cth("bench_def", meta.short, "num")}
-                  ${cth("def_delta", "Δ", "num")}
+                  ${cth("you_tot", "You", "ctr grp-sep")}
+                  ${cth("bench_tot", meta.short, "ctr")}
+                  ${cth("tot_delta", "Δ", "ctr")}
+                  ${cth("you_atk", "You", "ctr grp-sep")}
+                  ${cth("bench_atk", meta.short, "ctr")}
+                  ${cth("atk_delta", "Δ", "ctr")}
+                  ${cth("you_def", "You", "ctr grp-sep")}
+                  ${cth("bench_def", meta.short, "ctr")}
+                  ${cth("def_delta", "Δ", "ctr")}
                 </tr>
               </thead>
               <tbody>${deskRowsHtml}</tbody>
