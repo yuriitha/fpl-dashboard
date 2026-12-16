@@ -281,6 +281,7 @@ def _inject_page_chrome_css() -> None:
             display: none !important;
         }
         .st-key-oa_ctrl_bar [data-testid="stTextInputRootElement"],
+        .st-key-oa_ctrl_bar [data-testid="stSelectbox"] div:has(> input),
         .st-key-oa_ctrl_bar [data-testid="stSelectbox"] [data-baseweb="select"] > div {
             background: var(--tr-card-2) !important;
             background-color: var(--tr-card-2) !important;
@@ -290,6 +291,7 @@ def _inject_page_chrome_css() -> None:
             box-shadow: none !important;
             outline: none !important;
             min-height: 38px !important;
+            height: 38px !important;
             color: var(--tr-text) !important;
         }
         .st-key-oa_ctrl_bar [data-testid="stTextInputRootElement"] > div,
@@ -304,6 +306,9 @@ def _inject_page_chrome_css() -> None:
             min-height: 0 !important;
         }
         .st-key-oa_ctrl_bar [data-testid="stTextInputRootElement"]:focus-within,
+        .st-key-oa_ctrl_bar [data-testid="stSelectbox"] div:has(> input):hover,
+        .st-key-oa_ctrl_bar [data-testid="stSelectbox"] div:has(> input):focus-within,
+        .st-key-oa_ctrl_bar [data-testid="stSelectbox"] div:has(> input)[data-focus-within],
         .st-key-oa_ctrl_bar [data-testid="stSelectbox"] [data-baseweb="select"] > div:hover,
         .st-key-oa_ctrl_bar [data-testid="stSelectbox"] [data-baseweb="select"] > div:focus,
         .st-key-oa_ctrl_bar [data-testid="stSelectbox"] [data-baseweb="select"] > div:focus-within,
@@ -312,6 +317,16 @@ def _inject_page_chrome_css() -> None:
             background-color: var(--tr-card-2) !important;
             border-color: var(--tr-primary) !important;
             box-shadow: 0 0 0 1px var(--tr-primary) !important;
+        }
+        .st-key-oa_ctrl_bar [data-testid="stSelectbox"] button[aria-label="Open"],
+        .st-key-oa_ctrl_bar [data-testid="stSelectbox"] button[aria-label="Clear value"] {
+            background: transparent !important;
+            border: none !important;
+            box-shadow: none !important;
+            height: 100% !important;
+            min-height: 0 !important;
+            padding: 0 8px 0 4px !important;
+            color: var(--tr-text) !important;
         }
         .st-key-oa_ctrl_bar [data-testid="stTextInputRootElement"] > div:focus-within,
         .st-key-oa_ctrl_bar [data-baseweb="input"]:focus-within,
@@ -468,6 +483,7 @@ def _inject_page_chrome_css() -> None:
             }
             .st-key-oa_ctrl_bar [data-testid="stTextInputRootElement"],
             .st-key-oa_ctrl_bar [data-testid="stSelectbox"] > div,
+            .st-key-oa_ctrl_bar [data-testid="stSelectbox"] div:has(> input),
             .st-key-oa_ctrl_bar [data-testid="stSelectbox"] [data-baseweb="select"],
             .st-key-oa_ctrl_bar [data-testid="stSelectbox"] [data-baseweb="select"] > div {
                 min-height: 30px !important;
@@ -488,9 +504,11 @@ def _inject_page_chrome_css() -> None:
             }
             .st-key-oa_ctrl_bar [data-testid="stSelectbox"] input {
                 min-height: 0 !important;
-                height: 26px !important;
-                padding: 0 !important;
+                height: 28px !important;
+                padding: 0 8px !important;
                 margin: 0 !important;
+                font-size: 11.2px !important;
+                line-height: 1.2 !important;
             }
             .st-key-oa_ctrl_bar [data-testid="stSelectbox"] svg {
                 width: 16px !important;
