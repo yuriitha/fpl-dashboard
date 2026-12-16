@@ -194,19 +194,97 @@ def _inject_page_chrome_css() -> None:
             font-weight: 700 !important;
             margin: 0 !important;
         }
+        .st-key-tr_nav_bar [data-testid="stElementContainer"] {
+            margin: 0 !important;
+        }
+        .st-key-tr_nav_bar [data-testid="stMarkdownContainer"],
+        .st-key-tr_nav_bar [data-testid="stMarkdownContainer"] p {
+            margin: 0 !important;
+            padding: 0 !important;
+            line-height: 1.35 !important;
+        }
         .tr-upd-meta {
-            font-size: 11.5px;
-            font-weight: 600;
+            font-size: 12px;
+            font-weight: 400;
             color: var(--tr-muted);
             white-space: nowrap;
             text-align: right;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 4px;
             width: 100%;
+            min-height: 32px;
+            line-height: 1.35;
+        }
+        .tr-upd-meta b {
+            color: var(--tr-text);
+            font-weight: 700;
         }
 
         /* My Team ID form card matching league_dashboard card styling */
         .st-key-tr_myteam_bar {
             max-width: 1560px !important;
             margin: 0 auto 2px auto !important;
+        }
+        .st-key-tr_myteam_bar [data-testid="stForm"] {
+            background: var(--tr-card) !important;
+            border: 1px solid var(--tr-border) !important;
+            border-radius: 12px !important;
+            box-shadow: var(--tr-shadow) !important;
+            padding: 10px 12px !important;
+        }
+        .st-key-tr_myteam_bar [data-testid="stHorizontalBlock"] {
+            align-items: center !important;
+            gap: 8px !important;
+        }
+        .st-key-tr_myteam_bar [data-baseweb="input"],
+        .st-key-tr_myteam_bar [data-baseweb="base-input"] {
+            background: var(--tr-card-2) !important;
+            border: 1px solid var(--tr-border) !important;
+            border-radius: 8px !important;
+        }
+        .st-key-tr_myteam_bar input {
+            background: transparent !important;
+            color: var(--tr-text) !important;
+            font-weight: 600 !important;
+            font-size: 13px !important;
+        }
+        .st-key-tr_myteam_bar input::placeholder {
+            color: var(--tr-muted) !important;
+            opacity: 0.8 !important;
+        }
+        .st-key-tr_myteam_bar [data-testid="stFormSubmitButton"] button {
+            border-radius: 8px !important;
+            padding: 7px 14px !important;
+            min-height: 38px !important;
+            font-size: 13px !important;
+            font-weight: 700 !important;
+            box-shadow: none !important;
+            transition: all 0.15s ease !important;
+        }
+        .st-key-tr_myteam_bar [data-testid="stFormSubmitButton"] button[kind*="primary"] {
+            background: var(--tr-primary) !important;
+            color: var(--tr-primary-fg) !important;
+            border: 1px solid var(--tr-primary) !important;
+        }
+        .st-key-tr_myteam_bar [data-testid="stFormSubmitButton"] button[kind*="primary"] p {
+            color: var(--tr-primary-fg) !important;
+            font-weight: 700 !important;
+        }
+        .st-key-tr_myteam_bar [data-testid="stFormSubmitButton"] button[kind*="secondary"] {
+            background: var(--tr-card-2) !important;
+            color: var(--tr-muted) !important;
+            border: 1px solid var(--tr-border) !important;
+        }
+        .st-key-tr_myteam_bar [data-testid="stFormSubmitButton"] button[kind*="secondary"]:hover {
+            color: var(--tr-text) !important;
+            border-color: var(--tr-primary) !important;
+        }
+        .st-key-tr_myteam_bar [data-testid="stFormSubmitButton"] button p {
+            font-size: 13px !important;
+            font-weight: 700 !important;
+            margin: 0 !important;
         }
         @media (max-width: 640px) {
             .st-key-tr_nav_bar {
@@ -229,8 +307,11 @@ def _inject_page_chrome_css() -> None:
                 font-size: 11.2px !important;
             }
             .tr-upd-meta {
+                justify-content: flex-start;
                 text-align: left;
-                font-size: 10px;
+                font-size: 10.5px;
+                min-height: 0;
+                padding-top: 2px;
             }
         }
     </style>
@@ -463,7 +544,7 @@ def load_my_team(entry_id: int) -> tuple[dict | None, str | None]:
 
 
 @st.cache_data(ttl=180)
-def build_sparkline_map(fine_df: pd.DataFrame, hourly_df: pd.DataFrame) -> dict[int, list[float]]:
+def build_sparkline_map(fine_df: pd.DataFrame, hourly_df: pd.DataFrame) -> dict[int, list[list]]:
     src = fine_df if not fine_df.empty else hourly_df
     if src.empty or "pcp" not in src.columns:
         return {}
@@ -474,18 +555,22 @@ def build_sparkline_map(fine_df: pd.DataFrame, hourly_df: pd.DataFrame) -> dict[
         return {}
     cutoff = df["ts"].max() - pd.Timedelta(hours=24)
     df = df[df["ts"] >= cutoff]
-    sparks: dict[int, list[float]] = {}
+    sparks: dict[int, list[list]] = {}
     for pid, grp in df.groupby("id"):
-        vals = [round(float(v), 1) for v in grp["pcp"].tolist() if pd.notna(v) and not math.isinf(float(v))]
-        if len(vals) >= 2:
-            if len(vals) > 24:
-                step = len(vals) / 24.0
-                vals = [vals[min(len(vals) - 1, int(round(i * step)))] for i in range(24)]
-            sparks[int(pid)] = vals
+        pts = [
+            [pd.Timestamp(t).strftime("%d %b %H:%M"), round(float(v), 1)]
+            for t, v in zip(grp["ts"].tolist(), grp["pcp"].tolist())
+            if pd.notna(v) and not math.isinf(float(v))
+        ]
+        if len(pts) >= 2:
+            if len(pts) > 24:
+                step = (len(pts) - 1) / 23.0
+                pts = [pts[int(round(i * step))] for i in range(24)]
+            sparks[int(pid)] = pts
     return sparks
 
 
-def build_players_payload(df: pd.DataFrame, spark_map: dict[int, list[float]]) -> list[dict]:
+def build_players_payload(df: pd.DataFrame, spark_map: dict[int, list[list]]) -> list[dict]:
     players = []
     for _, r in df.iterrows():
         pid = _safe_int(r.get("id"))
@@ -555,44 +640,34 @@ def build_activity_series(hourly_df: pd.DataFrame, fine_df: pd.DataFrame) -> dic
                     ]
             hourly_out = {"ts": ts_labels, "series": h_series}
 
-    # 2) Uniform 15-minute series (up to 72h) via linear interpolation of 10-min cumulative snapshots
+    # 2) Exact 10-minute series (up to 72h) from pipeline snapshots
     fine_out = {"ts": [], "series": {}}
     if not fine_df.empty:
         fdf = fine_df[["ts", "id", "tin", "tout"]].copy()
         fdf["ts"] = pd.to_datetime(fdf["ts"], errors="coerce")
         fdf = fdf.dropna(subset=["ts", "id"]).sort_values(["id", "ts"])
         if not fdf.empty:
-            t_max = fdf["ts"].max().floor("15min")
-            t_min = max(fdf["ts"].min().ceil("15min"), t_max - pd.Timedelta(hours=72))
-            if t_max > t_min:
-                grid = pd.date_range(t_min, t_max, freq="15min")
-                epoch = pd.Timestamp("1970-01-01")
-                grid_sec = (grid - epoch).total_seconds().to_numpy(dtype=float)
-                fdf["sec"] = (fdf["ts"] - epoch).dt.total_seconds().to_numpy(dtype=float)
+            t_max = fdf["ts"].max()
+            fdf = fdf[fdf["ts"] >= t_max - pd.Timedelta(hours=72)]
+            ts_unique_10 = sorted(fdf["ts"].unique())
+            if len(ts_unique_10) >= 2:
+                ts_idx_10 = {t: i for i, t in enumerate(ts_unique_10)}
+                f_labels = [pd.Timestamp(t).strftime("%Y-%m-%dT%H:%M") for t in ts_unique_10]
+                fdf["in_10"] = fdf.groupby("id")["tin"].diff().fillna(0).clip(lower=0).astype(int)
+                fdf["out_10"] = fdf.groupby("id")["tout"].diff().fillna(0).clip(lower=0).astype(int)
+                fdf["ts_i"] = fdf["ts"].map(ts_idx_10).astype(int)
 
-                f_labels = [t.strftime("%Y-%m-%dT%H:%M") for t in grid]
                 f_series: dict[str, list[list[int]]] = {}
                 for pid, grp in fdf.groupby("id"):
-                    if len(grp) < 2:
-                        continue
-                    g_sec = grp["sec"].to_numpy(dtype=float)
-                    tin_interp = np.interp(grid_sec, g_sec, grp["tin"].to_numpy(dtype=float))
-                    tout_interp = np.interp(grid_sec, g_sec, grp["tout"].to_numpy(dtype=float))
-                    in_15 = np.round(np.diff(tin_interp, prepend=tin_interp[0])).clip(min=0).astype(int)
-                    out_15 = np.round(np.diff(tout_interp, prepend=tout_interp[0])).clip(min=0).astype(int)
-                    # Mask bins before the player's first snapshot
-                    before_mask = grid_sec <= g_sec[0]
-                    in_15[before_mask] = 0
-                    out_15[before_mask] = 0
-                    nz = np.where((in_15 > 0) | (out_15 > 0))[0]
-                    if len(nz) > 0:
+                    active = grp[(grp["in_10"] > 0) | (grp["out_10"] > 0)]
+                    if not active.empty:
                         f_series[str(int(pid))] = [
-                            [int(idx), int(in_15[idx]), int(out_15[idx])]
-                            for idx in nz
+                            [int(r.ts_i), int(r.in_10), int(r.out_10)]
+                            for r in active.itertuples(index=False)
                         ]
                 fine_out = {"ts": f_labels, "series": f_series}
 
-    return {"hourly": hourly_out, "fine15": fine_out}
+    return {"hourly": hourly_out, "fine10": fine_out}
 
 
 HTML_TEMPLATE = r"""<!DOCTYPE html>
@@ -642,6 +717,30 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     border: 1px solid var(--border);
     border-radius: 12px;
     box-shadow: var(--shadow);
+  }
+  .tbl-card { overflow: hidden; }
+  .spark-td { padding: 6px 6px !important; width: 58px; }
+  .spark-hit {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2px 4px;
+    border-radius: 6px;
+    cursor: crosshair;
+  }
+  .spark-hit:hover { background: var(--card-2); }
+  .spark-tip {
+    position: fixed;
+    pointer-events: none;
+    background: var(--card);
+    border: 1px solid var(--border);
+    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.16);
+    border-radius: 10px;
+    padding: 9px 11px;
+    font-size: 11.5px;
+    z-index: 999;
+    display: none;
+    min-width: 196px;
   }
 
   /* KPI Grid */
@@ -898,6 +997,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     color: var(--muted);
     background: var(--card-2);
     border-bottom: 1px solid var(--border);
+    border-radius: 11px 11px 0 0;
   }
 
   /* Price History two-col feed */
@@ -1016,6 +1116,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 </head>
 <body>
   <div id="app" class="shell"></div>
+  <div id="spark-tip" class="spark-tip"></div>
   <script>
     const DATA = __BUNDLE_JSON__;
     const PLAYERS = DATA.players || [];
@@ -1025,7 +1126,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     const actRoot = DATA.activity || {};
     const actHourly = actRoot.hourly || { ts: [], series: {} };
-    const actFine15 = actRoot.fine15 || { ts: [], series: {} };
+    const actFine10 = actRoot.fine10 || { ts: [], series: {} };
 
     const phRoot = DATA.price_history || {};
     const availGws = phRoot.available_gws || [];
@@ -1050,9 +1151,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       histSearch: "",
       // Transfer activity
       actPlayers: [],
-      actMode: "hourly",   // fine15 | hourly | cumulative
+      actMode: "hourly",   // fine10 | hourly | cumulative
       actWindow: (actHourly.ts || []).length <= 30 ? 24 : 168,
-      actWin15: 24,        // 6 | 12 | 24 | 48 (hours)
+      actWin10: 24,        // 6 | 12 | 24 | 48 (hours)
       leadTab: "in24",     // in24 | out24 | netIn | netOut
       actSearch: "",
       actTeam: "ALL",
@@ -1199,24 +1300,68 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return `<span class="crest-ico" style="width:${size}px;height:${size}px;"><img class="crest-img" src="${t.logo}" alt="${esc(code)}" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-block';" /><span class="team-dot" style="display:none;background:${teamColor(code)};"></span></span>`;
     }
 
-    function sparklineSVG(arr, pcp) {
+    function sparklineSVG(arr, pcp, pid) {
       if (!arr || arr.length < 2) {
-        return `<span style="color:var(--muted);font-size:11px;" title="24h sparkline accumulates as snapshots run every 10 minutes">—</span>`;
+        return `<span style="color:var(--muted);font-size:11px;" title="24h trend builds from 10-minute snapshots">—</span>`;
       }
-      const w = 64, h = 22, pad = 2;
-      const mn = Math.min(...arr), mx = Math.max(...arr);
+      const w = 48, h = 18, pad = 2;
+      const vals = arr.map(pt => Number(Array.isArray(pt) ? pt[1] : pt));
+      const mn = Math.min(...vals), mx = Math.max(...vals);
       const span = mx - mn;
-      const pts = arr.map((v, i) => {
-        const x = pad + (i / (arr.length - 1)) * (w - 2 * pad);
+      const pts = vals.map((v, i) => {
+        const x = pad + (i / (vals.length - 1)) * (w - 2 * pad);
         const y = span < 0.05 ? h / 2 : (h - pad) - ((v - mn) / span) * (h - 2 * pad);
         return `${x.toFixed(1)},${y.toFixed(1)}`;
       }).join(" ");
-      const delta = arr[arr.length - 1] - arr[0];
+      const delta = vals[vals.length - 1] - vals[0];
       const isPos = delta > 0.05 || (Math.abs(delta) <= 0.05 && pcp >= 0);
       const col = isPos ? "var(--green)" : "var(--red)";
-      return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="display:block;margin:0 auto;">
-        <polyline fill="none" stroke="${col}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" points="${pts}" />
-      </svg>`;
+      return `<span class="spark-hit" data-spid="${pid}"><svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="display:block;">
+        <polyline fill="none" stroke="${col}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" points="${pts}" />
+      </svg></span>`;
+    }
+
+    function buildSparkPopoverHTML(p) {
+      const arr = p.spark || [];
+      if (arr.length < 2) return "";
+      const pts = arr.map(pt => Array.isArray(pt) ? { t: pt[0], v: Number(pt[1]) } : { t: "", v: Number(pt) });
+      const vals = pts.map(x => x.v);
+      const first = vals[0], last = vals[vals.length - 1];
+      const delta = last - first;
+      const mn = Math.min(...vals), mx = Math.max(...vals);
+      const col = (delta > 0.05 || (Math.abs(delta) <= 0.05 && p.pcp >= 0)) ? "var(--green)" : "var(--red)";
+      const w = 172, h = 48, pad = 5;
+      const span = mx - mn;
+      const coords = vals.map((v, i) => {
+        const x = pad + (i / (vals.length - 1)) * (w - 2 * pad);
+        const y = span < 0.05 ? h / 2 : (h - pad) - ((v - mn) / span) * (h - 2 * pad);
+        return [x, y];
+      });
+      const poly = coords.map(c => `${c[0].toFixed(1)},${c[1].toFixed(1)}`).join(" ");
+      const lastC = coords[coords.length - 1];
+      const firstC = coords[0];
+      const dCls = delta > 0.05 ? "c-green" : (delta < -0.05 ? "c-red" : "c-muted");
+      const timeRange = (pts[0].t && pts[pts.length - 1].t) ? `${esc(pts[0].t)} → ${esc(pts[pts.length - 1].t)}` : `${pts.length} pts`;
+      return `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+          <b>${esc(p.name)} (${esc(p.team)})</b>
+          <span class="tabular ${dCls}" style="font-weight:800;">${fmtSignedPct(delta, 1)}</span>
+        </div>
+        <div style="font-size:10.5px;color:var(--muted);margin-bottom:5px;">${timeRange} (${pts.length} pts)</div>
+        <svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="display:block;margin-bottom:5px;background:var(--card-2);border-radius:6px;">
+          <polyline fill="none" stroke="${col}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" points="${poly}" />
+          <circle cx="${firstC[0].toFixed(1)}" cy="${firstC[1].toFixed(1)}" r="2.3" fill="var(--muted)" />
+          <circle cx="${lastC[0].toFixed(1)}" cy="${lastC[1].toFixed(1)}" r="2.8" fill="${col}" />
+        </svg>
+        <div class="tabular" style="display:flex;justify-content:space-between;font-size:10.8px;color:var(--muted);">
+          <span>Start: <b style="color:var(--text);">${fmtSignedPct(first, 1)}</b></span>
+          <span>Now: <b style="color:var(--text);">${fmtSignedPct(last, 1)}</b></span>
+        </div>
+        <div class="tabular" style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted);margin-top:2px;">
+          <span>Low: ${fmtSignedPct(mn, 1)}</span>
+          <span>High: ${fmtSignedPct(mx, 1)}</span>
+        </div>
+      `;
     }
 
     function forecastInfo(p) {
@@ -1303,7 +1448,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 </div>
               </div>
             </td>
-            <td class="ctr hide-sm">${sparklineSVG(p.spark, p.pcp)}</td>
+            <td class="ctr hide-sm spark-td">${sparklineSVG(p.spark, p.pcp, p.id)}</td>
             <td class="num">
               <div class="prog-wrap">
                 <span class="prog-val tabular ${isPos ? "c-green" : "c-red"}">${fmtSignedPct(p.pcp, 1)}</span>
@@ -1435,7 +1580,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           </div>
         </div>
 
-        <div class="card">
+        <div class="card tbl-card">
           <div class="tbl-wrap">
             <table class="tr-tbl">
               <thead>${playerTableHeaders()}</thead>
@@ -1508,7 +1653,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           </div>
         </div>
 
-        <div class="card">
+        <div class="card tbl-card">
           <div class="section-hdr">${squadPlayers.length} Squad Players · Sorted by Progress (click column header to re-sort)</div>
           <div class="tbl-wrap">
             <table class="tr-tbl">
@@ -1671,12 +1816,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     function expandPlayerWindow(pid) {
-      const isFine = ui.actMode === "fine15";
-      const src = isFine ? actFine15 : actHourly;
+      const isFine = ui.actMode === "fine10";
+      const src = isFine ? actFine10 : actHourly;
       const ts = src.ts || [];
       const n = ts.length;
       if (n === 0) return [];
-      const binsCount = isFine ? (ui.actWin15 * 4) : ui.actWindow;
+      const binsCount = isFine ? (ui.actWin10 * 6) : ui.actWindow;
       const startIdx = Math.max(0, n - binsCount);
       const pts = [];
       for (let i = startIdx; i < n; i++) {
@@ -1709,10 +1854,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     function buildActivityChartSVG(selectedIds) {
-      const isFine = ui.actMode === "fine15";
+      const isFine = ui.actMode === "fine10";
       const isHourly = ui.actMode === "hourly";
       const isFlow = isFine || isHourly;
-      const src = isFine ? actFine15 : actHourly;
+      const src = isFine ? actFine10 : actHourly;
       if ((src.ts || []).length < 2 || selectedIds.length === 0) {
         return `<div class="empty-box">Collecting snapshots — check back after the next 10-minute update.</div>`;
       }
@@ -1804,7 +1949,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         bodyHtml += `<polyline fill="none" stroke="var(--red)" stroke-width="1.4" vector-effect="non-scaling-stroke" points="${outPath}" />`;
         bodyHtml += `<polyline fill="none" stroke="var(--primary)" stroke-width="1.6" vector-effect="non-scaling-stroke" points="${netPath}" />`;
       } else {
-        const netLbl = isFine ? "Net/15m" : (isHourly ? "Net/hr" : "Cum. Net");
+        const netLbl = isFine ? "Net/10m" : (isHourly ? "Net/hr" : "Cum. Net");
         seriesList.forEach((s, si) => {
           const col = CMP_COLORS[si % CMP_COLORS.length];
           const poly = s.pts.map((pt, i) => `${xOf(i).toFixed(1)},${yOf(isFlow ? pt.netH : pt.cumNet).toFixed(1)}`).join(" ");
@@ -1819,14 +1964,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         hoverHtml += `<rect class="act-hit" data-i="${i}" x="${rx.toFixed(1)}" y="${pad.t}" width="${sliceW.toFixed(1)}" height="${ch}" fill="transparent" />`;
       }
 
-      const unitLbl = isFine ? "15m" : "hr";
+      const unitLbl = isFine ? "10m" : "hr";
       let legendHtml = "";
       if (single && isFlow) {
         legendHtml = `<span style="color:var(--green);font-weight:700;">■ In / ${unitLbl}</span> &nbsp; <span style="color:var(--red);font-weight:700;">■ Out / ${unitLbl}</span> &nbsp; <span style="color:var(--text);font-weight:700;">— Net / ${unitLbl}</span>`;
       } else if (single && !isFlow) {
         legendHtml = `<span style="color:var(--green);font-weight:700;">— Cum. In</span> &nbsp; <span style="color:var(--red);font-weight:700;">— Cum. Out</span> &nbsp; <span style="color:var(--primary);font-weight:700;">— Cum. Net</span>`;
       } else {
-        const netLbl = isFine ? "Net/15m" : (isHourly ? "Net/hr" : "Cum. Net");
+        const netLbl = isFine ? "Net/10m" : (isHourly ? "Net/hr" : "Cum. Net");
         legendHtml = seriesList.map((s, si) =>
           `<span style="color:${CMP_COLORS[si % CMP_COLORS.length]};font-weight:700;">— ${esc(s.player ? s.player.name : s.pid)} (${netLbl})</span>`
         ).join(" &nbsp; ");
@@ -1854,7 +1999,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const primaryPts = primary ? expandPlayerWindow(primary.id) : [];
       const peakIn = primaryPts.reduce((mx, pt) => Math.max(mx, pt.inH), 0);
       const peakOut = primaryPts.reduce((mx, pt) => Math.max(mx, pt.outH), 0);
-      const isFine = ui.actMode === "fine15";
+      const isFine = ui.actMode === "fine10";
 
       const playerSelectOpts = [...PLAYERS]
         .sort((a, b) => (b.in24 + b.out24) - (a.in24 + a.out24))
@@ -1912,7 +2057,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       const winButtons = isFine
         ? [[6,"6h"],[12,"12h"],[24,"24h"],[48,"48h"]].map(([hrs, lbl]) =>
-            `<button type="button" class="pill-btn ${ui.actWin15 === hrs ? "active" : ""}" data-awin15="${hrs}">${lbl}</button>`
+            `<button type="button" class="pill-btn ${ui.actWin10 === hrs ? "active" : ""}" data-awin10="${hrs}">${lbl}</button>`
           ).join("")
         : [[24,"24h"],[72,"3d"],[168,"7d"],[336,"14d"]].map(([hrs, lbl]) =>
             `<button type="button" class="pill-btn ${ui.actWindow === hrs ? "active" : ""}" data-awin="${hrs}">${lbl}</button>`
@@ -1929,7 +2074,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               </select>
             </div>
             <div class="ctrl-group">
-              <button type="button" class="pill-btn ${ui.actMode === "fine15" ? "active" : ""}" data-amode="fine15">15m Flow</button>
+              <button type="button" class="pill-btn ${ui.actMode === "fine10" ? "active" : ""}" data-amode="fine10">10m Flow</button>
               <button type="button" class="pill-btn ${ui.actMode === "hourly" ? "active" : ""}" data-amode="hourly">Hourly Flow</button>
               <button type="button" class="pill-btn ${ui.actMode === "cumulative" ? "active" : ""}" data-amode="cumulative">Cumulative / Net</button>
               <span style="width:4px;"></span>
@@ -1955,9 +2100,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 <div class="kpi-sub tabular">Progress: ${fmtSignedPct(primary.pcp, 1)}</div>
               </div>
               <div class="card kpi-card">
-                <div class="kpi-lbl"><span>Window Peak / ${isFine ? "15m" : "hr"}</span><span>PEAK</span></div>
+                <div class="kpi-lbl"><span>Window Peak / ${isFine ? "10m" : "hr"}</span><span>PEAK</span></div>
                 <div class="kpi-val tabular" style="font-size:17px;">+${fmtNum(peakIn)} / -${fmtNum(peakOut)}</div>
-                <div class="kpi-sub tabular">${isFine ? (actFine15.ts || []).length + " 15m bins" : (actHourly.ts || []).length + " hourly bins"}</div>
+                <div class="kpi-sub tabular">${isFine ? (actFine10.ts || []).length + " 10m bins" : (actHourly.ts || []).length + " hourly bins"}</div>
               </div>
             </div>
           ` : ""}
@@ -1981,7 +2126,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           </div>
         </div>
 
-        <div class="card">
+        <div class="card tbl-card">
           <div class="section-hdr">24h Transfer Leaders · Click any player to open chart</div>
           <div class="tbl-wrap">
             <table class="tr-tbl">
@@ -2086,8 +2231,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       document.querySelectorAll("[data-awin]").forEach(btn => {
         btn.addEventListener("click", () => { ui.actWindow = parseInt(btn.dataset.awin, 10); render(); });
       });
-      document.querySelectorAll("[data-awin15]").forEach(btn => {
-        btn.addEventListener("click", () => { ui.actWin15 = parseInt(btn.dataset.awin15, 10); render(); });
+      document.querySelectorAll("[data-awin10]").forEach(btn => {
+        btn.addEventListener("click", () => { ui.actWin10 = parseInt(btn.dataset.awin10, 10); render(); });
       });
       document.querySelectorAll("[data-ltab]").forEach(btn => {
         btn.addEventListener("click", () => { ui.leadTab = btn.dataset.ltab; render(); });
@@ -2132,6 +2277,33 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         });
       }
 
+      // Sparkline hover popover
+      const sparkTip = document.getElementById("spark-tip");
+      if (sparkTip) {
+        sparkTip.style.display = "none";
+        document.querySelectorAll(".spark-hit[data-spid]").forEach(el => {
+          el.addEventListener("mouseenter", ev => {
+            const p = PMAP[parseInt(el.dataset.spid, 10)];
+            if (!p) return;
+            const html = buildSparkPopoverHTML(p);
+            if (!html) return;
+            sparkTip.innerHTML = html;
+            sparkTip.style.display = "block";
+            const x = Math.min(window.innerWidth - 220, ev.clientX + 14);
+            const y = Math.min(window.innerHeight - 165, ev.clientY + 12);
+            sparkTip.style.left = Math.max(6, x) + "px";
+            sparkTip.style.top = Math.max(6, y) + "px";
+          });
+          el.addEventListener("mousemove", ev => {
+            const x = Math.min(window.innerWidth - 220, ev.clientX + 14);
+            const y = Math.min(window.innerHeight - 165, ev.clientY + 12);
+            sparkTip.style.left = Math.max(6, x) + "px";
+            sparkTip.style.top = Math.max(6, y) + "px";
+          });
+          el.addEventListener("mouseleave", () => { sparkTip.style.display = "none"; });
+        });
+      }
+
       // Activity SVG hover tooltip
       const wrap = document.getElementById("act-svg-wrap");
       const tip = document.getElementById("act-tip");
@@ -2142,8 +2314,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const len = sList[0] ? sList[0].pts.length : 0;
         const padL = 58, padR = 16, W = 920;
         const cw = W - padL - padR;
-        const isFlow = ui.actMode === "hourly" || ui.actMode === "fine15";
-        const uLbl = ui.actMode === "fine15" ? "15m" : "hr";
+        const isFlow = ui.actMode === "hourly" || ui.actMode === "fine10";
+        const uLbl = ui.actMode === "fine10" ? "10m" : "hr";
 
         wrap.querySelectorAll(".act-hit").forEach(rect => {
           rect.addEventListener("mouseenter", () => {
@@ -2248,7 +2420,7 @@ def main() -> None:
         with c_upd:
             if updated_str:
                 st.markdown(
-                    f'<div class="tr-upd-meta">Updated: {updated_str}</div>',
+                    f'<div class="tr-upd-meta">Updated: <b>{updated_str}</b></div>',
                     unsafe_allow_html=True,
                 )
 
@@ -2269,16 +2441,21 @@ def main() -> None:
     my_team_data = None
     my_team_err = None
     if active_tab == "myteam":
-        saved_tid = st.query_params.get("team_id", "")
+        if "tr_team_id" not in st.session_state:
+            qp_tid = str(st.query_params.get("team_id", "") or "").strip()
+            st.session_state["tr_team_id"] = qp_tid if (qp_tid.isdigit() and int(qp_tid) > 0) else ""
+        if "tr_team_id_input" not in st.session_state:
+            st.session_state["tr_team_id_input"] = st.session_state["tr_team_id"]
+
         with st.container(key="tr_myteam_bar"):
             with st.form("my_team_form", clear_on_submit=False):
-                f_col1, f_col2, f_col3 = st.columns([2.4, 0.9, 0.7], vertical_alignment="bottom")
+                f_col1, f_col2, f_col3 = st.columns([2.4, 0.9, 0.7], vertical_alignment="center")
                 with f_col1:
-                    tid_input = st.text_input(
+                    st.text_input(
                         "FPL Manager ID",
-                        value=str(saved_tid),
                         placeholder="Enter FPL Manager ID (e.g. 123456)",
                         label_visibility="collapsed",
+                        key="tr_team_id_input",
                     )
                 with f_col2:
                     load_clicked = st.form_submit_button("Load Team", type="primary", width="stretch")
@@ -2286,19 +2463,35 @@ def main() -> None:
                     clear_clicked = st.form_submit_button("Clear", width="stretch")
 
         if clear_clicked:
+            st.session_state["tr_team_id"] = ""
+            st.session_state["tr_team_id_input"] = ""
+            st.session_state["tr_team_err"] = None
             if "team_id" in st.query_params:
                 del st.query_params["team_id"]
             st.rerun()
         elif load_clicked:
-            cleaned = tid_input.strip()
+            cleaned = str(st.session_state.get("tr_team_id_input", "") or "").strip()
             if cleaned.isdigit() and int(cleaned) > 0:
+                st.session_state["tr_team_id"] = cleaned
+                st.session_state["tr_team_err"] = None
                 st.query_params["team_id"] = cleaned
-                saved_tid = cleaned
+                st.rerun()
             elif cleaned:
-                my_team_err = "Please enter a valid numeric FPL Manager ID."
+                st.session_state["tr_team_err"] = "Please enter a valid numeric FPL Manager ID."
+                st.rerun()
+            else:
+                st.session_state["tr_team_id"] = ""
+                st.session_state["tr_team_err"] = None
+                if "team_id" in st.query_params:
+                    del st.query_params["team_id"]
+                st.rerun()
 
-        if not my_team_err and str(saved_tid).strip().isdigit() and int(str(saved_tid).strip()) > 0:
-            my_team_data, my_team_err = load_my_team(int(str(saved_tid).strip()))
+        my_team_err = st.session_state.get("tr_team_err")
+        active_tid = str(st.session_state.get("tr_team_id", "") or "").strip()
+        if not my_team_err and active_tid.isdigit() and int(active_tid) > 0:
+            if st.query_params.get("team_id") != active_tid:
+                st.query_params["team_id"] = active_tid
+            my_team_data, my_team_err = load_my_team(int(active_tid))
 
     price_history_data = load_price_history() if active_tab == "history" else None
     activity_data = build_activity_series(th_df, fine_df) if active_tab == "activity" else None
