@@ -1744,15 +1744,18 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     function forecastInfo(p) {
       const a1 = Math.abs(p.pp1), a2 = Math.abs(p.pp2), a3 = Math.abs(p.pp3);
-      const al1 = Math.abs(p.l1), al2 = Math.abs(p.l2), al3 = Math.abs(p.l3);
+      const al2 = Math.abs(p.l2), al3 = Math.abs(p.l3);
       let label = ">2d", cls = "";
-      if (a1 >= 100 || al1 >= 4) {
+      if (a1 >= 100) {
         label = "Tonight";
         cls = p.pp1 >= 0 ? "fc-tonight-pos" : "fc-tonight-neg";
-      } else if (a2 >= 98 || al2 >= 4) {
+      } else if (a1 >= 95) {
+        label = "Close";
+        cls = "fc-soon";
+      } else if (a2 >= 100 || al2 >= 5) {
         label = "Tomorrow";
         cls = "fc-soon";
-      } else if (a3 >= 98 || al3 >= 4) {
+      } else if (a3 >= 100 || al3 >= 5) {
         label = "2 days";
       }
       const valStr = fmtSignedPct(p.pp1, 1);
@@ -1807,7 +1810,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     function isTonight(p) {
-      return Math.abs(p.pp1) >= 100 || Math.abs(p.l1) >= 4 || Math.abs(p.pcp) >= 97;
+      return Math.abs(p.pp1) >= 95;
     }
 
     function sortPlayersList(list) {
@@ -1958,8 +1961,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     function renderPriceChangesTab() {
-      const risesTonight = PLAYERS.filter(p => (p.pp1 >= 100 || p.l1 >= 4) && p.pp1 > 0).length;
-      const fallsTonight = PLAYERS.filter(p => (p.pp1 <= -100 || p.l1 <= -4) && p.pp1 < 0).length;
+      const risesTonight = PLAYERS.filter(p => p.pp1 >= 100).length;
+      const fallsTonight = PLAYERS.filter(p => p.pp1 <= -100).length;
       const lockedCount = PLAYERS.filter(p => Boolean(p.lock)).length;
 
       const teamOpts = Object.keys(TEAMS).sort().map(c =>
