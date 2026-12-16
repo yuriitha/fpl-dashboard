@@ -143,6 +143,10 @@ def _inject_page_chrome_css() -> None:
             padding: 8px 12px !important;
             max-width: 1560px !important;
             margin: 0 auto 4px auto !important;
+            font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+        }
+        .st-key-tr_nav_bar [data-testid="stVerticalBlock"] {
+            gap: 0 !important;
         }
         .st-key-tr_nav_bar [data-testid="stHorizontalBlock"] {
             align-items: center !important;
@@ -160,39 +164,47 @@ def _inject_page_chrome_css() -> None:
         }
         .st-key-tr_tabs_row button {
             border-radius: 8px !important;
-            padding: 7px 14px !important;
-            min-height: 0 !important;
-            height: auto !important;
+            padding: 0 14px !important;
+            min-height: 34px !important;
+            height: 34px !important;
             line-height: 1.35 !important;
+            font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
             font-size: 13px !important;
             font-weight: 700 !important;
             white-space: nowrap !important;
             transition: all 0.15s ease !important;
             box-shadow: none !important;
         }
-        .st-key-tr_tabs_row button[kind="secondary"] {
+        .st-key-tr_tabs_row button[kind="secondary"],
+        .st-key-tr_tabs_row [data-testid="stBaseButton-secondary"] {
             border: 1px solid var(--tr-border) !important;
             background: var(--tr-card-2) !important;
             color: var(--tr-muted) !important;
         }
-        .st-key-tr_tabs_row button[kind="secondary"]:hover {
+        .st-key-tr_tabs_row button[kind="secondary"]:hover,
+        .st-key-tr_tabs_row [data-testid="stBaseButton-secondary"]:hover {
             color: var(--tr-text) !important;
             border-color: var(--tr-primary) !important;
             background: var(--tr-card-2) !important;
         }
-        .st-key-tr_tabs_row button[kind="primary"] {
+        .st-key-tr_tabs_row button[kind="primary"],
+        .st-key-tr_tabs_row [data-testid="stBaseButton-primary"] {
             background: var(--tr-primary) !important;
             color: var(--tr-primary-fg) !important;
             border: 1px solid var(--tr-primary) !important;
         }
         .st-key-tr_tabs_row button[kind="primary"] p,
-        .st-key-tr_tabs_row button[kind="primary"] span {
+        .st-key-tr_tabs_row button[kind="primary"] span,
+        .st-key-tr_tabs_row [data-testid="stBaseButton-primary"] p,
+        .st-key-tr_tabs_row [data-testid="stBaseButton-primary"] span {
             color: var(--tr-primary-fg) !important;
         }
         .st-key-tr_tabs_row button p {
+            font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
             font-size: 13px !important;
             font-weight: 700 !important;
             margin: 0 !important;
+            line-height: 1.35 !important;
         }
         .st-key-tr_nav_bar [data-testid="stElementContainer"] {
             margin: 0 !important;
@@ -201,11 +213,12 @@ def _inject_page_chrome_css() -> None:
         .st-key-tr_nav_bar [data-testid="stMarkdownContainer"] p {
             margin: 0 !important;
             padding: 0 !important;
-            line-height: 1.35 !important;
+            line-height: 1.4 !important;
         }
         .tr-upd-meta {
-            font-size: 12px;
-            font-weight: 400;
+            font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+            font-size: 12px !important;
+            font-weight: 400 !important;
             color: var(--tr-muted);
             white-space: nowrap;
             text-align: right;
@@ -214,12 +227,13 @@ def _inject_page_chrome_css() -> None:
             justify-content: flex-end;
             gap: 4px;
             width: 100%;
-            min-height: 32px;
-            line-height: 1.35;
+            min-height: 34px !important;
+            line-height: 1.4 !important;
         }
         .tr-upd-meta b {
             color: var(--tr-text);
-            font-weight: 700;
+            font-size: 12px !important;
+            font-weight: 700 !important;
         }
 
         /* My Team ID form card matching league_dashboard card styling */
@@ -319,7 +333,9 @@ def _inject_page_chrome_css() -> None:
                 width: 100% !important;
             }
             .st-key-tr_tabs_row button {
-                padding: 6px 6px !important;
+                padding: 0 6px !important;
+                min-height: 29px !important;
+                height: 29px !important;
                 font-size: 11.2px !important;
             }
             .st-key-tr_tabs_row button p {
@@ -328,9 +344,12 @@ def _inject_page_chrome_css() -> None:
             .tr-upd-meta {
                 justify-content: flex-start;
                 text-align: left;
-                font-size: 10.5px;
-                min-height: 0;
+                font-size: 9.8px !important;
+                min-height: 0 !important;
                 padding-top: 2px;
+            }
+            .tr-upd-meta b {
+                font-size: 9.8px !important;
             }
         }
     </style>
@@ -1667,7 +1686,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             <div class="kpi-sub tabular">Pts: ${fmtNum(mt.overall_points)} · Rank: ${fmtNum(mt.overall_rank)}</div>
           </div>
           <div class="card kpi-card">
-            <div class="kpi-lbl"><span>Squad Value &amp; Bank</span><span>GBP</span></div>
+            <div class="kpi-lbl"><span>Squad Value &amp; Bank</span></div>
             <div class="kpi-val tabular">£${Number(mt.team_value || 0).toFixed(1)}m</div>
             <div class="kpi-sub tabular">In the bank: £${Number(mt.bank || 0).toFixed(1)}m</div>
           </div>
@@ -2065,14 +2084,21 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       else if (ui.leadTab === "netIn") leaders.sort((a, b) => b.net24 - a.net24);
       else leaders.sort((a, b) => a.net24 - b.net24);
 
-      const leaderRows = leaders.slice(0, 40).map((p, i) => `
+      const leaderRows = leaders.slice(0, 40).map((p, i) => {
+        const posPct = Math.min(100, Math.abs(p.pcp));
+        const isPos = p.pcp >= 0;
+        const fc = forecastInfo(p);
+        const lockBadge = p.lock ? `<span class="badge b-lock" title="Locked until ${esc(p.lock)}">Locked</span>` : "";
+        const calBadge = p.cal ? `<span class="badge b-cal" title="Calibrating">Calib</span>` : "";
+        const injBadge = (p.news || p.inj) ? `<span class="badge b-inj" title="${esc(p.inj || p.news)}">!</span>` : "";
+        return `
         <tr class="p-row" data-act-pid="${p.id}" title="Click to load in chart">
           <td class="ctr tabular" style="color:var(--muted);font-weight:700;">${i + 1}</td>
           <td>
             <div class="p-cell">
               ${crestHTML(p.team, 20)}
               <div class="p-meta">
-                <div class="p-name">${esc(p.name)} ${selIds.includes(p.id) ? `<span class="badge b-cap">Chart</span>` : ""}</div>
+                <div class="p-name">${esc(p.name)} ${selIds.includes(p.id) ? `<span class="badge b-cap">Chart</span>` : ""}${lockBadge}${calBadge}${injBadge}</div>
                 <div class="p-sub">${esc(p.team)} · ${esc(p.pos)} · £${p.cost.toFixed(1)}m</div>
               </div>
             </div>
@@ -2080,10 +2106,21 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           <td class="num tabular c-green" style="font-weight:700;">+${fmtNum(p.in24)}</td>
           <td class="num tabular c-red" style="font-weight:700;">-${fmtNum(p.out24)}</td>
           <td class="num tabular ${p.net24 >= 0 ? "c-green" : "c-red"}" style="font-weight:800;">${fmtSignedInt(p.net24)}</td>
-          <td class="num tabular hide-sm">+${fmtNum(p.inev)} / -${fmtNum(p.outev)}</td>
-          <td class="num tabular hide-sm ${p.pcp >= 0 ? "c-green" : "c-red"}" style="font-weight:700;">${fmtSignedPct(p.pcp, 1)}</td>
+          <td class="ctr hide-sm spark-td">${sparklineSVG(p.spark, p.pcp, p.id)}</td>
+          <td class="num hide-sm">
+            <div class="prog-wrap">
+              <span class="prog-val tabular ${isPos ? "c-green" : "c-red"}">${fmtSignedPct(p.pcp, 1)}</span>
+              <div class="prog-track">
+                <div class="prog-fill ${isPos ? "fill-pos" : "fill-neg"} ${posPct >= 99 ? "fill-hot" : ""}" style="width:${posPct.toFixed(1)}%"></div>
+              </div>
+            </div>
+          </td>
+          <td class="ctr hide-md">
+            <span class="fc-pill tabular ${fc.cls}">${fc.valStr} <span style="opacity:0.78;font-weight:600">· ${fc.label}</span></span>
+          </td>
+          <td class="num tabular hide-md">+${fmtNum(p.inev)} / -${fmtNum(p.outev)}</td>
         </tr>
-      `).join("");
+      `; }).join("");
 
       const winButtons = isFine
         ? [[6,"6h"],[12,"12h"],[24,"24h"],[48,"48h"]].map(([hrs, lbl]) =>
@@ -2167,11 +2204,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   <th class="num">In 24</th>
                   <th class="num">Out 24</th>
                   <th class="num">Net 24</th>
-                  <th class="num hide-sm">GW In / Out</th>
+                  <th class="ctr hide-sm">24h Trend</th>
                   <th class="num hide-sm">Progress</th>
+                  <th class="ctr hide-md">Forecast</th>
+                  <th class="num hide-md">GW In / Out</th>
                 </tr>
               </thead>
-              <tbody>${leaderRows || `<tr><td colspan="7" class="empty-box">No matching players.</td></tr>`}</tbody>
+              <tbody>${leaderRows || `<tr><td colspan="9" class="empty-box">No matching players.</td></tr>`}</tbody>
             </table>
           </div>
         </div>
