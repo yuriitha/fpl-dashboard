@@ -2258,12 +2258,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const appEl = document.getElementById("app");
       const rawW = (appEl && appEl.clientWidth) ? appEl.clientWidth : (window.innerWidth || 920);
       const W = Math.max(300, Math.min(1480, Math.round(rawW - 30)));
+      const single = seriesList.length === 1;
       const isMobChart = W <= 560;
-      const H = isMobChart ? 290 : 380;
+      const H = isMobChart ? (single ? 290 : 465) : (single ? 380 : 485);
       const pad = { l: isMobChart ? 42 : 52, r: 12, t: 18, b: 30 };
       const cw = W - pad.l - pad.r;
       const ch = H - pad.t - pad.b;
-      const single = seriesList.length === 1;
       ui.lastChartW = W;
 
       let minY = 0, maxY = 10;
@@ -2295,7 +2295,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const xOf = idx => pad.l + (len === 1 ? cw / 2 : (idx / (len - 1)) * cw);
       const yZero = yOf(0);
 
-      const gridTicks = 5;
+      const gridTicks = single ? 5 : 7;
       const fontSz = isMobChart ? 10.5 : 11.5;
       let gridHtml = "";
       for (let g = 0; g <= gridTicks; g++) {
@@ -2494,7 +2494,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             </div>
           </div>
 
-          ${primary ? `
+          ${(primary && selIds.length === 1) ? `
             <div class="kpi-grid">
               <div class="card kpi-card">
                 <div class="kpi-lbl"><span>In 24h (${esc(primary.name)})</span><span>▲</span></div>
