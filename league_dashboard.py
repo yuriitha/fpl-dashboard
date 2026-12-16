@@ -2186,6 +2186,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const p = String(isoStr || "").split("-");
       return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : String(isoStr || "");
     }
+    const _MONTH_SHORT = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    function _isoToDayMon(isoStr) {
+      const p = String(isoStr || "").split("-").map(Number);
+      if (p.length !== 3 || !p[1] || !p[2]) return "";
+      return `${p[2]} ${_MONTH_SHORT[p[1] - 1] || ""}`;
+    }
     function _histDeltaAt(code, curAtt, curDef, curOvr, asOfIso, days, seasonKey, isPromoted) {
       const pts = HISTORY[code] || [];
       const cutoff = _shiftIsoDate(asOfIso, days);
@@ -2219,6 +2225,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             defaultGw: DEFAULT_GW_STR,
             gwMatches: GW_MATCHES,
             gwRatings: GW_RATINGS,
+            calendar: CALENDAR,
             lastUpdated: BUNDLE.last_updated,
           };
         }
@@ -2323,6 +2330,106 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const defaultGw = gws[gws.length - 1] || "1";
       const seasonTeams = (gwRatings[defaultGw] && gwRatings[defaultGw].teams) ? gwRatings[defaultGw].teams : [];
       const seasonTeamMap = Object.fromEntries(seasonTeams.map(t => [t.code, t]));
+
+      // Build historical Calendar data from SEASON_ARCHIVE matches for numeric GWs
+      const numGws = gws.filter(g => /^\d+$/.test(g)).map(Number).sort((a, b) => a - b);
+      const calActiveGw = numGws.length ? numGws[0] : 1;
+      const calMaxGw = numGws.length ? numGws[numGws.length - 1] : 38;
+      const histFix = {};
+      const sumXg = {};
+      const sumCs = {};
+      const cnt = {};
+      teamCodes.forEach(c => {
+        histFix[c] = {};
+        sumXg[c] = 0;
+        sumCs[c] = 0;
+        cnt[c] = 0;
+      });
+      const histGwDates = {};
+      numGws.forEach(gNum => {
+        const gKey = String(gNum);
+        const rowsG = gwRaw[gKey] || [];
+        let minIsoG = "";
+        let maxIsoG = "";
+        rowsG.forEach(t => {
+          const iso = String(t[3] || "");
+          if (iso) {
+            if (!minIsoG || iso < minIsoG) minIsoG = iso;
+            if (!maxIsoG || iso > maxIsoG) maxIsoG = iso;
+          }
+          const hc = t[4];
+          const ac = t[5];
+          const hasOdds = (Number(t[9]) > 0 && Number(t[10]) > 0);
+          const mHxg = Number(t[7]) || 0;
+          const mAxg = Number(t[8]) || 0;
+          const mHcs = Number(t[13]) || 0;
+          const mAcs = Number(t[14]) || 0;
+          const hXg = hasOdds ? _r2(Number(t[9])) : _r2(mHxg);
+          const aXg = hasOdds ? _r2(Number(t[10])) : _r2(mAxg);
+          const hCs = hasOdds ? Math.round(Math.exp(-aXg) * 1000) / 10 : Math.round(mHcs * 10) / 10;
+          const aCs = hasOdds ? Math.round(Math.exp(-hXg) * 1000) / 10 : Math.round(mAcs * 10) / 10;
+          const dtMon = _isoToDayMon(iso);
+          const scoreStr = String(t[6] || "");
+          if (histFix[hc]) {
+            if (!histFix[hc][gKey]) histFix[hc][gKey] = [];
+            histFix[hc][gKey].push({
+              opp: ac,
+              home: true,
+              dt: dtMon,
+              xg: hXg,
+              cs: hCs,
+              has_odds: hasOdds,
+              model_xg: _r2(mHxg),
+              model_cs: Math.round(mHcs * 10) / 10,
+              score: scoreStr,
+            });
+            sumXg[hc] += hXg;
+            sumCs[hc] += hCs;
+            cnt[hc] += 1;
+          }
+          if (histFix[ac]) {
+            if (!histFix[ac][gKey]) histFix[ac][gKey] = [];
+            histFix[ac][gKey].push({
+              opp: hc,
+              home: false,
+              dt: dtMon,
+              xg: aXg,
+              cs: aCs,
+              has_odds: hasOdds,
+              model_xg: _r2(mAxg),
+              model_cs: Math.round(mAcs * 10) / 10,
+              score: scoreStr,
+            });
+            sumXg[ac] += aXg;
+            sumCs[ac] += aCs;
+            cnt[ac] += 1;
+          }
+        });
+        if (minIsoG) {
+          const d0 = _isoToDayMon(minIsoG);
+          const d1 = _isoToDayMon(maxIsoG || minIsoG);
+          histGwDates[gKey] = minIsoG === maxIsoG ? d0 : `${d0} - ${d1}`;
+        }
+      });
+      teamCodes.forEach(c => {
+        const avgXg = cnt[c] ? sumXg[c] / cnt[c] : 1.4;
+        const avgCs = cnt[c] ? sumCs[c] / cnt[c] : 25.0;
+        Object.values(histFix[c] || {}).forEach(arr => {
+          arr.forEach(e => {
+            e.xg_rel = _r2(e.xg - avgXg);
+            e.cs_rel = Math.round((e.cs - avgCs) * 10) / 10;
+            e.xg_fdr = avgXg > 0 ? _r2(e.xg / avgXg) : 1.0;
+            e.cs_fdr = avgCs > 0 ? _r2(e.cs / avgCs) : 1.0;
+          });
+        });
+      });
+      const histCalendar = {
+        active_gw: calActiveGw,
+        max_gw: calMaxGw,
+        fixtures: histFix,
+        gw_dates: histGwDates,
+      };
+
       const built = {
         season: sKey,
         isCurrent: false,
@@ -2332,6 +2439,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         defaultGw,
         gwMatches,
         gwRatings,
+        calendar: histCalendar,
         lastUpdated: (gwRatings[defaultGw] && gwRatings[defaultGw].as_of) || sKey,
       };
       SEASON_CACHE[sKey] = built;
@@ -2442,8 +2550,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (["xg", "cs"].includes(s.calMetric)) state.calMetric = s.calMetric;
         if (["abs", "rel"].includes(s.calMode)) state.calMode = s.calMode;
         if (["delta", "fdr"].includes(s.calRelMethod)) state.calRelMethod = s.calRelMethod;
-        const minCalGw = CALENDAR.active_gw || 1;
-        const maxCalGw = CALENDAR.max_gw || 38;
+        const restoreCal = sdRestore.calendar || CALENDAR;
+        const minCalGw = restoreCal.active_gw || 1;
+        const maxCalGw = restoreCal.max_gw || 38;
         if (Number.isFinite(Number(s.calStartGw))) {
           state.calStartGw = Math.max(minCalGw, Math.min(maxCalGw, Number(s.calStartGw)));
         }
@@ -2843,14 +2952,17 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     function buildCalTableHTML(metricType) {
-      const start = Math.max(CALENDAR.active_gw || 1, state.calStartGw);
-      const maxGw = CALENDAR.max_gw || 38;
+      const sd = getSeasonData(state.selectedSeason);
+      const cal = sd.calendar || CALENDAR;
+      const calTeams = sd.teams || TEAMS;
+      const start = Math.max(cal.active_gw || 1, state.calStartGw);
+      const maxGw = cal.max_gw || 38;
       const end = Math.max(start, Math.min(maxGw, state.calEndGw));
       const rangeGws = [];
       for (let gw = start; gw <= end; gw++) {
         rangeGws.push(gw);
       }
-      if (!rangeGws.length) return `<div style="color:var(--muted);">No upcoming Gameweeks in range.</div>`;
+      if (!rangeGws.length) return `<div style="color:var(--muted);">No Gameweeks in range.</div>`;
 
       const exclSet = new Set(state.calExcludedGws);
       const gws = rangeGws.filter(gw => !exclSet.has(gw));
@@ -2884,8 +2996,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const isDelta = isRel && !isFdr;
       const isCs = metricType === "cs";
 
-      const rows = TEAMS.map(t => {
-        const tFix = CALENDAR.fixtures[t.code] || {};
+      const rows = calTeams.map(t => {
+        const tFix = cal.fixtures[t.code] || {};
         const cells = {};
         let baseVal = isCs ? 25 : 1.4;
         const firstNonEmpty = Object.values(tFix).find(arr => arr && arr.length > 0);
@@ -2917,12 +3029,15 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             }
             const oppStr = arr.map(f => f.home ? f.opp.toUpperCase() : f.opp.toLowerCase()).join(", ");
             const text = isFdr ? val.toFixed(2) : (isDelta ? fmtCalDelta(val, isCs) : (isCs ? `${val.toFixed(1)}%` : val.toFixed(2)));
-            let tip = "";
+            const tipParts = [];
+            const scoresTxt = arr.map(f => f.score).filter(Boolean).join(", ");
+            if (scoresTxt) tipParts.push(`Score: ${scoresTxt}`);
             if (hasOdds) {
               const modSum = arr.reduce((acc, f) => acc + (isCs ? (f.model_cs ?? f.cs) : (f.model_xg ?? f.xg)), 0);
               const modTxt = isCs ? `${modSum.toFixed(1)}%` : modSum.toFixed(2);
-              tip = `Bookmaker odds (Model: ${modTxt})`;
+              tipParts.push(`Bookmaker odds (Model: ${modTxt})`);
             }
+            const tip = tipParts.join(" · ");
             cells[gw] = { val, text, opp: oppStr, isBgw: false, isDgw, hasOdds, tip };
             sum += val;
             if (isFdr) logSum += Math.log(Math.max(0.05, val));
@@ -2982,7 +3097,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           <button type="button" class="${isFdr ? "active" : ""}" data-cal-rel-method="fdr">Pure FDR</button>
         </div>
       ` : "";
-      const gwDatesMap = CALENDAR.gw_dates || {};
+      const gwDatesMap = cal.gw_dates || {};
       const canHideGw = gws.length > 1;
 
       return `
@@ -3038,8 +3153,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     function renderCalendarTab() {
-      const startMin = CALENDAR.active_gw || 1;
-      const maxGw = CALENDAR.max_gw || 38;
+      const cal = (getSeasonData(state.selectedSeason).calendar) || CALENDAR;
+      const startMin = cal.active_gw || 1;
+      const maxGw = cal.max_gw || 38;
       const curStart = Math.max(startMin, Math.min(maxGw, state.calStartGw));
       const curEnd = Math.max(curStart, Math.min(maxGw, state.calEndGw));
       state.calStartGw = curStart;
@@ -3875,9 +3991,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       else if (state.activeTab === "history") bodyHtml = renderHistoryTab();
       else bodyHtml = renderQuadrantTab();
 
-      const showTopPickers = (state.activeTab === "overview" || state.activeTab === "quadrant");
+      const showSeasonPicker = (state.activeTab === "overview" || state.activeTab === "quadrant" || state.activeTab === "calendar");
+      const showGwPicker = (state.activeTab === "overview" || state.activeTab === "quadrant");
       const sIdx = AVAILABLE_SEASONS.indexOf(state.selectedSeason);
-      const seasonCtrlHtml = (showTopPickers && AVAILABLE_SEASONS.length > 1) ? `
+      const seasonCtrlHtml = (showSeasonPicker && AVAILABLE_SEASONS.length > 1) ? `
         <div class="season-pill-grp" title="Select Season">
           <button type="button" class="gw-step" data-seasonstep="1" ${sIdx < 0 || sIdx >= AVAILABLE_SEASONS.length - 1 ? "disabled" : ""} title="Previous Season">◀</button>
           <select id="sel-tab1-season" class="sel-season-inline">
@@ -3887,7 +4004,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         </div>
       ` : "";
       const gwIdx = sd.gwList.indexOf(String(state.selectedGw));
-      const gwCtrlHtml = showTopPickers ? `
+      const gwCtrlHtml = showGwPicker ? `
         <div class="gw-pill-grp" title="Select Gameweek">
           <button type="button" class="gw-step" data-gwstep="-1" ${gwIdx <= 0 ? "disabled" : ""} title="Previous Gameweek">◀</button>
           <select id="sel-tab1-gw" class="sel-gw-inline">
@@ -3927,6 +4044,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       state.selectedGw = nextSd.defaultGw;
       if (state.hlTeam && !nextSd.teamMap[state.hlTeam]) state.hlTeam = null;
       if (state.quadSelected && !nextSd.teamMap[state.quadSelected]) state.quadSelected = nextSd.teams[0]?.code || null;
+      const nextCal = nextSd.calendar || CALENDAR;
+      const calMin = nextCal.active_gw || 1;
+      const calMax = nextCal.max_gw || 38;
+      const calDefSpan = (typeof window !== "undefined" && window.innerWidth <= 640) ? 5 : 11;
+      state.calStartGw = calMin;
+      state.calEndGw = Math.min(calMax, calMin + calDefSpan);
+      state.calExcludedGws = [];
       render();
     }
 
@@ -4032,8 +4156,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const calShift = e.target.closest("[data-cal-shift]");
       if (calShift) {
         const dir = Number(calShift.dataset.calShift);
-        const minGw = CALENDAR.active_gw || 1;
-        const maxGw = CALENDAR.max_gw || 38;
+        const cal = (getSeasonData(state.selectedSeason).calendar) || CALENDAR;
+        const minGw = cal.active_gw || 1;
+        const maxGw = cal.max_gw || 38;
         const curS = Math.max(minGw, Math.min(maxGw, Number(state.calStartGw || minGw)));
         const curE = Math.max(curS, Math.min(maxGw, Number(state.calEndGw || maxGw)));
         if (dir < 0 && curS > minGw) {
@@ -4376,7 +4501,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       if (nowMob !== lastIsMob) {
         lastIsMob = nowMob;
         const defSpan = nowMob ? 6 : 12;
-        state.calEndGw = Math.min(CALENDAR.max_gw || 38, state.calStartGw + defSpan - 1);
+        const cal = (getSeasonData(state.selectedSeason).calendar) || CALENDAR;
+        state.calEndGw = Math.min(cal.max_gw || 38, state.calStartGw + defSpan - 1);
         if (state.activeTab === "calendar") { render(); return; }
       }
       updateFrameHeight();
