@@ -641,11 +641,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
     gap: 8px 14px;
-    align-items: center;
+    align-items: stretch;
   }
   .flt-box {
     display: flex;
     flex-direction: column;
+    justify-content: space-between;
     gap: 3px;
     background: var(--card-2);
     border: 1px solid var(--border);
@@ -666,21 +667,74 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     accent-color: var(--primary);
     cursor: pointer;
     height: 16px;
+    margin: 0;
   }
-  .price-pair {
+  .price-dual-wrap {
+    position: relative;
+    height: 16px;
+    width: 100%;
     display: flex;
     align-items: center;
-    gap: 6px;
   }
-  .price-pair input[type="number"] {
-    width: 66px;
-    padding: 3px 6px;
-    font-size: 11.5px;
-    border-radius: 6px;
-    border: 1px solid var(--border);
-    background: var(--card);
-    color: var(--text);
-    font-weight: 700;
+  .price-rail {
+    position: relative;
+    width: 100%;
+    height: 4px;
+    background: #d1d5db;
+    border-radius: 999px;
+  }
+  .price-fill {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: var(--primary);
+    border-radius: 999px;
+  }
+  .price-dual-input {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 16px;
+    margin: 0;
+    -webkit-appearance: none;
+    appearance: none;
+    background: transparent;
+    pointer-events: none;
+  }
+  .price-dual-input:focus { outline: none; }
+  .price-dual-input::-webkit-slider-runnable-track {
+    height: 4px;
+    background: transparent;
+    border: none;
+  }
+  .price-dual-input::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    pointer-events: auto;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--primary);
+    border: 2px solid #ffffff;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.32);
+    margin-top: -5px;
+    cursor: pointer;
+  }
+  .price-dual-input::-moz-range-track {
+    height: 4px;
+    background: transparent;
+    border: none;
+  }
+  .price-dual-input::-moz-range-thumb {
+    pointer-events: auto;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--primary);
+    border: 2px solid #ffffff;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.32);
+    cursor: pointer;
   }
 
   /* Chart Card */
@@ -1661,7 +1715,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             </div>
           </div>
 
-          ${ui.showMore ? `
+          ${ui.showMore ? (() => {
+            const cSpan = Math.max(0.5, COST_MAX - COST_MIN);
+            const pLeft = Math.max(0, Math.min(100, ((ui.costMin - COST_MIN) / cSpan) * 100));
+            const pRight = Math.max(pLeft, Math.min(100, ((ui.costMax - COST_MIN) / cSpan) * 100));
+            const minOnTop = ui.costMin >= COST_MAX - 0.5;
+            return `
             <div class="more-box">
               <div class="ppos-row">
                 <span class="lbl" style="margin-right:4px;">Role:</span>
@@ -1670,13 +1729,21 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 ${SORTED_PPOS.map(pp =>
                   `<button type="button" class="ppos-pill ${ui.selPpos.includes(pp) ? "active" : ""}" data-ppos="${esc(pp)}">${esc(pp)}</button>`
                 ).join("")}
-                ${ui.scope === "all" ? `
-                  <div class="seg" style="margin-left:auto;" title="Filter by share of PL minutes">
-                    <button type="button" class="${ui.origin === "all" ? "active" : ""}" data-origin="all">All</button>
-                    <button type="button" class="${ui.origin === "pl50" ? "active" : ""}" data-origin="pl50">PL ≥50%</button>
-                    <button type="button" class="${ui.origin === "other50" ? "active" : ""}" data-origin="other50">Other</button>
+                <div style="margin-left:auto;display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px;">
+                  ${ui.scope === "all" ? `
+                    <div class="seg" title="Filter by share of PL minutes">
+                      <button type="button" class="${ui.origin === "all" ? "active" : ""}" data-origin="all">All</button>
+                      <button type="button" class="${ui.origin === "pl50" ? "active" : ""}" data-origin="pl50">PL ≥50%</button>
+                      <button type="button" class="${ui.origin === "other50" ? "active" : ""}" data-origin="other50">Other</button>
+                    </div>
+                  ` : ""}
+                  <div class="seg" title="Chart player labels">
+                    <button type="button" class="${ui.labelMode === "smart" ? "active" : ""}" data-lblmode="smart">Smart</button>
+                    <button type="button" class="${ui.labelMode === "top" ? "active" : ""}" data-lblmode="top">Top</button>
+                    <button type="button" class="${ui.labelMode === "all" ? "active" : ""}" data-lblmode="all">All</button>
                   </div>
-                ` : ""}
+                  <button type="button" class="ppos-pill" id="btn-reset-flt">Reset All</button>
+                </div>
               </div>
               <div class="sliders-grid">
                 <div class="flt-box">
@@ -1692,21 +1759,19 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   <input type="range" class="flt-range" id="rng-min-own" min="0" max="50" step="1" value="${ui.minOwn100k}" />
                 </div>
                 <div class="flt-box">
-                  <div class="flt-top"><span>Price Range (£m)</span><span><button type="button" class="ppos-pill" id="btn-reset-flt">Reset All</button></span></div>
-                  <div class="price-pair">
-                    <input type="number" id="inp-cmin" min="${COST_MIN}" max="${COST_MAX}" step="0.5" value="${ui.costMin.toFixed(1)}" />
-                    <span class="c-muted">–</span>
-                    <input type="number" id="inp-cmax" min="${COST_MIN}" max="${COST_MAX}" step="0.5" value="${ui.costMax.toFixed(1)}" />
-                    <div class="seg" style="margin-left:auto;">
-                      <button type="button" class="${ui.labelMode === "smart" ? "active" : ""}" data-lblmode="smart">Smart</button>
-                      <button type="button" class="${ui.labelMode === "top" ? "active" : ""}" data-lblmode="top">Top</button>
-                      <button type="button" class="${ui.labelMode === "all" ? "active" : ""}" data-lblmode="all">All</button>
+                  <div class="flt-top"><span>Price Range</span><b class="tabular" id="lbl-price">£${ui.costMin.toFixed(1)}m – £${ui.costMax.toFixed(1)}m</b></div>
+                  <div class="price-dual-wrap">
+                    <div class="price-rail">
+                      <div class="price-fill" id="price-fill" style="left:${pLeft.toFixed(2)}%;width:${Math.max(0, pRight - pLeft).toFixed(2)}%;"></div>
                     </div>
+                    <input type="range" class="price-dual-input" id="rng-cmin" min="${COST_MIN}" max="${COST_MAX}" step="0.5" value="${ui.costMin.toFixed(1)}" style="z-index:${minOnTop ? 4 : 3};" />
+                    <input type="range" class="price-dual-input" id="rng-cmax" min="${COST_MIN}" max="${COST_MAX}" step="0.5" value="${ui.costMax.toFixed(1)}" style="z-index:${minOnTop ? 3 : 4};" />
                   </div>
                 </div>
               </div>
             </div>
-          ` : ""}
+          `;
+          })() : ""}
         </section>
 
         <section class="card chart-card" id="chart-card-sec">
@@ -1893,10 +1958,48 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         });
         rOwn.addEventListener("change", () => { ui.minOwn100k = Number(rOwn.value); render(); });
       }
-      const cMin = document.getElementById("inp-cmin");
-      const cMax = document.getElementById("inp-cmax");
-      if (cMin) cMin.addEventListener("change", () => { ui.costMin = Number(cMin.value) || COST_MIN; render(); });
-      if (cMax) cMax.addEventListener("change", () => { ui.costMax = Number(cMax.value) || COST_MAX; render(); });
+      const rCmin = document.getElementById("rng-cmin");
+      const rCmax = document.getElementById("rng-cmax");
+      const syncPriceUI = (movedMin) => {
+        if (!rCmin || !rCmax) return;
+        let sv = Number(rCmin.value);
+        let ev = Number(rCmax.value);
+        if (sv > ev) {
+          if (movedMin) { sv = ev; rCmin.value = sv.toFixed(1); }
+          else { ev = sv; rCmax.value = ev.toFixed(1); }
+        }
+        const lbl = document.getElementById("lbl-price");
+        if (lbl) lbl.textContent = `£${sv.toFixed(1)}m – £${ev.toFixed(1)}m`;
+        const fill = document.getElementById("price-fill");
+        const cSpan = Math.max(0.5, COST_MAX - COST_MIN);
+        if (fill) {
+          const pL = Math.max(0, Math.min(100, ((sv - COST_MIN) / cSpan) * 100));
+          const pR = Math.max(pL, Math.min(100, ((ev - COST_MIN) / cSpan) * 100));
+          fill.style.left = pL.toFixed(2) + "%";
+          fill.style.width = Math.max(0, pR - pL).toFixed(2) + "%";
+        }
+        const minTop = sv >= COST_MAX - 0.5;
+        rCmin.style.zIndex = minTop ? "4" : "3";
+        rCmax.style.zIndex = minTop ? "3" : "4";
+      };
+      if (rCmin) {
+        rCmin.addEventListener("input", () => syncPriceUI(true));
+        rCmin.addEventListener("change", () => {
+          syncPriceUI(true);
+          ui.costMin = Number(rCmin.value);
+          ui.costMax = Number(rCmax.value);
+          render();
+        });
+      }
+      if (rCmax) {
+        rCmax.addEventListener("input", () => syncPriceUI(false));
+        rCmax.addEventListener("change", () => {
+          syncPriceUI(false);
+          ui.costMin = Number(rCmin.value);
+          ui.costMax = Number(rCmax.value);
+          render();
+        });
+      }
       document.querySelectorAll("[data-lblmode]").forEach(b => b.addEventListener("click", () => {
         ui.labelMode = b.dataset.lblmode;
         render();
