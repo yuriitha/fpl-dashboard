@@ -1808,7 +1808,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 </div>
               </div>
             </td>
-            <td class="num hide-sm">${rateHTML(p.hr)}</td>
+            <td class="ctr hide-sm">${rateHTML(p.hr)}</td>
             <td class="ctr">
               <span class="fc-pill tabular ${fc.cls}">${fc.valStr} <span style="opacity:0.78;font-weight:600">· ${fc.label}</span></span>
             </td>
@@ -1851,7 +1851,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           ${thSort("name", "Player")}
           <th class="ctr hide-sm">24h Trend</th>
           ${thSort("pcp", "Progress", "ctr")}
-          ${thSort("hr", "Per hr", "num hide-sm")}
+          ${thSort("hr", "Per hr", "ctr hide-sm")}
           ${thSort("pp1", "Forecast", "ctr")}
           ${thSort("in24", "In 24", "num hide-md")}
           ${thSort("out24", "Out 24", "num hide-md")}
