@@ -834,6 +834,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .kpi-sub {
     font-size: 11px;
     color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .c-green { color: var(--green); }
   .c-red { color: var(--red); }
@@ -851,6 +854,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     gap: 8px;
   }
   .ctrl-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .mob-flex-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -1122,7 +1131,17 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 8px;
+  }
+  .act-ctrl-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .act-sel {
+    max-width: 240px;
+    min-width: 165px;
   }
   .chip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .cmp-chip {
@@ -1181,8 +1200,32 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
     .kpi-card { padding: 8px 10px; }
     .kpi-val { font-size: 17.5px; }
+    .kpi-sub { font-size: 10.2px; }
+    .toolbar { padding: 8px 9px; gap: 6px; }
+    .ctrl-group { width: 100%; gap: 5px; }
+    .mob-grid-3 { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; width: 100%; }
+    .mob-grid-4 { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; width: 100%; }
+    .mob-grid-5 { display: grid !important; grid-template-columns: repeat(5, minmax(0, 1fr)) !important; width: 100%; }
+    .mob-grid-3 .pill-btn, .mob-grid-4 .pill-btn, .mob-grid-5 .pill-btn {
+      width: 100%;
+      text-align: center;
+      padding: 6px 3px;
+      font-size: 11px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .mob-flex-row { display: flex; flex-wrap: nowrap; width: 100%; gap: 5px; align-items: center; }
+    .mob-flex-row .pill-btn { flex: 1; text-align: center; padding: 6px 4px; font-size: 11px; }
+    .mob-flex-row .sel { flex: 0 0 auto; padding: 5px 7px; font-size: 11.5px; }
+    .mob-flex-row .inp-search { min-width: 0; flex: 1; width: auto; }
+    .chart-card { padding: 10px; gap: 10px; }
+    .chart-head { flex-direction: column; align-items: stretch; gap: 7px; }
+    .chip-row { width: 100%; }
+    .act-sel { flex: 1 1 150px; max-width: 100%; }
+    .act-ctrl-bar { width: 100%; flex-direction: column; align-items: stretch; gap: 6px; }
+    .act-spacer { display: none; }
     .hide-sm { display: none !important; }
-    .inp-search { min-width: 135px; flex: 1; }
+    .inp-search { min-width: 0; width: 100%; flex: 1 1 100%; }
     .hist-cols { grid-template-columns: 1fr; }
     table.tr-tbl td, table.tr-tbl th { padding: 7px 6px; font-size: 12px; }
     .prog-wrap { min-width: 78px; }
@@ -1639,27 +1682,27 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           <div class="card kpi-card clickable ${ui.dir === "risers" ? "active-kpi" : ""}" data-kpi-dir="risers">
             <div class="kpi-lbl"><span>Likely Rises Tonight</span><span>▲</span></div>
             <div class="kpi-val c-green tabular">${risesTonight}</div>
-            <div class="kpi-sub">Near or above +100% threshold</div>
+            <div class="kpi-sub">Target ≥ +100%</div>
           </div>
           <div class="card kpi-card clickable ${ui.dir === "fallers" ? "active-kpi" : ""}" data-kpi-dir="fallers">
             <div class="kpi-lbl"><span>Likely Falls Tonight</span><span>▼</span></div>
             <div class="kpi-val c-red tabular">${fallsTonight}</div>
-            <div class="kpi-sub">Near or below -100% threshold</div>
+            <div class="kpi-sub">Target ≤ -100%</div>
           </div>
           <div class="card kpi-card clickable ${ui.dir === "locked" ? "active-kpi" : ""}" data-kpi-dir="locked">
             <div class="kpi-lbl"><span>Price Locked</span></div>
             <div class="kpi-val c-amber tabular">${lockedCount}</div>
-            <div class="kpi-sub">Protected until flag clears</div>
+            <div class="kpi-sub">Protected until unlock</div>
           </div>
           <div class="card kpi-card">
             <div class="kpi-lbl"><span>Next Price Change</span></div>
             <div class="kpi-val c-primary tabular" id="countdown-val">${nextPriceWindowText()}</div>
-            <div class="kpi-sub">${PLAYERS.length} players tracked · GW${DATA.current_gw || "-"}</div>
+            <div class="kpi-sub">${PLAYERS.length} tracked · GW${DATA.current_gw || "-"}</div>
           </div>
         </div>
 
         <div class="card toolbar">
-          <div class="ctrl-group">
+          <div class="ctrl-group mob-grid-5">
             <button type="button" class="pill-btn ${ui.dir === "all" ? "active" : ""}" data-dir="all">All</button>
             <button type="button" class="pill-btn green ${ui.dir === "risers" ? "active" : ""}" data-dir="risers">Risers ▲</button>
             <button type="button" class="pill-btn red ${ui.dir === "fallers" ? "active" : ""}" data-dir="fallers">Fallers ▼</button>
@@ -1667,12 +1710,16 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             <button type="button" class="pill-btn ${ui.dir === "locked" ? "active" : ""}" data-dir="locked">Locked</button>
           </div>
           <div class="ctrl-group">
-            ${["ALL","GK","DEF","MID","FW"].map(pos => `<button type="button" class="pill-btn ${ui.pos === pos ? "active" : ""}" data-pos="${pos}">${pos === "ALL" ? "All Pos" : pos}</button>`).join("")}
-            <select class="sel" id="team-sel">
-              <option value="ALL">All Teams</option>
-              ${teamOpts}
-            </select>
-            <input type="text" class="inp inp-search" id="pc-search" placeholder="Search player or club..." value="${esc(ui.search)}" />
+            <div class="ctrl-group mob-grid-5">
+              ${["ALL","GK","DEF","MID","FW"].map(pos => `<button type="button" class="pill-btn ${ui.pos === pos ? "active" : ""}" data-pos="${pos}">${pos === "ALL" ? "All Pos" : pos}</button>`).join("")}
+            </div>
+            <div class="mob-flex-row">
+              <select class="sel" id="team-sel">
+                <option value="ALL">All Teams</option>
+                ${teamOpts}
+              </select>
+              <input type="text" class="inp inp-search" id="pc-search" placeholder="Search player or club..." value="${esc(ui.search)}" />
+            </div>
           </div>
         </div>
 
@@ -1740,12 +1787,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           <div class="card kpi-card">
             <div class="kpi-lbl"><span>Near Price Rise</span><span>▲</span></div>
             <div class="kpi-val c-green tabular">${nearRise}</div>
-            <div class="kpi-sub">Progress ≥ +75% or Forecast ≥ +90%</div>
+            <div class="kpi-sub">Prog ≥ +75% · Fcst ≥ +90%</div>
           </div>
           <div class="card kpi-card">
             <div class="kpi-lbl"><span>Near Price Fall</span><span>▼</span></div>
             <div class="kpi-val c-red tabular">${nearFall}</div>
-            <div class="kpi-sub">Progress ≤ -75% or Forecast ≤ -90%</div>
+            <div class="kpi-sub">Prog ≤ -75% · Fcst ≤ -90%</div>
           </div>
         </div>
 
@@ -1896,16 +1943,18 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       return `
         <div class="card toolbar">
-          <div class="ctrl-group">
-            <button type="button" class="pill-btn ${ui.histView === "daily" ? "active" : ""}" data-hview="daily">Daily Log (${daily.length})</button>
+          <div class="ctrl-group mob-grid-3">
+            <button type="button" class="pill-btn ${ui.histView === "daily" ? "active" : ""}" data-hview="daily">Daily (${daily.length})</button>
             <button type="button" class="pill-btn ${ui.histView === "gw" ? "active" : ""}" data-hview="gw">GW Movers</button>
-            ${gwSelectHtml}
-            <button type="button" class="pill-btn ${ui.histView === "season" ? "active" : ""}" data-hview="season">Season Movers (${seasonMovers.length})</button>
+            <button type="button" class="pill-btn ${ui.histView === "season" ? "active" : ""}" data-hview="season">Season (${seasonMovers.length})</button>
           </div>
           <div class="ctrl-group">
-            <button type="button" class="pill-btn ${ui.histDir === "all" ? "active" : ""}" data-hdir="all">All</button>
-            <button type="button" class="pill-btn green ${ui.histDir === "rises" ? "active" : ""}" data-hdir="rises">Rises ▲</button>
-            <button type="button" class="pill-btn red ${ui.histDir === "falls" ? "active" : ""}" data-hdir="falls">Falls ▼</button>
+            <div class="mob-flex-row">
+              ${gwSelectHtml}
+              <button type="button" class="pill-btn ${ui.histDir === "all" ? "active" : ""}" data-hdir="all">All</button>
+              <button type="button" class="pill-btn green ${ui.histDir === "rises" ? "active" : ""}" data-hdir="rises">Rises ▲</button>
+              <button type="button" class="pill-btn red ${ui.histDir === "falls" ? "active" : ""}" data-hdir="falls">Falls ▼</button>
+            </div>
             <input type="text" class="inp inp-search" id="hist-search" placeholder="Search player or club..." value="${esc(ui.histSearch)}" />
           </div>
         </div>
@@ -2191,17 +2240,21 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           <div class="chart-head">
             <div class="chip-row">
               ${chipsHtml}
-              <select class="sel" id="act-add-player" style="max-width:250px;">
-                <option value="">${selIds.length < 10 ? `+ Compare player (${selIds.length}/10)` : "Max 10 players selected"}</option>
+              <select class="sel act-sel" id="act-add-player">
+                <option value="">${selIds.length < 10 ? `+ Compare (${selIds.length}/10)` : "Max 10 players"}</option>
                 ${playerSelectOpts}
               </select>
             </div>
-            <div class="ctrl-group">
-              <button type="button" class="pill-btn ${ui.actMode === "fine15" ? "active" : ""}" data-amode="fine15">15m Flow</button>
-              <button type="button" class="pill-btn ${ui.actMode === "hourly" ? "active" : ""}" data-amode="hourly">Hourly Flow</button>
-              <button type="button" class="pill-btn ${ui.actMode === "cumulative" ? "active" : ""}" data-amode="cumulative">Cumulative / Net</button>
-              <span style="width:4px;"></span>
-              ${winButtons}
+            <div class="act-ctrl-bar">
+              <div class="ctrl-group mob-grid-3">
+                <button type="button" class="pill-btn ${ui.actMode === "fine15" ? "active" : ""}" data-amode="fine15">15m Flow</button>
+                <button type="button" class="pill-btn ${ui.actMode === "hourly" ? "active" : ""}" data-amode="hourly">Hourly Flow</button>
+                <button type="button" class="pill-btn ${ui.actMode === "cumulative" ? "active" : ""}" data-amode="cumulative">Cumulative<span class="hide-sm"> / Net</span></button>
+              </div>
+              <span class="act-spacer" style="width:2px;"></span>
+              <div class="ctrl-group mob-grid-4">
+                ${winButtons}
+              </div>
             </div>
           </div>
 
@@ -2234,13 +2287,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         </div>
 
         <div class="card toolbar">
-          <div class="ctrl-group">
+          <div class="ctrl-group mob-grid-4">
             <button type="button" class="pill-btn green ${ui.leadTab === "in24" ? "active" : ""}" data-ltab="in24">Top In 24h</button>
             <button type="button" class="pill-btn red ${ui.leadTab === "out24" ? "active" : ""}" data-ltab="out24">Top Out 24h</button>
             <button type="button" class="pill-btn ${ui.leadTab === "netIn" ? "active" : ""}" data-ltab="netIn">Net Gainers</button>
             <button type="button" class="pill-btn ${ui.leadTab === "netOut" ? "active" : ""}" data-ltab="netOut">Net Losers</button>
           </div>
-          <div class="ctrl-group">
+          <div class="mob-flex-row">
             <select class="sel" id="act-team-sel">
               <option value="ALL">All Teams</option>
               ${teamOpts}
