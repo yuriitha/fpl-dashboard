@@ -1506,22 +1506,82 @@ HTML_TEMPLATE = r"""<!doctype html>
   }
 
   /* ── Fixture Exposure tab styles ─────────────────────────────── */
-  .fix-ctrl-stack { display: flex; flex-direction: column; gap: 10px; }
-  .fix-gw-row {
-    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-    padding-top: 8px; border-top: 1px solid var(--border);
+  .fix-ctrl-stack { display: flex; flex-direction: column; gap: 7px; }
+  .fix-top-row {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 6px; flex-wrap: wrap;
   }
-  .fix-gw-pick { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); font-weight: 700; }
-  .fix-gw-sel {
-    border: 1px solid var(--border); background: var(--card-2); color: var(--text);
-    border-radius: 8px; padding: 4px 8px; font-size: 12px; font-weight: 700; cursor: pointer;
-    font-family: inherit;
+  .fix-horizon-row {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 6px 10px; flex-wrap: wrap;
+    padding-top: 7px; border-top: 1px solid var(--border);
   }
-  .fix-gw-chips { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+  .fix-range-wrap {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--card-2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 3px 8px;
+  }
+  .fix-step {
+    padding: 2px 6px; font-size: 10.5px; font-weight: 700; flex-shrink: 0;
+    border-radius: 6px; border: 1px solid var(--border);
+    background: var(--card); color: var(--text); cursor: pointer; line-height: 1.25;
+  }
+  .fix-step:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
+  .fix-step:disabled { opacity: 0.35; cursor: default; }
+  .fix-range-lbl { font-size: 11px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+  .fix-range-box {
+    position: relative; width: 165px; height: 20px;
+    display: flex; align-items: center; touch-action: none;
+  }
+  .fix-range-rail {
+    position: absolute; left: 0; right: 0; height: 4px;
+    border-radius: 999px; background: var(--border);
+  }
+  .fix-range-fill {
+    position: absolute; height: 4px; border-radius: 999px;
+    background: var(--primary); pointer-events: none;
+  }
+  .fix-range-input {
+    position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+    margin: 0; background: none; pointer-events: none;
+    -webkit-appearance: none; appearance: none;
+  }
+  .fix-range-input::-webkit-slider-runnable-track { background: transparent; border: none; }
+  .fix-range-input::-moz-range-track { background: transparent; border: none; }
+  .fix-range-input::-webkit-slider-thumb {
+    -webkit-appearance: none; pointer-events: auto;
+    width: 14px; height: 14px; border-radius: 50%;
+    background: var(--primary); border: 2px solid var(--card);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.22); cursor: grab;
+  }
+  .fix-range-input::-webkit-slider-thumb:hover,
+  .fix-range-input::-webkit-slider-thumb:active { box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.22); }
+  .fix-range-input::-webkit-slider-thumb:active { cursor: grabbing; transform: scale(1.06); }
+  .fix-range-input::-moz-range-thumb {
+    pointer-events: auto; width: 14px; height: 14px; border-radius: 50%;
+    background: var(--primary); border: 2px solid var(--card);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.22); cursor: grab;
+  }
+  .fix-range-input::-moz-range-thumb:hover,
+  .fix-range-input::-moz-range-thumb:active { box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.22); }
+  .fix-range-input::-moz-range-thumb:active { cursor: grabbing; transform: scale(1.06); }
+  .fix-range-val {
+    font-size: 11px; font-weight: 800; color: var(--primary);
+    font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 74px; text-align: right;
+  }
+
+  .fix-gw-chips {
+    display: flex; flex-wrap: wrap; gap: 4px; align-items: center;
+    padding-top: 6px; border-top: 1px dashed var(--border);
+  }
+  .fix-ex-lbl {
+    font-size: 10.5px; font-weight: 700; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.03em; margin-right: 2px;
+  }
   .fix-gw-chip {
-    display: inline-flex; align-items: center; gap: 3px;
+    display: inline-flex; align-items: center; gap: 2px;
     border: 1px solid var(--border); background: var(--card-2); color: var(--text);
-    border-radius: 7px; padding: 3px 8px; font-size: 11px; font-weight: 700; cursor: pointer;
+    border-radius: 6px; padding: 2px 7px; font-size: 10.5px; font-weight: 700; cursor: pointer;
     transition: all 0.14s ease;
   }
   .fix-gw-chip:hover { border-color: var(--primary); }
@@ -1530,87 +1590,94 @@ HTML_TEMPLATE = r"""<!doctype html>
   }
   .fix-reset-btn {
     border: 1px dashed var(--border); background: transparent; color: var(--primary);
-    border-radius: 7px; padding: 3px 8px; font-size: 11px; font-weight: 700; cursor: pointer;
+    border-radius: 6px; padding: 2px 7px; font-size: 10.5px; font-weight: 700; cursor: pointer;
   }
   .fix-reset-btn:hover { background: var(--primary-soft); }
 
-  .fix-chart-card { padding: 12px 14px; }
+  .fix-chart-body { padding: 10px 12px; }
   .fix-quad-wrap { position: relative; width: 100%; overflow: visible; }
-  .fix-quad-svg { width: 100%; height: auto; display: block; overflow: visible; }
-  .fq-node { cursor: pointer; transition: opacity 0.15s ease; }
-  .fq-node:hover .fq-ring { stroke-width: 2.6; }
-  .fq-ring { transition: all 0.15s ease; }
+  .fix-quad-svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  .fq-node { cursor: pointer; }
 
   .fix-insp-card {
-    margin-top: 10px; padding: 10px 12px; border-radius: 10px;
+    margin-top: 8px; padding: 8px 10px; border-radius: 9px;
     border: 1px solid var(--border); background: var(--card-2);
   }
   .fix-insp-top {
     display: flex; align-items: center; justify-content: space-between;
-    gap: 10px; flex-wrap: wrap; margin-bottom: 8px;
+    gap: 6px 10px; flex-wrap: wrap; margin-bottom: 6px;
   }
-  .fix-insp-club { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 800; }
-  .fix-insp-stats { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; font-weight: 700; }
-  .fix-run-pills { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+  .fix-insp-club { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 800; }
+  .fix-insp-stats { display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 11.5px; font-weight: 700; }
+  .fix-run-pills { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 7px; }
   .fix-run-pill {
     display: inline-flex; align-items: center; gap: 4px;
-    padding: 3px 7px; border-radius: 7px; font-size: 11px; font-weight: 700;
+    padding: 2px 6px; border-radius: 6px; font-size: 10.5px; font-weight: 700;
     border: 1px solid var(--border); background: var(--card);
   }
   .fix-run-pill.ease-hi { border-color: rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.10); color: var(--green); }
   .fix-run-pill.ease-lo { border-color: rgba(244, 63, 94, 0.40); background: rgba(244, 63, 94, 0.08); color: var(--red); }
 
-  .fix-bars-list { display: flex; flex-direction: column; gap: 6px; }
+  .fix-bars-list { display: flex; flex-direction: column; gap: 5px; }
   .fix-bar-item {
-    border: 1px solid var(--border); border-radius: 10px; background: var(--card-2);
-    padding: 8px 10px; cursor: pointer; transition: border-color 0.14s ease;
+    border: 1px solid var(--border); border-radius: 9px; background: var(--card-2);
+    padding: 7px 10px; cursor: pointer; transition: border-color 0.14s ease;
   }
   .fix-bar-item:hover, .fix-bar-item.active { border-color: var(--primary); }
   .fix-bar-main {
     display: grid;
-    grid-template-columns: 28px 92px 84px minmax(110px, 1fr) minmax(130px, 1.3fr) 68px;
+    grid-template-columns: 26px 86px 80px minmax(110px, 1fr) minmax(130px, 1.3fr) 64px;
     align-items: center;
     gap: 8px;
   }
-  .fix-rank { font-size: 11.5px; font-weight: 800; color: var(--muted); text-align: center; }
-  .fix-club-id { display: flex; align-items: center; gap: 6px; min-width: 0; font-weight: 800; font-size: 12.5px; }
+  .fix-rank { font-size: 11px; font-weight: 800; color: var(--muted); text-align: center; }
+  .fix-club-id { display: flex; align-items: center; gap: 6px; min-width: 0; font-weight: 800; font-size: 12px; }
   .fix-cal-pill {
     display: inline-flex; align-items: center; justify-content: center;
-    padding: 3px 7px; border-radius: 7px; font-size: 11.5px; font-weight: 800;
+    padding: 2.5px 6px; border-radius: 6px; font-size: 11px; font-weight: 800;
     background: var(--card); border: 1px solid var(--border); white-space: nowrap;
   }
   .fix-cal-pill.ease-hi { background: rgba(16, 185, 129, 0.13); border-color: rgba(16, 185, 129, 0.35); color: var(--green); }
   .fix-cal-pill.ease-lo { background: rgba(244, 63, 94, 0.11); border-color: rgba(244, 63, 94, 0.32); color: var(--red); }
   .fix-mini-run { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; min-width: 0; }
   .fix-mini-tag {
-    font-size: 10.2px; font-weight: 700; padding: 1.5px 5px; border-radius: 5px;
+    font-size: 10px; font-weight: 700; padding: 1.5px 5px; border-radius: 5px;
     background: var(--card); border: 1px solid var(--border); color: var(--muted); white-space: nowrap;
   }
   .fix-mini-tag.ease-hi { color: var(--green); border-color: rgba(16, 185, 129, 0.35); }
   .fix-mini-tag.ease-lo { color: var(--red); border-color: rgba(244, 63, 94, 0.35); }
   .fix-dual-bars { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-  .fix-bline { display: flex; align-items: center; gap: 6px; font-size: 10.8px; font-weight: 700; }
-  .fix-blbl { width: 32px; color: var(--muted); font-size: 10px; text-align: right; flex-shrink: 0; }
-  .fix-btrack { flex: 1; height: 7px; border-radius: 99px; background: var(--card); border: 1px solid var(--border); overflow: hidden; min-width: 36px; }
+  .fix-bline { display: flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 700; }
+  .fix-blbl { width: 30px; color: var(--muted); font-size: 9.8px; text-align: right; flex-shrink: 0; }
+  .fix-btrack { flex: 1; height: 6.5px; border-radius: 99px; background: var(--card); border: 1px solid var(--border); overflow: hidden; min-width: 36px; }
   .fix-bfill-you { height: 100%; border-radius: 99px; background: var(--primary); }
   .fix-bfill-bench { height: 100%; border-radius: 99px; background: var(--muted); opacity: 0.68; }
-  .fix-bval { width: 34px; text-align: right; font-size: 11px; flex-shrink: 0; }
-  .fix-bar-det { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+  .fix-bval { width: 32px; text-align: right; font-size: 10.8px; flex-shrink: 0; }
+  .fix-bar-det { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--border); }
 
   @media (max-width: 640px) {
-    .fix-chart-card { padding: 9px 10px; }
-    .fix-bar-item { padding: 7px 8px; }
+    .fix-chart-body { padding: 8px 8px; }
+    .fix-top-row .ctrl-label { display: none; }
+    .fix-top-row .seg button { padding: 3px 7px; font-size: 10.3px; }
+    .fix-range-wrap { width: 100%; justify-content: space-between; padding: 3px 7px; }
+    .fix-range-lbl { display: none; }
+    .fix-range-box { flex: 1; width: auto; min-width: 110px; }
+    .fix-range-val { min-width: 68px; font-size: 10.5px; }
+    .fix-insp-card { padding: 7px 8px; }
+    .fix-insp-club { font-size: 12px; }
+    .fix-insp-stats { font-size: 10.8px; gap: 5px; }
+    .fix-run-pill { font-size: 10px; padding: 2px 5px; }
+    .fix-bar-item { padding: 6px 8px; }
     .fix-bar-main {
-      grid-template-columns: 22px 68px 72px minmax(0, 1fr) 56px;
+      grid-template-columns: 20px 64px 70px minmax(0, 1fr) 54px;
       gap: 5px;
     }
     .fix-mini-run { display: none; }
-    .fix-club-id { font-size: 11.5px; gap: 4px; }
-    .fix-cal-pill { font-size: 10.5px; padding: 2px 5px; }
-    .fix-blbl { width: 26px; font-size: 9.5px; }
-    .fix-bval { width: 28px; font-size: 10.2px; }
-    .fix-gw-chip { padding: 2.5px 6px; font-size: 10.2px; }
-    .fix-gw-sel { padding: 3px 6px; font-size: 11px; }
+    .fix-club-id { font-size: 11px; gap: 4px; }
+    .fix-cal-pill { font-size: 10.2px; padding: 2px 5px; }
+    .fix-blbl { width: 24px; font-size: 9.2px; }
+    .fix-bval { width: 27px; font-size: 10px; }
+    .fix-gw-chip { padding: 2px 5.5px; font-size: 10px; }
   }
 </style>
 </head>
@@ -2832,8 +2899,14 @@ HTML_TEMPLATE = r"""<!doctype html>
 
     function renderFixtureQuadSVG(ctx, meta, selectedCode) {
       const rows = ctx.rows;
-      const W = 860, H = 430;
-      const PL = 56, PR = 28, PT = 30, PB = 48;
+      const isMob = (window.innerWidth || 390) <= 640;
+      const winW = window.innerWidth || 390;
+      const W = isMob ? Math.max(330, Math.round(winW - 26)) : 880;
+      const H = isMob ? 420 : 540;
+      const PL = isMob ? 34 : 52;
+      const PR = isMob ? 8 : 20;
+      const PT = isMob ? 10 : 18;
+      const PB = isMob ? 20 : 38;
       const PW = W - PL - PR;
       const PH = H - PT - PB;
 
@@ -2863,96 +2936,112 @@ HTML_TEMPLATE = r"""<!doctype html>
       const midX = sx(ctx.avgCal);
       const midY = sy(ctx.avgY);
 
-      const xTicks = 5;
+      const xTicks = isMob ? 4 : 5;
       let gridHtml = "";
       for (let i = 0; i <= xTicks; i++) {
         const v = xMin + ((xMax - xMin) * i) / xTicks;
         const px = sx(v);
-        gridHtml += `<line x1="${px.toFixed(1)}" y1="${PT}" x2="${px.toFixed(1)}" y2="${PT + PH}" stroke="var(--border)" stroke-width="1" stroke-opacity="0.55" />`;
-        gridHtml += `<text x="${px.toFixed(1)}" y="${H - 22}" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--muted)">${fmtCalVal(v, ctx.isAtk, ctx.isFdr)}</text>`;
+        gridHtml += `<line x1="${px.toFixed(1)}" y1="${PT}" x2="${px.toFixed(1)}" y2="${PT + PH}" stroke="currentColor" stroke-opacity="0.07" />`;
+        gridHtml += `<text x="${px.toFixed(1)}" y="${PT + PH + (isMob ? 12 : 15)}" text-anchor="middle" font-size="${isMob ? 9.2 : 10.5}" font-weight="600" fill="var(--muted)">${fmtCalVal(v, ctx.isAtk, ctx.isFdr)}</text>`;
       }
       const yTicks = 4;
       for (let i = 0; i <= yTicks; i++) {
         const v = yMin + ((yMax - yMin) * i) / yTicks;
         const py = sy(v);
-        gridHtml += `<line x1="${PL}" y1="${py.toFixed(1)}" x2="${PL + PW}" y2="${py.toFixed(1)}" stroke="var(--border)" stroke-width="1" stroke-opacity="0.55" />`;
+        gridHtml += `<line x1="${PL}" y1="${py.toFixed(1)}" x2="${PL + PW}" y2="${py.toFixed(1)}" stroke="currentColor" stroke-opacity="0.07" />`;
         const lbl = hasTeam ? fmtSignedDec(v, 2) : v.toFixed(2);
-        gridHtml += `<text x="${PL - 8}" y="${(py + 3.5).toFixed(1)}" text-anchor="end" font-size="10.5" font-weight="700" fill="var(--muted)">${lbl}</text>`;
+        gridHtml += `<text x="${PL - (isMob ? 4 : 7)}" y="${(py + 3.5).toFixed(1)}" text-anchor="end" font-size="${isMob ? 9.2 : 10.5}" font-weight="600" fill="var(--muted)">${lbl}</text>`;
       }
 
-      // Deterministic slight de-overlap so crests never completely stack at identical coords
-      const placed = [];
-      const nodesData = [...rows]
+      // Iterative collision avoidance matching league_dashboard.py #quad-svg
+      const crestSize = isMob ? 24 : 27;
+      const half = crestSize / 2;
+      const minDist = isMob ? 24 : 28;
+      const nodes = [...rows]
         .sort((a, b) => (a.code === selectedCode ? 1 : (b.code === selectedCode ? -1 : a.calScore - b.calScore)))
         .map(r => {
-          let px = sx(r.calScore);
-          let py = sy(r.yVal);
-          for (let attempt = 0; attempt < 8; attempt++) {
-            const clash = placed.some(q => Math.hypot(q.px - px, q.py - py) < 22);
-            if (!clash) break;
-            const ang = (attempt * 1.15) + (r.code.charCodeAt(0) % 5);
-            const rad = 8 + attempt * 3;
-            px = Math.max(PL + 16, Math.min(PL + PW - 16, sx(r.calScore) + Math.cos(ang) * rad));
-            py = Math.max(PT + 16, Math.min(PT + PH - 18, sy(r.yVal) + Math.sin(ang) * rad));
-          }
-          placed.push({ px, py });
-          return { r, px, py };
+          const tx = sx(r.calScore);
+          const ty = sy(r.yVal);
+          return { r, tx, ty, cx: tx, cy: ty };
         });
 
-      const q1Label = hasTeam ? "Overweight + Easy Cal" : `High ${meta.short} + Easy`;
-      const q2Label = hasTeam ? "Target / Under-owned + Easy" : `Low ${meta.short} + Easy`;
-      const q3Label = hasTeam ? "Low Backing + Tough Cal" : `Low ${meta.short} + Tough`;
-      const q4Label = hasTeam ? "Overexposed + Tough Cal" : `High ${meta.short} + Tough`;
+      const minX = PL + half + 2, maxX = PL + PW - half - 2;
+      const minY = PT + half + 2, maxY = PT + PH - half - 2;
+      for (let iter = 0; iter < 40; iter++) {
+        for (let i = 0; i < nodes.length; i++) {
+          for (let j = i + 1; j < nodes.length; j++) {
+            const a = nodes[i], b = nodes[j];
+            const dx = b.cx - a.cx, dy = b.cy - a.cy;
+            const d = Math.hypot(dx, dy) || 0.1;
+            if (d < minDist) {
+              const push = (minDist - d) * 0.5;
+              const ux = dx / d, uy = dy / d;
+              a.cx -= ux * push; a.cy -= uy * push;
+              b.cx += ux * push; b.cy += uy * push;
+            }
+          }
+          nodes[i].cx += (nodes[i].tx - nodes[i].cx) * 0.04;
+          nodes[i].cy += (nodes[i].ty - nodes[i].cy) * 0.04;
+          nodes[i].cx = Math.max(minX, Math.min(maxX, nodes[i].cx));
+          nodes[i].cy = Math.max(minY, Math.min(maxY, nodes[i].cy));
+        }
+      }
 
-      const nodesHtml = nodesData.map(({ r, px, py }) => {
+      const q1Label = hasTeam ? "Overweight · Easy" : `High ${meta.short} · Easy`;
+      const q2Label = hasTeam ? "Target · Easy" : `Low ${meta.short} · Easy`;
+      const q3Label = hasTeam ? "Low · Tough" : `Low ${meta.short} · Tough`;
+      const q4Label = hasTeam ? "Overexposed · Tough" : `High ${meta.short} · Tough`;
+
+      const nodesHtml = nodes.map(({ r, tx, ty, cx, cy }) => {
         const logo = (TEAMS[r.code] && TEAMS[r.code].logo) || "";
         const isSel = (r.code === selectedCode);
-        const rad = isSel ? 16 : 13;
-        const imgSz = isSel ? 24 : 20;
-        let ringColor = "#64748b";
-        if (r.calScore >= ctx.avgCal && r.yVal <= ctx.avgY && hasTeam) ringColor = "#10b981"; // target + easy
-        else if (r.calScore >= ctx.avgCal && r.yVal > ctx.avgY) ringColor = "#0284c7"; // backed + easy
-        else if (r.calScore < ctx.avgCal && r.yVal > ctx.avgY && hasTeam) ringColor = "#f43f5e"; // overexposed + tough
+        const moved = Math.hypot(cx - tx, cy - ty) > 4;
+        const c = (TEAMS[r.code] && (ui.isLight ? TEAMS[r.code].color_light : TEAMS[r.code].color_dark)) || "#0284c7";
         const tip = `${r.name}: ${fmtCalVal(r.calScore, ctx.isAtk, ctx.isFdr)} ${calUnitShort(ctx.isAtk, ctx.isFdr)} · You ${r.you.toFixed(2)} vs ${meta.short} ${r.bench.toFixed(2)}${hasTeam ? ` (Δ ${fmtSignedDec(r.delta, 2)})` : ""}`;
         return `
-          <g class="fq-node" data-fqclub="${esc(r.code)}" transform="translate(${px.toFixed(1)},${py.toFixed(1)})">
+          <g class="fq-node" data-fqclub="${esc(r.code)}">
             <title>${esc(tip)}</title>
-            ${isSel ? `<circle r="${rad + 4}" fill="none" stroke="var(--primary)" stroke-width="2.2" stroke-opacity="0.85" />` : ""}
-            <circle class="fq-ring" r="${rad}" fill="var(--card)" stroke="${ringColor}" stroke-width="${isSel ? 2.4 : 1.7}" />
-            ${logo ? `<image href="${esc(logo)}" x="${(-imgSz / 2).toFixed(1)}" y="${(-imgSz / 2).toFixed(1)}" width="${imgSz}" height="${imgSz}" />` : ""}
-            <text y="${rad + 10}" text-anchor="middle" font-size="9.5" font-weight="800" fill="${isSel ? "var(--primary)" : "var(--text)"}">${esc(r.code)}</text>
+            ${moved ? `<line x1="${tx.toFixed(1)}" y1="${ty.toFixed(1)}" x2="${cx.toFixed(1)}" y2="${cy.toFixed(1)}" stroke="var(--muted)" stroke-opacity="0.30" stroke-width="1" /><circle cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="2" fill="${esc(c)}" opacity="0.7" />` : ""}
+            ${isSel ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(half + 4).toFixed(1)}" fill="rgba(2, 132, 199, 0.14)" stroke="var(--primary)" stroke-width="2.2" />` : ""}
+            <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(half + 3).toFixed(1)}" fill="transparent" />
+            ${logo
+              ? `<image href="${esc(logo)}" x="${(cx - half).toFixed(1)}" y="${(cy - half).toFixed(1)}" width="${crestSize}" height="${crestSize}" preserveAspectRatio="xMidYMid meet" />`
+              : `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(half - 2).toFixed(1)}" fill="${esc(c)}" stroke="var(--card)" stroke-width="1.5" /><text x="${cx.toFixed(1)}" y="${(cy + 3.5).toFixed(1)}" text-anchor="middle" fill="var(--text)" font-size="9.5" font-weight="800">${esc(r.code)}</text>`}
           </g>
         `;
       }).join("");
 
-      const xTitle = `${ui.fixGroup === "atk" ? "Attacking" : "Defensive"} Calendar Ease (${calUnitShort(ctx.isAtk, ctx.isFdr)}) · Harder ← → Easier`;
-      const yTitle = hasTeam ? `Your Exposure Δ vs ${meta.short}` : `${meta.short} Exposure (${ctx.effectiveMode === "eo" ? "EO" : "Squad"})`;
+      const xTitleDesk = `${ui.fixGroup === "atk" ? "Attacking" : "Defensive"} Calendar Ease (${calUnitShort(ctx.isAtk, ctx.isFdr)}) · Easier →`;
+      const yTitleDesk = hasTeam ? `Exposure Δ vs ${meta.short}` : `${meta.short} Exposure (${ctx.effectiveMode === "eo" ? "EO" : "Squad"})`;
 
       return `
-        <div class="fix-quad-wrap">
-          <svg class="fix-quad-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Fixture Exposure Quadrant">
+        <div class="fix-quad-wrap" style="height:${H}px;">
+          <svg class="fix-quad-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Fixture Exposure Quadrant">
             <!-- Quadrant subtle tints -->
             <rect x="${midX.toFixed(1)}" y="${PT}" width="${Math.max(0, PL + PW - midX).toFixed(1)}" height="${Math.max(0, midY - PT).toFixed(1)}" fill="rgba(2,132,199,0.06)" />
             <rect x="${midX.toFixed(1)}" y="${midY.toFixed(1)}" width="${Math.max(0, PL + PW - midX).toFixed(1)}" height="${Math.max(0, PT + PH - midY).toFixed(1)}" fill="rgba(16,185,129,0.08)" />
-            <rect x="${PL}" y="${PT}" width="${Math.max(0, midX - PL).toFixed(1)}" height="${Math.max(0, midY - PT).toFixed(1)}" fill="rgba(244,63,94,0.06)" />
+            <rect x="${PL}" y="${PT}" width="${Math.max(0, midX - PL).toFixed(1)}" height="${Math.max(0, midY - PT).toFixed(1)}" fill="rgba(244,63,94,0.065)" />
             <rect x="${PL}" y="${midY.toFixed(1)}" width="${Math.max(0, midX - PL).toFixed(1)}" height="${Math.max(0, PT + PH - midY).toFixed(1)}" fill="rgba(100,116,139,0.03)" />
 
             <rect x="${PL}" y="${PT}" width="${PW}" height="${PH}" fill="none" stroke="var(--border)" stroke-width="1" />
             ${gridHtml}
 
             <!-- Reference lines -->
-            <line x1="${midX.toFixed(1)}" y1="${PT}" x2="${midX.toFixed(1)}" y2="${PT + PH}" stroke="var(--primary)" stroke-width="1.3" stroke-dasharray="5 4" stroke-opacity="0.65" />
-            <line x1="${PL}" y1="${midY.toFixed(1)}" x2="${PL + PW}" y2="${midY.toFixed(1)}" stroke="var(--muted)" stroke-width="1.3" stroke-dasharray="5 4" stroke-opacity="0.7" />
+            <line x1="${midX.toFixed(1)}" y1="${PT}" x2="${midX.toFixed(1)}" y2="${PT + PH}" stroke="var(--muted)" stroke-width="1.2" stroke-dasharray="4 4" stroke-opacity="0.45" />
+            <line x1="${PL}" y1="${midY.toFixed(1)}" x2="${PL + PW}" y2="${midY.toFixed(1)}" stroke="var(--muted)" stroke-width="1.2" stroke-dasharray="4 4" stroke-opacity="0.45" />
 
-            <!-- Quadrant labels -->
-            <text x="${PL + PW - 8}" y="${PT + 15}" text-anchor="end" font-size="10.5" font-weight="800" fill="var(--primary)" fill-opacity="0.85">${esc(q1Label)}</text>
-            <text x="${PL + PW - 8}" y="${PT + PH - 8}" text-anchor="end" font-size="10.5" font-weight="800" fill="var(--green)" fill-opacity="0.9">${esc(q2Label)}</text>
-            <text x="${PL + 8}" y="${PT + PH - 8}" text-anchor="start" font-size="10.5" font-weight="800" fill="var(--muted)" fill-opacity="0.85">${esc(q3Label)}</text>
-            <text x="${PL + 8}" y="${PT + 15}" text-anchor="start" font-size="10.5" font-weight="800" fill="var(--red)" fill-opacity="0.85">${esc(q4Label)}</text>
+            <!-- Quadrant corner labels -->
+            <text x="${PL + PW - 8}" y="${PT + 15}" text-anchor="end" font-size="${isMob ? 10 : 11.5}" font-weight="800" fill="var(--primary)" fill-opacity="0.88">${esc(q1Label)}</text>
+            <text x="${PL + PW - 8}" y="${PT + PH - 7}" text-anchor="end" font-size="${isMob ? 10 : 11.5}" font-weight="800" fill="var(--green)" fill-opacity="0.92">${esc(q2Label)}</text>
+            <text x="${PL + 8}" y="${PT + PH - 7}" text-anchor="start" font-size="${isMob ? 10 : 11.5}" font-weight="800" fill="var(--muted)" fill-opacity="0.85">${esc(q3Label)}</text>
+            <text x="${PL + 8}" y="${PT + 15}" text-anchor="start" font-size="${isMob ? 10 : 11.5}" font-weight="800" fill="var(--red)" fill-opacity="0.88">${esc(q4Label)}</text>
 
             <!-- Axis titles -->
-            <text x="${(PL + PW / 2).toFixed(1)}" y="${H - 5}" text-anchor="middle" font-size="11.5" font-weight="800" fill="var(--text)">${esc(xTitle)}</text>
-            <text x="15" y="${(PT + PH / 2).toFixed(1)}" text-anchor="middle" font-size="11.5" font-weight="800" fill="var(--text)" transform="rotate(-90 15 ${(PT + PH / 2).toFixed(1)})">${esc(yTitle)}</text>
+            ${isMob
+              ? `<text x="${(PL + 10).toFixed(1)}" y="${(PT + PH / 2).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--muted)" fill-opacity="0.85" transform="rotate(-90 ${PL + 10} ${(PT + PH / 2).toFixed(1)})">${esc(hasTeam ? "Δ vs " + meta.short : meta.short)} →</text>
+                 <text x="${(PL + PW / 2).toFixed(1)}" y="${PT + PH - 5}" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--muted)" fill-opacity="0.85">${esc(calUnitShort(ctx.isAtk, ctx.isFdr))} →</text>`
+              : `<text x="${(PL + PW / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="11" font-weight="700" fill="var(--muted)">${esc(xTitleDesk)}</text>
+                 <text x="14" y="${(PT + PH / 2).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" fill="var(--muted)" transform="rotate(-90 14 ${(PT + PH / 2).toFixed(1)})">${esc(yTitleDesk)}</text>`}
 
             ${nodesHtml}
           </svg>
@@ -3035,14 +3124,10 @@ HTML_TEMPLATE = r"""<!doctype html>
       const isP8 = (span === 8);
       const isPRest = (ctx.endGw === ctx.maxGw && span > 8);
 
-      let startOpts = "";
-      let endOpts = "";
-      for (let g = ctx.minGw; g <= ctx.maxGw; g++) {
-        startOpts += `<option value="${g}" ${g === ctx.startGw ? "selected" : ""}>GW ${g}</option>`;
-        if (g >= ctx.startGw) {
-          endOpts += `<option value="${g}" ${g === ctx.endGw ? "selected" : ""}>GW ${g}</option>`;
-        }
-      }
+      const totSpan = Math.max(1, ctx.maxGw - ctx.minGw);
+      const leftPct = ((ctx.startGw - ctx.minGw) / totSpan) * 100;
+      const rightPct = ((ctx.endGw - ctx.minGw) / totSpan) * 100;
+      const rangeTxt = ctx.startGw === ctx.endGw ? `GW${ctx.startGw}` : `GW${ctx.startGw} – GW${ctx.endGw}`;
 
       const gwChipsHtml = ctx.rangeGws.map(g => {
         const isEx = ctx.excludedSet.has(g);
@@ -3128,24 +3213,26 @@ HTML_TEMPLATE = r"""<!doctype html>
         return html;
       }).join("");
 
+      const hdrTitle = `${ctx.isAtk ? "Attack" : "Defense"} · GW${ctx.startGw}–GW${ctx.endGw} (${ctx.activeGws.length} GWs)`;
+      const hdrSub = ui.fixView === "quad" ? "Click crest to inspect" : "Easiest → Hardest · Click to expand";
+
       return `
         ${renderToolbarHtml(meta)}
         <div class="card toolbar">
           <div class="fix-ctrl-stack">
-            <div class="ctrl-row">
+            <div class="fix-top-row">
               <div class="ctrl-group">
                 <span class="ctrl-label">Group</span>
                 <div class="seg">
                   <button type="button" class="${ctx.isAtk ? "active" : ""}" data-fgrp="atk">Attack (MID+FWD)</button>
                   <button type="button" class="${!ctx.isAtk ? "active" : ""}" data-fgrp="def">Defense (DEF+GK)</button>
                 </div>
-                <div class="seg">
-                  <button type="button" class="${!ctx.isFdr ? "active" : ""}" data-fmet="abs">Absolute (${ctx.isAtk ? "xG" : "CS%"})</button>
-                  <button type="button" class="${ctx.isFdr ? "active" : ""}" data-fmet="fdr">Pure FDR</button>
-                </div>
               </div>
               <div class="ctrl-group">
-                <span class="ctrl-label">Chart</span>
+                <div class="seg">
+                  <button type="button" class="${!ctx.isFdr ? "active" : ""}" data-fmet="abs">Abs (${ctx.isAtk ? "xG" : "CS%"})</button>
+                  <button type="button" class="${ctx.isFdr ? "active" : ""}" data-fmet="fdr">Pure FDR</button>
+                </div>
                 <div class="seg">
                   <button type="button" class="${ui.fixView === "quad" ? "active" : ""}" data-fview="quad">Quadrant</button>
                   <button type="button" class="${ui.fixView === "bars" ? "active" : ""}" data-fview="bars">Ranked Bars</button>
@@ -3153,39 +3240,53 @@ HTML_TEMPLATE = r"""<!doctype html>
               </div>
             </div>
 
-            <div class="fix-gw-row">
-              <span class="ctrl-label">Horizon</span>
-              <div class="seg">
-                <button type="button" class="${isP4 ? "active" : ""}" data-fpreset="4">4 GWs</button>
-                <button type="button" class="${isP6 ? "active" : ""}" data-fpreset="6">6 GWs</button>
-                <button type="button" class="${isP8 ? "active" : ""}" data-fpreset="8">8 GWs</button>
-                <button type="button" class="${isPRest ? "active" : ""}" data-fpreset="rest">Rest</button>
+            <div class="fix-horizon-row">
+              <div class="ctrl-group">
+                <span class="ctrl-label">Horizon</span>
+                <div class="seg">
+                  <button type="button" class="${isP4 ? "active" : ""}" data-fpreset="4">4</button>
+                  <button type="button" class="${isP6 ? "active" : ""}" data-fpreset="6">6</button>
+                  <button type="button" class="${isP8 ? "active" : ""}" data-fpreset="8">8</button>
+                  <button type="button" class="${isPRest ? "active" : ""}" data-fpreset="rest">Rest</button>
+                </div>
               </div>
-              <label class="fix-gw-pick">From <select class="fix-gw-sel" id="sel-fstart">${startOpts}</select></label>
-              <label class="fix-gw-pick">To <select class="fix-gw-sel" id="sel-fend">${endOpts}</select></label>
+              <div class="fix-range-wrap" id="fix-range-wrap" data-min="${ctx.minGw}" data-max="${ctx.maxGw}">
+                <span class="fix-range-lbl">Gameweeks</span>
+                <button type="button" class="fix-step" data-fshift="-1" ${ctx.startGw <= ctx.minGw ? "disabled" : ""} title="Shift window 1 GW earlier">◀</button>
+                <div class="fix-range-box">
+                  <div class="fix-range-rail"></div>
+                  <div class="fix-range-fill" id="fix-range-fill" style="left:${leftPct.toFixed(2)}%;width:${Math.max(0, rightPct - leftPct).toFixed(2)}%;"></div>
+                  <input type="range" id="rng-fix-start" class="fix-range-input" min="${ctx.minGw}" max="${ctx.maxGw}" step="1" value="${ctx.startGw}" aria-label="Start Gameweek" style="z-index:${ctx.startGw >= ctx.maxGw ? 4 : 3};" />
+                  <input type="range" id="rng-fix-end" class="fix-range-input" min="${ctx.minGw}" max="${ctx.maxGw}" step="1" value="${ctx.endGw}" aria-label="End Gameweek" style="z-index:${ctx.startGw >= ctx.maxGw ? 3 : 4};" />
+                </div>
+                <button type="button" class="fix-step" data-fshift="1" ${ctx.endGw >= ctx.maxGw ? "disabled" : ""} title="Shift window 1 GW later">▶</button>
+                <span class="fix-range-val" id="fix-range-val">${rangeTxt}</span>
+              </div>
             </div>
 
             <div class="fix-gw-chips">
-              <span class="ctrl-label" style="margin-right:2px;">Exclude GWs:</span>
+              <span class="fix-ex-lbl">Exclude:</span>
               ${gwChipsHtml}
               ${resetExHtml}
             </div>
           </div>
         </div>
 
-        <div class="card fix-chart-card">
-          <div class="section-hdr" style="padding:0 0 8px 0;margin-bottom:8px;border-bottom:1px solid var(--border);">
-            <span>${esc(groupTitle)} vs Calendar Ease · GW${ctx.startGw}–GW${ctx.endGw} (${ctx.activeGws.length} GWs)</span>
-            <span class="tabular">${ui.fixView === "quad" ? "Click any crest to inspect" : "Sorted Easiest → Hardest · Click row to expand"}</span>
+        <div class="card tbl-card">
+          <div class="section-hdr">
+            <span>${esc(hdrTitle)}</span>
+            <span class="tabular">${esc(hdrSub)}</span>
           </div>
-          ${ui.fixView === "quad" ? renderFixtureQuadSVG(ctx, meta, selectedCode) : renderFixtureRankedBars(ctx, meta)}
-          ${inspHtml}
+          <div class="fix-chart-body">
+            ${ui.fixView === "quad" ? renderFixtureQuadSVG(ctx, meta, selectedCode) : renderFixtureRankedBars(ctx, meta)}
+            ${inspHtml}
+          </div>
         </div>
 
         <div class="card tbl-card">
           <div class="section-hdr">
-            <span>Fixture Exposure Summary · ${esc(groupTitle)}</span>
-            <span class="tabular">${esc(unitLbl)} · Click any club for players &amp; run</span>
+            <span>Fixture Exposure · ${esc(ctx.isAtk ? "Attack" : "Defense")}</span>
+            <span class="tabular">${esc(unitLbl)} · Click club to expand</span>
           </div>
           <div class="tbl-wrap">
             <table class="tr-tbl club-tbl">
@@ -3376,25 +3477,61 @@ HTML_TEMPLATE = r"""<!doctype html>
           render();
         });
       });
-      const selFStart = document.getElementById("sel-fstart");
-      if (selFStart) {
-        selFStart.addEventListener("change", () => {
+      document.querySelectorAll("[data-fshift]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const delta = parseInt(btn.dataset.fshift, 10) || 0;
           const maxGw = Math.max(1, Number(FIX_CAL.max_gw || 38));
           const span = Math.max(0, ui.fixEndGw - ui.fixStartGw);
-          ui.fixStartGw = Math.max(1, Math.min(maxGw, parseInt(selFStart.value, 10) || ui.fixStartGw));
-          ui.fixEndGw = Math.min(maxGw, Math.max(ui.fixStartGw, ui.fixStartGw + span));
+          let ns = ui.fixStartGw + delta;
+          let ne = ui.fixEndGw + delta;
+          if (ns < 1) { ns = 1; ne = Math.min(maxGw, ns + span); }
+          if (ne > maxGw) { ne = maxGw; ns = Math.max(1, ne - span); }
+          ui.fixStartGw = ns;
+          ui.fixEndGw = ne;
           saveUi();
           render();
         });
-      }
-      const selFEnd = document.getElementById("sel-fend");
-      if (selFEnd) {
-        selFEnd.addEventListener("change", () => {
-          const maxGw = Math.max(1, Number(FIX_CAL.max_gw || 38));
-          ui.fixEndGw = Math.max(ui.fixStartGw, Math.min(maxGw, parseInt(selFEnd.value, 10) || ui.fixEndGw));
+      });
+      const rngStart = document.getElementById("rng-fix-start");
+      const rngEnd = document.getElementById("rng-fix-end");
+      const rngWrap = document.getElementById("fix-range-wrap");
+      if (rngStart && rngEnd && rngWrap) {
+        const minG = parseInt(rngWrap.dataset.min, 10) || 1;
+        const maxG = parseInt(rngWrap.dataset.max, 10) || 38;
+        const fillEl = document.getElementById("fix-range-fill");
+        const valEl = document.getElementById("fix-range-val");
+        const syncSlider = (changedStart) => {
+          let sv = parseInt(rngStart.value, 10) || minG;
+          let ev = parseInt(rngEnd.value, 10) || maxG;
+          if (sv > ev) {
+            if (changedStart) { ev = sv; rngEnd.value = String(ev); }
+            else { sv = ev; rngStart.value = String(sv); }
+          }
+          rngStart.style.zIndex = (sv >= maxG) ? "4" : "3";
+          rngEnd.style.zIndex = (sv >= maxG) ? "3" : "4";
+          const tot = Math.max(1, maxG - minG);
+          const lp = ((sv - minG) / tot) * 100;
+          const rp = ((ev - minG) / tot) * 100;
+          if (fillEl) {
+            fillEl.style.left = lp.toFixed(2) + "%";
+            fillEl.style.width = Math.max(0, rp - lp).toFixed(2) + "%";
+          }
+          if (valEl) {
+            valEl.textContent = sv === ev ? `GW${sv}` : `GW${sv} – GW${ev}`;
+          }
+          return [sv, ev];
+        };
+        rngStart.addEventListener("input", () => syncSlider(true));
+        rngEnd.addEventListener("input", () => syncSlider(false));
+        const commitSlider = (changedStart) => {
+          const [sv, ev] = syncSlider(changedStart);
+          ui.fixStartGw = sv;
+          ui.fixEndGw = ev;
           saveUi();
           render();
-        });
+        };
+        rngStart.addEventListener("change", () => commitSlider(true));
+        rngEnd.addEventListener("change", () => commitSlider(false));
       }
       document.querySelectorAll("[data-fex-gw]").forEach(btn => {
         btn.addEventListener("click", () => {
@@ -3580,7 +3717,19 @@ HTML_TEMPLATE = r"""<!doctype html>
       if (stApp) pObs.observe(stApp, { attributes: true, attributeFilter: ["class", "style"] });
     } catch (_) {}
     setInterval(() => applyTheme(true), 1200);
-    window.addEventListener("resize", () => updateFrameHeight());
+    let _lastWinW = window.innerWidth || 0;
+    let _resizeTid = null;
+    window.addEventListener("resize", () => {
+      updateFrameHeight();
+      if (TAB === "fixtures" && ui.fixView === "quad") {
+        const w = window.innerWidth || 0;
+        if (Math.abs(w - _lastWinW) > 20) {
+          _lastWinW = w;
+          clearTimeout(_resizeTid);
+          _resizeTid = setTimeout(() => render(), 120);
+        }
+      }
+    });
     render();
   </script>
 </body>
