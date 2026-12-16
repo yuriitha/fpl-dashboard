@@ -245,6 +245,7 @@ _PAGE_ICONS = [
     ("UCL_Defensive_Stats", "uefa"),
     ("UCL_GK_Stats", "uefa"),
     ("UCL_Players_Form", "uefa"),
+    ("UCL_Transfer_Room", "uefa"),
     ("Premier_League", "eng"),
     ("Championship", "eng"),
     ("League_One", "eng"),

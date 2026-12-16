@@ -1,0 +1,2586 @@
+import importlib
+import json
+import math
+import os
+import re
+import sys
+from datetime import datetime, timezone
+
+import pandas as pd
+import requests
+import streamlit as st
+import streamlit.components.v1 as components
+
+st.set_page_config(
+    page_title="UCL Transfer Room",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+
+_ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _ROOT_DIR not in sys.path:
+    sys.path.insert(0, _ROOT_DIR)
+
+import sidebar_icons
+
+if "UCL_Transfer_Room" not in getattr(sidebar_icons, "_SIDEBAR_ICONS_CSS", ""):
+    importlib.reload(sidebar_icons)
+sidebar_icons.inject_sidebar_icons()
+
+API_BASE = os.getenv("FANTASY_API_BASE", "http://198.244.151.163:8000")
+LOCAL_STREAMLIT_DIR = "/opt/streamlit"
+UEFA_ICON_URI = f"data:image/png;base64,{sidebar_icons._UEFA_MASK_B64}"
+
+TABS = [
+    ("prices", "Price Forecast"),
+    ("myteam", "My Team"),
+    ("history", "Price History"),
+    ("activity", "Transfer Activity"),
+]
+TAB_KEYS = [t[0] for t in TABS]
+
+POS_NORM = {"GK": "GK", "GKP": "GK", "DEF": "DEF", "MID": "MID", "FW": "FWD", "FWD": "FWD"}
+
+
+def _inject_page_chrome_css() -> None:
+    st.markdown(
+        """
+    <style>
+        :root {
+            --tr-card: #ffffff;
+            --tr-card-2: #f8fafc;
+            --tr-border: rgba(15, 23, 42, 0.11);
+            --tr-text: #0f172a;
+            --tr-muted: #64748b;
+            --tr-primary: #0284c7;
+            --tr-primary-fg: #ffffff;
+            --tr-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+        }
+        html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
+            overscroll-behavior: none !important;
+        }
+        [data-testid="stHeaderActionElements"], a.header-anchor {
+            display: none !important;
+        }
+        .block-container,
+        [data-testid="stMainBlockContainer"] {
+            padding-top: 3.4rem !important;
+            padding-bottom: 1rem !important;
+            padding-left: 1.5rem !important;
+            padding-right: 1.5rem !important;
+            max-width: 100% !important;
+        }
+        @media (min-width: 641px) {
+            header[data-testid="stHeader"] {
+                background: transparent !important;
+                height: 2.5rem !important;
+                pointer-events: none !important;
+            }
+            header[data-testid="stHeader"] button,
+            header[data-testid="stHeader"] a,
+            [data-testid="stToolbar"],
+            [data-testid="stSidebarCollapsedControl"] {
+                pointer-events: auto !important;
+            }
+            .block-container,
+            [data-testid="stMainBlockContainer"] {
+                padding-top: 2.8rem !important;
+            }
+        }
+        @media (max-width: 640px) {
+            .block-container,
+            [data-testid="stMainBlockContainer"] {
+                padding-top: 3.4rem !important;
+                padding-left: 0.35rem !important;
+                padding-right: 0.35rem !important;
+            }
+        }
+        iframe[title="st.iframe"] {
+            width: 100% !important;
+            border: none !important;
+            background: transparent !important;
+        }
+        div[data-testid="stElementContainer"]:has(iframe[title="st.iframe"]) {
+            margin-top: -0.35rem !important;
+        }
+
+        /* Unified header bar matching FPL Transfer Room / Main Hub / Matrix / Stats */
+        .fpl-unified-nav {
+            max-width: 1560px;
+            margin: 0 auto 8px auto;
+            background: var(--tr-card);
+            border: 1px solid var(--tr-border);
+            border-radius: 12px;
+            box-shadow: var(--tr-shadow);
+            padding: 8px 14px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 6px 14px;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+            font-variant-numeric: tabular-nums;
+        }
+        .fpl-nav-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .fpl-pl-emblem {
+            width: 24px;
+            height: 24px;
+            display: inline-block;
+            background-color: var(--tr-text);
+            -webkit-mask-size: contain;
+            mask-size: contain;
+            -webkit-mask-repeat: no-repeat;
+            mask-repeat: no-repeat;
+            -webkit-mask-position: center;
+            mask-position: center;
+            flex-shrink: 0;
+        }
+        .fpl-nav-title {
+            font-size: 16.5px;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            color: var(--tr-text);
+            line-height: 1.2;
+        }
+        .fpl-nav-pill {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 999px;
+            background: var(--tr-card-2);
+            border: 1px solid var(--tr-border);
+            color: var(--tr-muted);
+            line-height: 1.3;
+        }
+        .fpl-upd-meta {
+            font-size: 11.5px;
+            color: var(--tr-muted);
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        .fpl-upd-meta b {
+            color: var(--tr-text);
+            font-weight: 700;
+        }
+
+        /* Unified Tabs Bar */
+        .st-key-utr_nav_bar {
+            background: var(--tr-card) !important;
+            border: 1px solid var(--tr-border) !important;
+            border-radius: 12px !important;
+            box-shadow: var(--tr-shadow) !important;
+            padding: 7px 12px !important;
+            max-width: 1560px !important;
+            margin: 0 auto 6px auto !important;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif !important;
+        }
+        .st-key-utr_nav_bar [data-testid="stVerticalBlock"] {
+            gap: 0 !important;
+        }
+        .st-key-utr_tabs_row [data-testid="stHorizontalBlock"] {
+            display: inline-flex !important;
+            width: auto !important;
+            flex-wrap: nowrap !important;
+            align-items: center !important;
+            background: var(--tr-card-2) !important;
+            border: 1px solid var(--tr-border) !important;
+            border-radius: 10px !important;
+            padding: 3px !important;
+            gap: 3px !important;
+        }
+        .st-key-utr_tabs_row [data-testid="stColumn"] {
+            width: auto !important;
+            flex: 0 0 auto !important;
+            min-width: 0 !important;
+        }
+        .st-key-utr_tabs_row button {
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            text-align: center !important;
+            border: none !important;
+            border-radius: 7.5px !important;
+            padding: 0 14px !important;
+            min-height: 30px !important;
+            height: 30px !important;
+            line-height: 1.3 !important;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif !important;
+            font-size: 12.6px !important;
+            font-weight: 800 !important;
+            white-space: nowrap !important;
+            transition: all 0.14s ease !important;
+            box-shadow: none !important;
+        }
+        .st-key-utr_tabs_row button > div,
+        .st-key-utr_tabs_row button [data-testid="stMarkdownContainer"] {
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            line-height: 1.3 !important;
+            overflow: visible !important;
+        }
+        .st-key-utr_tabs_row button[kind="secondary"],
+        .st-key-utr_tabs_row [data-testid="stBaseButton-secondary"] {
+            border: none !important;
+            background: transparent !important;
+            color: var(--tr-muted) !important;
+        }
+        .st-key-utr_tabs_row button[kind="secondary"]:hover,
+        .st-key-utr_tabs_row [data-testid="stBaseButton-secondary"]:hover {
+            color: var(--tr-text) !important;
+            border: none !important;
+            background: transparent !important;
+        }
+        .st-key-utr_tabs_row button[kind="primary"],
+        .st-key-utr_tabs_row [data-testid="stBaseButton-primary"] {
+            background: var(--tr-primary) !important;
+            color: var(--tr-primary-fg) !important;
+            border: none !important;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14) !important;
+        }
+        .st-key-utr_tabs_row button[kind="primary"] p,
+        .st-key-utr_tabs_row button[kind="primary"] span,
+        .st-key-utr_tabs_row [data-testid="stBaseButton-primary"] p,
+        .st-key-utr_tabs_row [data-testid="stBaseButton-primary"] span {
+            color: var(--tr-primary-fg) !important;
+        }
+        .st-key-utr_tabs_row button p {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif !important;
+            font-size: 12.6px !important;
+            font-weight: 800 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            line-height: 1.3 !important;
+            overflow: visible !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+        }
+        .st-key-utr_nav_bar [data-testid="stElementContainer"] {
+            margin: 0 !important;
+        }
+        .st-key-utr_nav_bar [data-testid="stMarkdownContainer"],
+        .st-key-utr_nav_bar [data-testid="stMarkdownContainer"] p {
+            margin: 0 !important;
+            padding: 0 !important;
+            line-height: 1.4 !important;
+        }
+
+        /* My Team GUID / URL form card */
+        .st-key-utr_myteam_bar {
+            max-width: 1560px !important;
+            margin: 0 auto 6px auto !important;
+        }
+        .st-key-utr_myteam_bar [data-testid="stForm"] {
+            background: var(--tr-card) !important;
+            border: 1px solid var(--tr-border) !important;
+            border-radius: 12px !important;
+            box-shadow: var(--tr-shadow) !important;
+            padding: 8px 12px !important;
+        }
+        .st-key-utr_myteam_bar [data-testid="stHorizontalBlock"] {
+            align-items: center !important;
+            gap: 8px !important;
+        }
+        .st-key-utr_myteam_bar [data-testid="stTextInputRootElement"],
+        .st-key-utr_myteam_bar [data-testid="stTextInputRootElement"] > div,
+        .st-key-utr_myteam_bar [data-baseweb="input"],
+        .st-key-utr_myteam_bar [data-baseweb="base-input"] {
+            background: var(--tr-card-2) !important;
+            border: 1px solid var(--tr-border) !important;
+            border-radius: 8px !important;
+            box-shadow: none !important;
+            outline: none !important;
+        }
+        .st-key-utr_myteam_bar [data-testid="stTextInputRootElement"]:focus-within,
+        .st-key-utr_myteam_bar [data-baseweb="input"]:focus-within {
+            border-color: var(--tr-primary) !important;
+            box-shadow: 0 0 0 1px var(--tr-primary) !important;
+        }
+        .st-key-utr_myteam_bar [data-testid="stTextInputRootElement"] > div:focus-within,
+        .st-key-utr_myteam_bar [data-baseweb="base-input"]:focus-within {
+            border-color: transparent !important;
+            box-shadow: none !important;
+        }
+        .st-key-utr_myteam_bar input {
+            background: transparent !important;
+            color: var(--tr-text) !important;
+            font-weight: 600 !important;
+            font-size: 13px !important;
+            caret-color: var(--tr-primary) !important;
+        }
+        .st-key-utr_myteam_bar input::placeholder {
+            color: var(--tr-muted) !important;
+            opacity: 0.8 !important;
+        }
+        .st-key-utr_myteam_bar [data-testid="InputInstructions"] {
+            display: none !important;
+        }
+        .st-key-utr_myteam_bar [data-testid="stFormSubmitButton"] button {
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            text-align: center !important;
+            border-radius: 8px !important;
+            padding: 0 14px !important;
+            min-height: 34px !important;
+            height: 34px !important;
+            line-height: 1.3 !important;
+            font-size: 12.5px !important;
+            font-weight: 700 !important;
+            box-shadow: none !important;
+            transition: all 0.15s ease !important;
+        }
+        .st-key-utr_myteam_bar button > div,
+        .st-key-utr_myteam_bar button [data-testid="stMarkdownContainer"] {
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            line-height: 1.3 !important;
+            overflow: visible !important;
+        }
+        .st-key-utr_myteam_bar [data-testid="stFormSubmitButton"] button[kind*="primary"],
+        .st-key-utr_myteam_bar [data-testid="stBaseButton-primaryFormSubmit"] {
+            background: var(--tr-primary) !important;
+            color: var(--tr-primary-fg) !important;
+            border: 1px solid var(--tr-primary) !important;
+        }
+        .st-key-utr_myteam_bar [data-testid="stFormSubmitButton"] button[kind*="primary"] p,
+        .st-key-utr_myteam_bar [data-testid="stBaseButton-primaryFormSubmit"] p {
+            color: var(--tr-primary-fg) !important;
+            font-weight: 700 !important;
+        }
+        .st-key-utr_myteam_bar [data-testid="stFormSubmitButton"] button[kind*="secondary"],
+        .st-key-utr_myteam_bar [data-testid="stBaseButton-secondaryFormSubmit"] {
+            background: var(--tr-card-2) !important;
+            color: var(--tr-muted) !important;
+            border: 1px solid var(--tr-border) !important;
+        }
+        .st-key-utr_myteam_bar [data-testid="stFormSubmitButton"] button[kind*="secondary"]:hover,
+        .st-key-utr_myteam_bar [data-testid="stBaseButton-secondaryFormSubmit"]:hover {
+            color: var(--tr-text) !important;
+            border-color: var(--tr-primary) !important;
+        }
+        .st-key-utr_myteam_bar [data-testid="stFormSubmitButton"] button p {
+            font-size: 12.5px !important;
+            font-weight: 700 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            line-height: 1.3 !important;
+            overflow: visible !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+        }
+        @media (max-width: 640px) {
+            .fpl-unified-nav {
+                padding: 7px 10px;
+                gap: 4px 8px;
+                margin-bottom: 5px;
+            }
+            .fpl-pl-emblem { width: 20px; height: 20px; }
+            .fpl-nav-title { font-size: 14.2px; }
+            .fpl-nav-pill { font-size: 10px; padding: 1.5px 7px; }
+            .fpl-upd-meta { font-size: 10.2px; }
+            .st-key-utr_nav_bar { padding: 5px 7px !important; margin-bottom: 5px !important; }
+            .st-key-utr_tabs_row [data-testid="stHorizontalBlock"] {
+                display: grid !important;
+                grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+                width: 100% !important;
+                gap: 3px !important;
+                padding: 3px !important;
+            }
+            .st-key-utr_tabs_row [data-testid="stColumn"],
+            .st-key-utr_tabs_row [data-testid="stVerticalBlock"],
+            .st-key-utr_tabs_row [data-testid="stElementContainer"],
+            .st-key-utr_tabs_row [data-testid="stButton"],
+            .st-key-utr_tabs_row button {
+                width: 100% !important;
+                max-width: 100% !important;
+                min-width: 0 !important;
+            }
+            .st-key-utr_tabs_row button {
+                padding: 0 6px !important;
+                min-height: 28px !important;
+                height: 28px !important;
+                font-size: 11.2px !important;
+            }
+            .st-key-utr_tabs_row button p {
+                font-size: 11.2px !important;
+            }
+            .st-key-utr_myteam_bar [data-testid="stFormSubmitButton"] button {
+                min-height: 32px !important;
+                height: 32px !important;
+                font-size: 11.5px !important;
+            }
+            .st-key-utr_myteam_bar [data-testid="stFormSubmitButton"] button p {
+                font-size: 11.5px !important;
+            }
+        }
+    </style>
+    """,
+        unsafe_allow_html=True,
+    )
+
+
+def _format_updated_ts(dt_raw) -> str:
+    dt = pd.to_datetime(dt_raw, errors="coerce")
+    if pd.isna(dt):
+        return ""
+    add_min = (5 - (dt.minute % 5)) % 5
+    dt_rounded = dt.replace(second=0, microsecond=0) + pd.Timedelta(minutes=add_min)
+    return f"{dt_rounded.strftime('%a')}, {dt_rounded.day} {dt_rounded.strftime('%b %H:%M')}"
+
+
+def _safe_float(val, default: float = 0.0, ndigits: int | None = None) -> float:
+    try:
+        v = float(val)
+        if math.isnan(v) or math.isinf(v):
+            return default
+        return round(v, ndigits) if ndigits is not None else v
+    except Exception:
+        return default
+
+
+def _safe_int(val, default: int = 0) -> int:
+    try:
+        v = float(val)
+        if math.isnan(v) or math.isinf(v):
+            return default
+        return int(round(v))
+    except Exception:
+        return default
+
+
+def _safe_str(val, default: str = "") -> str:
+    if val is None or (isinstance(val, float) and math.isnan(val)):
+        return default
+    s = str(val).strip()
+    return default if s.lower() in ("none", "nan", "nat") else s
+
+
+def _deadline_iso_kyiv(meta: dict) -> str:
+    raw = _safe_str(meta.get("next_deadline_kyiv"))
+    m = re.search(r"(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})", raw)
+    if m:
+        # Kyiv winter is UTC+2, summer UTC+3; metadata already reflects Kyiv wall clock
+        # Use Europe/Kyiv offset via zoneinfo if available
+        dt_naive = datetime.strptime(f"{m.group(1)} {m.group(2)}", "%Y-%m-%d %H:%M:%S")
+        try:
+            from zoneinfo import ZoneInfo
+            return dt_naive.replace(tzinfo=ZoneInfo("Europe/Kyiv")).isoformat()
+        except Exception:
+            return dt_naive.strftime("%Y-%m-%dT%H:%M:%S+02:00")
+    return ""
+
+
+@st.cache_data(ttl=300)
+def load_ucl_metadata() -> dict:
+    try:
+        r = requests.get(f"{API_BASE}/ucl_metadata", timeout=8)
+        if r.ok:
+            return r.json()
+    except Exception:
+        pass
+    local_p = os.path.join(LOCAL_STREAMLIT_DIR, "ucl_metadata.json")
+    if os.path.exists(local_p):
+        try:
+            with open(local_p, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
+    return {}
+
+
+@st.cache_data(ttl=300)
+def load_ucl_players_df() -> pd.DataFrame:
+    try:
+        return pd.read_parquet(f"{API_BASE}/ucl_players")
+    except Exception:
+        local_p = os.path.join(LOCAL_STREAMLIT_DIR, "ucl_players.parquet")
+        if os.path.exists(local_p):
+            return pd.read_parquet(local_p)
+        raise FileNotFoundError("Could not load ucl_players.parquet from API or local disk")
+
+
+@st.cache_data(ttl=300)
+def load_ucl_price_history() -> dict:
+    try:
+        r = requests.get(f"{API_BASE}/ucl_price_history", timeout=12)
+        if r.ok:
+            return r.json()
+    except Exception:
+        pass
+    local_p = os.path.join(LOCAL_STREAMLIT_DIR, "ucl_price_history.json")
+    if os.path.exists(local_p):
+        try:
+            with open(local_p, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
+    return {"current_md": 7, "algorithm_summary": {}, "transitions": [], "forecast_next_md": {"players": {}, "summary": {}}}
+
+
+@st.cache_data(ttl=300)
+def load_ucl_transfers_history() -> dict:
+    try:
+        r = requests.get(f"{API_BASE}/ucl_transfers_history", timeout=12)
+        if r.ok:
+            return r.json()
+    except Exception:
+        pass
+    return {"timestamps": [], "md": None, "total_snapshots": 0, "top_ids": [], "series": {}}
+
+
+@st.cache_data(ttl=300)
+def load_ucl_player_series(player_id: str) -> dict | None:
+    if not player_id:
+        return None
+    try:
+        r = requests.get(f"{API_BASE}/ucl_transfers_player/{player_id}", timeout=10)
+        if r.ok:
+            return r.json()
+    except Exception:
+        pass
+    return None
+
+
+@st.cache_data(ttl=300)
+def load_ucl_my_team(guid_or_url: str, _nonce: int = 0) -> dict:
+    try:
+        from urllib.parse import quote
+        r = requests.get(f"{API_BASE}/ucl_my_team/{quote(guid_or_url, safe='')}", timeout=28)
+        if r.ok:
+            return r.json()
+        return {"ok": False, "error": f"HTTP {r.status_code}"}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
+def build_players_payload(df_players: pd.DataFrame, ph_data: dict) -> list[dict]:
+    fc_root = (ph_data or {}).get("forecast_next_md") or {}
+    fc_players = fc_root.get("players") or {}
+
+    pq_by_id: dict[str, dict] = {}
+    for _, r in df_players.iterrows():
+        pid = _safe_str(r.get("id"))
+        if pid:
+            pq_by_id[pid] = r.to_dict()
+
+    all_ids = list(dict.fromkeys(list(pq_by_id.keys()) + list(fc_players.keys())))
+    out: list[dict] = []
+
+    for pid in all_ids:
+        pq = pq_by_id.get(pid) or {}
+        fc = fc_players.get(pid) or {}
+
+        pos_raw = _safe_str(pq.get("Pos") or fc.get("pos")).upper()
+        pos = POS_NORM.get(pos_raw, pos_raw or "MID")
+        price = _safe_float(pq.get("Price") if pq else fc.get("curr_price"), 0.0, 1)
+        if price <= 0:
+            price = _safe_float(fc.get("curr_price"), 0.0, 1)
+        if price <= 0:
+            continue
+
+        t_in = _safe_int(pq.get("In"), 0)
+        t_out = _safe_int(pq.get("Out"), 0)
+        in24 = _safe_int(pq.get("In 24"), 0)
+        out24 = _safe_int(pq.get("Out 24"), 0)
+
+        name = _safe_str(fc.get("name") or pq.get("Player") or pid)
+        full_name = _safe_str(pq.get("Player") or fc.get("name") or pid)
+        team = _safe_str(pq.get("Team") or fc.get("team")).upper()
+        team_name = _safe_str(pq.get("Team Name") or team)
+        tid = _safe_str(fc.get("tId"))
+
+        status_flag = _safe_str(pq.get("Status"))
+        injury_name = _safe_str(pq.get("injury_name"))
+        expected_ret = _safe_str(pq.get("expected_return"))
+        tr_status = _safe_str(pq.get("Training Status"))
+
+        out.append({
+            "id": pid,
+            "name": name,
+            "full": full_name,
+            "team": team,
+            "team_name": team_name,
+            "tId": tid,
+            "pos": pos,
+            "ppos": _safe_str(pq.get("Pl Pos") or pos),
+            "price": price,
+            "start_price": _safe_float(fc.get("start_price"), price, 1),
+            "season_delta": _safe_float(fc.get("season_delta"), 0.0, 1),
+            "last_dv": _safe_float(fc.get("last_dv"), 0.0, 1),
+            "p_a": _safe_int(fc.get("p_a"), 0),
+            "p_b": _safe_int(fc.get("p_b"), 0),
+            "sum2": _safe_int(fc.get("sum2"), 0),
+            "pred_delta": _safe_float(fc.get("pred_delta"), 0.0, 1),
+            "fc_status": _safe_str(fc.get("status"), "Stable"),
+            "fc_conf": _safe_str(fc.get("confidence"), "High"),
+            "pts_hist": fc.get("pts_history") or [],
+            "price_hist": fc.get("price_history") or [price],
+            "sel": _safe_float(pq.get("Selected"), 0.0, 1),
+            "t1k": _safe_float(pq.get("Top 1K"), 0.0, 1),
+            "t5k": _safe_float(pq.get("Top 5K"), 0.0, 1),
+            "cap": _safe_float(pq.get("Captain"), 0.0, 2),
+            "mins": _safe_int(pq.get("Mins"), 0),
+            "g": _safe_int(pq.get("G"), 0),
+            "a": _safe_int(pq.get("A"), 0),
+            "ppm": _safe_float(pq.get("PPM"), 0.0, 1),
+            "tin": t_in,
+            "tout": t_out,
+            "tnet": t_in - t_out,
+            "in24": in24,
+            "out24": out24,
+            "net24": in24 - out24,
+            "status_flag": status_flag,
+            "injury": injury_name,
+            "expected_ret": expected_ret,
+            "training": tr_status,
+        })
+
+    return out
+
+
+def _build_team_palette(players: list[dict]) -> dict[str, dict]:
+    teams: dict[str, dict] = {}
+    palette = [
+        "#0284c7", "#dc2626", "#059669", "#d97706", "#7c3aed",
+        "#0891b2", "#db2777", "#4f46e5", "#0d9488", "#ea580c",
+    ]
+    for p in players:
+        c = p["team"]
+        if not c or c in teams:
+            continue
+        col = palette[sum(ord(ch) for ch in c) % len(palette)]
+        tid = p.get("tId") or ""
+        teams[c] = {
+            "code": c,
+            "name": p.get("team_name") or c,
+            "tId": tid,
+            "color": col,
+            "logo": f"https://img.uefa.com/imgml/TP/teams/logos/70x70/{tid}.png" if tid else "",
+        }
+    return teams
+
+
+HTML_TEMPLATE = r"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<style>
+  :root {
+    --bg: #ffffff;
+    --card: #ffffff;
+    --card-2: #f8fafc;
+    --border: rgba(15, 23, 42, 0.11);
+    --text: #0f172a;
+    --muted: #64748b;
+    --primary: #0284c7;
+    --primary-fg: #ffffff;
+    --green: #059669;
+    --green-soft: rgba(5, 150, 105, 0.13);
+    --amber: #d97706;
+    --amber-soft: rgba(217, 119, 6, 0.13);
+    --red: #dc2626;
+    --red-soft: rgba(220, 38, 38, 0.12);
+    --shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    font-size: 13px;
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  button, input, select { font-family: inherit; }
+  .tabular { font-variant-numeric: tabular-nums; }
+  .shell {
+    width: 100%;
+    max-width: 1560px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 2px 1px 16px 1px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+  }
+  .tbl-card { overflow: hidden; }
+
+  /* KPI Grid */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .kpi-card {
+    padding: 11px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    cursor: default;
+    transition: border-color 0.15s ease, transform 0.12s ease;
+  }
+  .kpi-card.clickable { cursor: pointer; }
+  .kpi-card.clickable:hover { border-color: var(--primary); transform: translateY(-1px); }
+  .kpi-card.active-kpi { border-color: var(--primary); background: var(--card-2); }
+  .kpi-lbl {
+    font-size: 10.4px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .kpi-val {
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+  }
+  .kpi-sub {
+    font-size: 11.2px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .c-green { color: var(--green); }
+  .c-red { color: var(--red); }
+  .c-amber { color: var(--amber); }
+  .c-primary { color: var(--primary); }
+  .c-muted { color: var(--muted); }
+
+  /* Collapsible info box */
+  .algo-card {
+    padding: 9px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .algo-hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .algo-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 12.2px;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .algo-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 1.5px 7px;
+    border-radius: 999px;
+    font-size: 10.2px;
+    font-weight: 800;
+    background: var(--green-soft);
+    color: var(--green);
+  }
+  .algo-body {
+    font-size: 12px;
+    color: var(--muted);
+    border-top: 1px solid var(--border);
+    padding-top: 8px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .algo-box {
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+  }
+  .algo-box b { color: var(--text); display: block; margin-bottom: 3px; font-size: 11.6px; }
+
+  /* Toolbar */
+  .toolbar {
+    padding: 10px 12px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .ctrl-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .mob-flex-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .pill-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    line-height: 1.2;
+    border: 1px solid var(--border);
+    background: var(--card-2);
+    color: var(--muted);
+    height: 29px;
+    padding: 0 11px;
+    border-radius: 8px;
+    font-size: 11.6px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.14s ease;
+    white-space: nowrap;
+  }
+  .pill-btn:hover { color: var(--text); border-color: var(--primary); }
+  .pill-btn.active {
+    background: var(--primary);
+    color: var(--primary-fg);
+    border-color: var(--primary);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  }
+  .pill-btn.green.active { background: var(--green); border-color: var(--green); color: #fff; }
+  .pill-btn.amber.active { background: var(--amber); border-color: var(--amber); color: #fff; }
+  .pill-btn.red.active { background: var(--red); border-color: var(--red); color: #fff; }
+  .inp, .sel {
+    border: 1px solid var(--border);
+    background: var(--card-2);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 12.5px;
+    font-weight: 600;
+    font-family: inherit;
+    outline: none;
+  }
+  .inp:focus, .sel:focus { border-color: var(--primary); }
+  .inp-search { min-width: 175px; }
+
+  /* Table */
+  .tbl-wrap { overflow-x: auto; }
+  table.tr-tbl {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.7px;
+  }
+  table.tr-tbl th {
+    text-align: left;
+    padding: 8px 10px;
+    font-size: 10.6px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    background: var(--card-2);
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+    user-select: none;
+  }
+  table.tr-tbl th.sortable { cursor: pointer; }
+  table.tr-tbl th.sortable:hover { color: var(--text); }
+  table.tr-tbl th.num, table.tr-tbl td.num { text-align: right; }
+  table.tr-tbl th.ctr, table.tr-tbl td.ctr { text-align: center; }
+  table.tr-tbl tbody tr.p-row {
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    transition: background 0.1s ease;
+  }
+  table.tr-tbl tbody tr.p-row:hover { background: var(--card-2); }
+  table.tr-tbl tbody tr.p-row.owned-row { background: rgba(2, 132, 199, 0.065); }
+  table.tr-tbl tbody tr.p-row.owned-row:hover { background: var(--card-2); }
+  table.tr-tbl td {
+    padding: 7.5px 10px;
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+  .p-cell {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 158px;
+  }
+  .crest-ico {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+  }
+  .crest-img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+  }
+  .club-fallback {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    font-size: 8.5px;
+    font-weight: 800;
+    color: #fff;
+    letter-spacing: -0.02em;
+  }
+  .p-meta { display: flex; flex-direction: column; line-height: 1.25; }
+  .p-name { font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 5px; }
+  .p-sub { font-size: 11px; color: var(--muted); font-weight: 600; }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 9.8px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+  .b-xi { background: rgba(16, 185, 129, 0.14); color: var(--green); }
+  .b-inj { background: var(--red-soft); color: var(--red); }
+  .b-warn { background: var(--amber-soft); color: var(--amber); }
+
+  /* Forecast Pill */
+  .fc-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    border-radius: 7px;
+    font-size: 11.4px;
+    font-weight: 700;
+    border: 1px solid var(--border);
+    background: var(--card-2);
+    color: var(--muted);
+  }
+  .fc-pos2 { background: var(--green-soft); color: var(--green); border-color: rgba(16,185,129,0.5); font-weight: 800; }
+  .fc-pos1 { background: var(--green-soft); color: var(--green); border-color: rgba(16,185,129,0.3); }
+  .fc-near { background: var(--amber-soft); color: var(--amber); border-color: rgba(245,158,11,0.35); }
+  .fc-neg1 { background: var(--red-soft); color: var(--red); border-color: rgba(244,63,94,0.35); }
+
+  /* Expandable detail row */
+  tr.det-row td {
+    background: var(--card-2);
+    padding: 9px 14px;
+    border-bottom: 1px solid var(--border);
+    white-space: normal;
+  }
+  .det-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    align-items: center;
+    font-size: 12px;
+  }
+  .det-item { display: flex; flex-direction: column; gap: 1px; }
+  .det-k { font-size: 10.3px; color: var(--muted); font-weight: 700; text-transform: uppercase; }
+  .det-v { font-weight: 700; }
+
+  .banner {
+    padding: 10px 14px;
+    border-radius: 10px;
+    font-size: 12.4px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .banner-warn { background: var(--amber-soft); color: var(--amber); border: 1px solid rgba(245,158,11,0.3); }
+  .banner-ok { background: var(--green-soft); color: var(--green); border: 1px solid rgba(16,185,129,0.3); }
+  .empty-box {
+    padding: 28px 18px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 12.8px;
+  }
+  .show-more-bar {
+    padding: 10px;
+    display: flex;
+    justify-content: center;
+    border-top: 1px solid var(--border);
+  }
+
+  /* My Team Builder */
+  .builder-card {
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .builder-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .quota-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .quota-pill {
+    font-size: 11.2px;
+    font-weight: 800;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--card-2);
+    color: var(--muted);
+  }
+  .quota-pill.full {
+    background: var(--green-soft);
+    color: var(--green);
+    border-color: rgba(16, 185, 129, 0.35);
+  }
+  .picker-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+    max-height: 285px;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+  .pick-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 9px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--card-2);
+  }
+  .pick-item.picked {
+    border-color: var(--primary);
+    background: rgba(2, 132, 199, 0.08);
+  }
+  .pick-btn {
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 3px 8px;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .pick-btn:hover { border-color: var(--primary); color: var(--primary); }
+  .pick-btn.rem { background: var(--red-soft); color: var(--red); border-color: rgba(220,38,38,0.28); }
+  .pick-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  /* Activity SVG */
+  .act-card { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+  .act-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+  .act-svg-wrap { position: relative; width: 100%; }
+  .act-tip {
+    position: absolute;
+    pointer-events: none;
+    background: var(--card);
+    border: 1px solid var(--border);
+    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.16);
+    border-radius: 9px;
+    padding: 8px 10px;
+    font-size: 11.4px;
+    z-index: 50;
+    display: none;
+    min-width: 175px;
+  }
+  .act-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--muted);
+  }
+  .leg-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 999px;
+    display: inline-block;
+    margin-right: 5px;
+  }
+
+  @media (max-width: 900px) {
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .algo-body { grid-template-columns: 1fr; }
+    .picker-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 640px) {
+    .shell { gap: 8px; }
+    .kpi-grid { gap: 7px; }
+    .kpi-card { padding: 8px 10px; }
+    .kpi-val { font-size: 17px; }
+    .kpi-sub { font-size: 10.5px; }
+    .toolbar { padding: 8px 9px; gap: 7px; }
+    .ctrl-group { width: 100%; }
+    .mob-grid-5 {
+      display: grid !important;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 4px !important;
+      width: 100%;
+    }
+    .mob-grid-5 .pill-btn {
+      width: 100%;
+      padding: 0 3px;
+      height: 27px;
+      font-size: 10.5px;
+    }
+    .mob-flex-row { width: 100%; }
+    .mob-flex-row .sel, .mob-flex-row .inp-search {
+      flex: 1 1 0;
+      min-width: 0;
+      width: 100%;
+    }
+    .picker-grid { grid-template-columns: 1fr; }
+    .hide-md { display: none !important; }
+    .hide-sm { display: none !important; }
+    table.tr-tbl td, table.tr-tbl th { padding: 6.5px 6px; font-size: 12px; }
+    .p-cell { min-width: 128px; gap: 7px; }
+  }
+</style>
+</head>
+<body>
+  <div class="shell" id="app"></div>
+  <script>
+    const DATA = __BUNDLE_JSON__;
+    const TAB = DATA.tab || "prices";
+    const PLAYERS = DATA.players || [];
+    const PMAP = Object.fromEntries(PLAYERS.map(p => [String(p.id), p]));
+    const TEAMS = DATA.teams || {};
+    const PH = DATA.price_history || {};
+    const TRANSITIONS = PH.transitions || [];
+    const FC_META = PH.forecast_next_md || {};
+    const FC_SUMMARY = FC_META.summary || {};
+    const ALGO = PH.algorithm_summary || {};
+    const ACT = DATA.activity || { timestamps: [], series: {}, top_ids: [] };
+    const EXTRA_SERIES = DATA.extra_series || {};
+
+    const CUR_MD = Number(DATA.current_md || PH.current_md || 7);
+    const NEXT_MD = Number(FC_META.to_md || (CUR_MD + 1));
+    const WIN_MDS = FC_META.window_mds || [Math.max(1, CUR_MD - 2), Math.max(1, CUR_MD - 1)];
+    const WIN_A = WIN_MDS[0] || Math.max(1, CUR_MD - 2);
+    const WIN_B = WIN_MDS.length > 1 ? WIN_MDS[1] : WIN_A;
+
+    const UI_KEY = "ucl_transfer_room_ui_v1";
+    const SQUAD_KEY = "ucl_my_squad_v1";
+
+    const ui = {
+      isLight: true,
+      themeSig: "",
+      algoOpen: false,
+      dir: "all",       // all | rises | near | falls | risk | squad
+      pos: "ALL",
+      team: "ALL",
+      minSel: 0,
+      search: "",
+      sortCol: "sum2",
+      sortAsc: false,
+      showAll: false,
+      expandedId: null,
+      // My team builder
+      pickSearch: "",
+      pickPos: "ALL",
+      pickTeam: "ALL",
+      // Price history
+      histMd: "ALL",
+      histDir: "all",
+      histPos: "ALL",
+      histTeam: "ALL",
+      histSearch: "",
+      histSort: "delta",
+      histAsc: false,
+      // Transfer activity
+      actP1: "",
+      actP2: "",
+      actMetric: "net", // inout | net
+      actSearch: "",
+      actTeam: "ALL",
+      actSort: "in24",
+      actAsc: false,
+    };
+
+    try {
+      const rawUi = window.sessionStorage.getItem(UI_KEY);
+      if (rawUi) {
+        const s = JSON.parse(rawUi);
+        if (s && typeof s === "object") {
+          Object.keys(ui).forEach(k => {
+            if (k in s && k !== "isLight" && k !== "themeSig" && s[k] !== undefined) {
+              ui[k] = s[k];
+            }
+          });
+        }
+      }
+    } catch (_) {}
+
+    function saveUi() {
+      try {
+        const copy = { ...ui };
+        delete copy.isLight;
+        delete copy.themeSig;
+        window.sessionStorage.setItem(UI_KEY, JSON.stringify(copy));
+      } catch (_) {}
+    }
+
+    function loadSavedSquad() {
+      try {
+        const raw = localStorage.getItem(SQUAD_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        if (Array.isArray(arr)) {
+          return arr.map(String).filter(id => Boolean(PMAP[id])).slice(0, 15);
+        }
+      } catch (_) {}
+      return [];
+    }
+    function saveSquad(ids) {
+      try {
+        localStorage.setItem(SQUAD_KEY, JSON.stringify(ids.map(String).filter(id => Boolean(PMAP[id])).slice(0, 15)));
+      } catch (_) {}
+    }
+    let mySquadIds = loadSavedSquad();
+
+    // Auto-pick top transferred players for Transfer Activity defaults
+    const topActIds = (ACT.top_ids || []).map(String).filter(id => Boolean(PMAP[id]));
+    if (!ui.actP1 || !PMAP[ui.actP1]) {
+      ui.actP1 = topActIds[0] || (PLAYERS[0] ? String(PLAYERS[0].id) : "");
+    }
+    if (ui.actP2 && !PMAP[ui.actP2]) ui.actP2 = "";
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+    }
+    function fmtNum(n) { return Math.round(Number(n || 0)).toLocaleString("en-US"); }
+    function fmtSignedInt(n) {
+      const v = Math.round(Number(n || 0));
+      return (v > 0 ? "+" : "") + fmtNum(v);
+    }
+    function fmtDeltaEuro(d) {
+      const v = Number(d || 0);
+      if (Math.abs(v) < 0.01) return "€0.0m";
+      return (v > 0 ? "+€" : "-€") + Math.abs(v).toFixed(1) + "m";
+    }
+
+    function parseRgba(str) {
+      const m = String(str || "").match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([0-9.]+))?\)/i);
+      if (!m) return null;
+      return [parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3], 10), m[4] !== undefined ? parseFloat(m[4]) : 1];
+    }
+    function detectParentTheme() {
+      let bgRgb = null, textRgb = null, secRgb = null;
+      try {
+        const doc = window.parent && window.parent.document;
+        if (doc) {
+          for (const el of [
+            doc.querySelector('[data-testid="stMain"]'),
+            doc.querySelector('[data-testid="stApp"]'),
+            doc.querySelector('[data-testid="stAppViewContainer"]'),
+            doc.body,
+          ]) {
+            if (!el) continue;
+            const cs = window.parent.getComputedStyle(el);
+            const parsed = parseRgba(cs.backgroundColor);
+            if (parsed && parsed[3] >= 0.1) {
+              bgRgb = parsed;
+              textRgb = parseRgba(cs.color);
+              break;
+            }
+          }
+          const sb = doc.querySelector('[data-testid="stSidebar"] > div') || doc.querySelector('[data-testid="stSidebar"]');
+          if (sb) {
+            const pSb = parseRgba(window.parent.getComputedStyle(sb).backgroundColor);
+            if (pSb && pSb[3] >= 0.1) secRgb = pSb;
+          }
+        }
+      } catch (_) {}
+      let isLight;
+      if (bgRgb) {
+        const lum = (0.299 * bgRgb[0] + 0.587 * bgRgb[1] + 0.114 * bgRgb[2]) / 255;
+        isLight = lum > 0.55;
+      } else {
+        isLight = !(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      }
+      const bgStr = bgRgb ? `rgb(${bgRgb[0]},${bgRgb[1]},${bgRgb[2]})` : (isLight ? "#ffffff" : "#0e1117");
+      const textStr = textRgb ? `rgb(${textRgb[0]},${textRgb[1]},${textRgb[2]})` : (isLight ? "#1e293b" : "#fafafa");
+      const secStr = secRgb ? `rgb(${secRgb[0]},${secRgb[1]},${secRgb[2]})` : (isLight ? "#f1f4f9" : "#262730");
+      return { isLight, bgStr, textStr, secStr, sig: `${isLight}|${bgStr}|${secStr}` };
+    }
+    function applyTheme(shouldRerender = true) {
+      const info = detectParentTheme();
+      const changed = info.sig !== ui.themeSig;
+      ui.themeSig = info.sig;
+      ui.isLight = info.isLight;
+
+      const cardCol = info.isLight ? "#ffffff" : "#161b26";
+      const card2Col = info.isLight ? "#f8fafc" : "#1e2536";
+      const textCol = info.isLight ? "#0f172a" : "#f1f5f9";
+      const borderCol = info.isLight ? "rgba(15, 23, 42, 0.11)" : "rgba(255, 255, 255, 0.11)";
+      const mutedCol = info.isLight ? "#64748b" : "#94a3b8";
+      const priCol = info.isLight ? "#0284c7" : "#38bdf8";
+      const priFg = info.isLight ? "#ffffff" : "#082f49";
+      const shadowCol = info.isLight ? "0 1px 3px rgba(15, 23, 42, 0.05)" : "0 1px 3px rgba(0, 0, 0, 0.25)";
+
+      const r = document.documentElement.style;
+      r.setProperty("--bg", info.bgStr);
+      r.setProperty("--text", textCol);
+      r.setProperty("--card-2", card2Col);
+      r.setProperty("--card", cardCol);
+      r.setProperty("--border", borderCol);
+      r.setProperty("--muted", mutedCol);
+      r.setProperty("--primary", priCol);
+      r.setProperty("--primary-fg", priFg);
+      r.setProperty("--shadow", shadowCol);
+      if (info.isLight) {
+        r.setProperty("--green", "#059669");
+        r.setProperty("--green-soft", "rgba(5, 150, 105, 0.13)");
+        r.setProperty("--amber", "#d97706");
+        r.setProperty("--amber-soft", "rgba(217, 119, 6, 0.13)");
+        r.setProperty("--red", "#dc2626");
+        r.setProperty("--red-soft", "rgba(220, 38, 38, 0.12)");
+      } else {
+        r.setProperty("--green", "#10b981");
+        r.setProperty("--green-soft", "rgba(16, 185, 129, 0.16)");
+        r.setProperty("--amber", "#fbbf24");
+        r.setProperty("--amber-soft", "rgba(251, 191, 36, 0.16)");
+        r.setProperty("--red", "#fb7185");
+        r.setProperty("--red-soft", "rgba(251, 113, 133, 0.16)");
+      }
+
+      try {
+        const pr = window.parent.document.documentElement.style;
+        pr.setProperty("--tr-card", cardCol);
+        pr.setProperty("--tr-card-2", card2Col);
+        pr.setProperty("--tr-border", borderCol);
+        pr.setProperty("--tr-text", textCol);
+        pr.setProperty("--tr-muted", mutedCol);
+        pr.setProperty("--tr-primary", priCol);
+        pr.setProperty("--tr-primary-fg", priFg);
+        pr.setProperty("--tr-shadow", shadowCol);
+      } catch (_) {}
+
+      if (shouldRerender && changed) render();
+    }
+
+    function updateFrameHeight() {
+      const app = document.getElementById("app");
+      if (!app) return;
+      const h = Math.ceil(app.scrollHeight) + 20;
+      try { if (window.frameElement) window.frameElement.style.height = h + "px"; } catch (_) {}
+      try { window.parent.postMessage({ isStreamlitMessage: true, type: "streamlit:setFrameHeight", height: h }, "*"); } catch (_) {}
+    }
+
+    function crestHTML(code, tid, size = 22) {
+      const t = TEAMS[code] || {};
+      const useTid = tid || t.tId || "";
+      const col = t.color || "#0284c7";
+      const fb = `<span class="club-fallback" style="width:${size}px;height:${size}px;background:${col};">${esc(String(code || "?").slice(0, 3))}</span>`;
+      if (!useTid) return `<span class="crest-ico" style="width:${size}px;height:${size}px;">${fb}</span>`;
+      const url = `https://img.uefa.com/imgml/TP/teams/logos/70x70/${encodeURIComponent(useTid)}.png`;
+      return `<span class="crest-ico" style="width:${size}px;height:${size}px;"><img class="crest-img" src="${url}" alt="${esc(code)}" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex';" /><span class="club-fallback" style="display:none;width:${size}px;height:${size}px;background:${col};">${esc(String(code || "?").slice(0, 3))}</span></span>`;
+    }
+
+    function deadlineCountdownText() {
+      const iso = DATA.deadline_iso;
+      if (!iso) return "TBD";
+      const target = Date.parse(iso);
+      if (Number.isNaN(target)) return "TBD";
+      const diffSec = Math.max(0, Math.floor((target - Date.now()) / 1000));
+      if (diffSec === 0) return "Locked";
+      const d = Math.floor(diffSec / 86400);
+      const h = Math.floor((diffSec % 86400) / 3600);
+      const m = Math.floor((diffSec % 3600) / 60);
+      const s = diffSec % 60;
+      if (d > 0) return `${d}d ${String(h).padStart(2, "0")}h ${String(m).padStart(2, "0")}m`;
+      return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    }
+
+    function fcPillHTML(p) {
+      const st = p.fc_status || "Stable";
+      if (st === "Likely +0.2") return `<span class="fc-pill fc-pos2 tabular">+€0.2m <span style="opacity:.82;font-weight:600">· High</span></span>`;
+      if (st === "Rise (+0.1/+0.2)") return `<span class="fc-pill fc-pos1 tabular">+€0.1/+0.2m</span>`;
+      if (st === "Likely Rise") return `<span class="fc-pill fc-pos1 tabular">+€0.1m <span style="opacity:.82;font-weight:600">· High</span></span>`;
+      if (st === "Near Rise") return `<span class="fc-pill fc-near tabular">Near +0.1</span>`;
+      if (st === "Likely Fall") return `<span class="fc-pill fc-neg1 tabular">-€0.1m <span style="opacity:.82;font-weight:600">· 100%</span></span>`;
+      if (st === "Fall Risk") return `<span class="fc-pill fc-near tabular">Fall Risk</span>`;
+      return `<span class="fc-pill tabular">Stable</span>`;
+    }
+
+    function statusBadgesHTML(p, ownedSet) {
+      const parts = [];
+      if (ownedSet && ownedSet.has(String(p.id))) {
+        parts.push(`<span class="badge b-xi">MY</span>`);
+      }
+      const fl = String(p.status_flag || "").toUpperCase();
+      if (p.injury || fl === "I" || fl === "S" || fl === "U") {
+        const tip = p.injury ? `${p.injury}${p.expected_ret ? " (" + p.expected_ret + ")" : ""}` : (p.training || "Flagged");
+        parts.push(`<span class="badge b-inj" title="${esc(tip)}">!</span>`);
+      } else if (fl === "D" || (p.training && p.training.toLowerCase().includes("doubt"))) {
+        parts.push(`<span class="badge b-warn" title="${esc(p.training || "Doubtful")}">?</span>`);
+      }
+      return parts.join(" ");
+    }
+
+    function renderKpiBar() {
+      const ownedSet = new Set(mySquadIds.map(String));
+      const risesCount = Number(FC_SUMMARY.likely_rise_02 || 0) + Number(FC_SUMMARY.likely_rise_01 || 0);
+      const nearCount = Number(FC_SUMMARY.near_rise || 0);
+      const fallsCount = Number(FC_SUMMARY.likely_fall || 0);
+
+      const topIn = [...PLAYERS].sort((a, b) => b.tnet - a.tnet)[0];
+      const topOut = [...PLAYERS].sort((a, b) => a.tnet - b.tnet)[0];
+
+      const sqPlayers = mySquadIds.map(id => PMAP[String(id)]).filter(Boolean);
+      const sqVal = sqPlayers.reduce((s, p) => s + Number(p.price || 0), 0);
+      const sqRise = sqPlayers.filter(p => p.pred_delta > 0 && p.fc_status !== "Near Rise").length;
+      const sqFall = sqPlayers.filter(p => p.pred_delta < 0).length;
+
+      return `
+        <div class="kpi-grid">
+          <div class="card kpi-card">
+            <div class="kpi-lbl"><span>MD${CUR_MD} DEADLINE</span></div>
+            <div class="kpi-val c-primary tabular" id="countdown-val">${deadlineCountdownText()}</div>
+            <div class="kpi-sub">${esc(DATA.deadline_display || "UEFA Champions League")}</div>
+          </div>
+          <div class="card kpi-card ${TAB === "prices" ? "clickable" : ""}" id="kpi-forecast">
+            <div class="kpi-lbl"><span>MD${CUR_MD}→MD${NEXT_MD} PRICE FORECAST</span><span>±</span></div>
+            <div class="kpi-val tabular">
+              <span class="c-green">▲ ${risesCount}</span>
+              <span style="opacity:.4;margin:0 5px;">·</span>
+              <span class="c-red">▼ ${fallsCount}</span>
+            </div>
+            <div class="kpi-sub">Window: MD${WIN_A} + MD${WIN_B} · ${nearCount} borderline rises</div>
+          </div>
+          <div class="card kpi-card ${TAB === "activity" ? "clickable" : ""}" id="kpi-transfers">
+            <div class="kpi-lbl"><span>TOP NET TRANSFERS (MD${CUR_MD})</span></div>
+            <div class="kpi-val tabular" style="font-size:15.5px;line-height:1.25;">
+              ${topIn ? `<span class="c-green">${esc(topIn.name)} ${fmtSignedInt(topIn.tnet)}</span>` : "—"}
+            </div>
+            <div class="kpi-sub">
+              ${topOut ? `Out: <span class="c-red" style="font-weight:700;">${esc(topOut.name)} ${fmtSignedInt(topOut.tnet)}</span>` : `${PLAYERS.length} tracked players`}
+            </div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-lbl"><span>MY UCL SQUAD</span></div>
+            <div class="kpi-val tabular">${sqPlayers.length}/15 <span style="font-size:14px;font-weight:700;color:var(--muted);">· €${sqVal.toFixed(1)}m</span></div>
+            <div class="kpi-sub">
+              ${sqPlayers.length ? `<span class="c-green">▲ ${sqRise} rise</span> · <span class="c-red">▼ ${sqFall} fall</span> alerts` : `Build or load squad in My Team tab`}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function thSort(col, label, cls = "", sortKey = "sortCol", ascKey = "sortAsc") {
+      const arrow = ui[sortKey] === col ? (ui[ascKey] ? " ↑" : " ↓") : "";
+      return `<th class="sortable ${cls}" data-sort="${col}" data-sort-target="${sortKey}" data-asc-target="${ascKey}">${label}${arrow}</th>`;
+    }
+
+    function renderForecastRows(list, ownedSet, limit = 0) {
+      const show = limit > 0 ? list.slice(0, limit) : list;
+      let html = "";
+      show.forEach(p => {
+        const isOwned = ownedSet.has(String(p.id));
+        const sDeltaStr = Math.abs(p.season_delta) >= 0.05
+          ? `<span class="${p.season_delta > 0 ? "c-green" : "c-red"}" style="font-weight:700;">(${p.season_delta > 0 ? "+" : ""}${p.season_delta.toFixed(1)})</span>`
+          : "";
+        const netCls = p.tnet > 0 ? "c-green" : (p.tnet < 0 ? "c-red" : "c-muted");
+        const n24Cls = p.net24 > 0 ? "c-green" : (p.net24 < 0 ? "c-red" : "c-muted");
+        const mdHist = (p.pts_hist || []).map((pts, i) => `MD${i + 1}: <b>${pts}</b>`).join(" · ");
+
+        html += `
+          <tr class="p-row ${isOwned ? "owned-row" : ""}" data-pid="${esc(p.id)}">
+            <td>
+              <div class="p-cell">
+                ${crestHTML(p.team, p.tId, 22)}
+                <div class="p-meta">
+                  <div class="p-name">${esc(p.name)} ${statusBadgesHTML(p, ownedSet)}</div>
+                  <div class="p-sub">${esc(p.team)} · ${esc(p.pos)} · ${p.mins}' played</div>
+                </div>
+              </div>
+            </td>
+            <td class="num tabular"><b>€${p.price.toFixed(1)}m</b> ${sDeltaStr}</td>
+            <td class="ctr tabular hide-sm">${p.p_a}</td>
+            <td class="ctr tabular hide-sm">${p.p_b}</td>
+            <td class="ctr tabular" style="font-weight:800;">${p.sum2}</td>
+            <td class="ctr">${fcPillHTML(p)}</td>
+            <td class="num tabular hide-md">${p.sel.toFixed(1)}%</td>
+            <td class="num tabular hide-md">${p.t5k.toFixed(1)}%</td>
+            <td class="num tabular hide-md ${netCls}" style="font-weight:700;">${fmtSignedInt(p.tnet)}</td>
+            <td class="num tabular hide-md ${n24Cls}">${fmtSignedInt(p.net24)}</td>
+          </tr>
+        `;
+        if (ui.expandedId === String(p.id)) {
+          html += `
+            <tr class="det-row">
+              <td colspan="10">
+                <div class="det-grid">
+                  <div class="det-item"><span class="det-k">Full Name</span><span class="det-v">${esc(p.full)} (${esc(p.team_name || p.team)})</span></div>
+                  <div class="det-item"><span class="det-k">Season Price Path</span><span class="det-v tabular">Start €${p.start_price.toFixed(1)}m → Now €${p.price.toFixed(1)}m (${fmtDeltaEuro(p.season_delta)})</span></div>
+                  <div class="det-item"><span class="det-k">Matchday Points History</span><span class="det-v tabular">${mdHist || "—"}</span></div>
+                  <div class="det-item"><span class="det-k">Stats (G / A / PPM)</span><span class="det-v tabular">${p.g}G / ${p.a}A · ${p.ppm.toFixed(1)} pts/MD</span></div>
+                  <div class="det-item"><span class="det-k">MD${CUR_MD} Transfers (In / Out)</span><span class="det-v tabular">+${fmtNum(p.tin)} / -${fmtNum(p.tout)}</span></div>
+                  <div class="det-item"><span class="det-k">Ownership (All / T5k / T1k / C%)</span><span class="det-v tabular">${p.sel.toFixed(1)}% / ${p.t5k.toFixed(1)}% / ${p.t1k.toFixed(1)}% / ${p.cap.toFixed(2)}%</span></div>
+                  ${p.injury ? `<div class="det-item"><span class="det-k">Injury / Status</span><span class="det-v c-red">${esc(p.injury)}${p.expected_ret ? " · " + esc(p.expected_ret) : ""}</span></div>` : ""}
+                </div>
+              </td>
+            </tr>
+          `;
+        }
+      });
+      return html;
+    }
+
+    function renderPriceForecastTab() {
+      const ownedSet = new Set(mySquadIds.map(String));
+      const teamOpts = Object.keys(TEAMS).sort().map(c =>
+        `<option value="${esc(c)}" ${ui.team === c ? "selected" : ""}>${esc(c)}</option>`
+      ).join("");
+
+      const filtered = PLAYERS.filter(p => {
+        if (ui.dir === "rises" && !(p.fc_status === "Likely +0.2" || p.fc_status === "Likely Rise" || p.fc_status === "Rise (+0.1/+0.2)")) return false;
+        if (ui.dir === "near" && p.fc_status !== "Near Rise") return false;
+        if (ui.dir === "falls" && p.fc_status !== "Likely Fall") return false;
+        if (ui.dir === "risk" && p.fc_status !== "Fall Risk") return false;
+        if (ui.dir === "squad" && !ownedSet.has(String(p.id))) return false;
+        if (ui.pos !== "ALL" && p.pos !== ui.pos) return false;
+        if (ui.team !== "ALL" && p.team !== ui.team) return false;
+        if (ui.minSel > 0 && p.sel < ui.minSel) return false;
+        if (ui.search) {
+          const q = ui.search.toLowerCase();
+          if (!p.name.toLowerCase().includes(q) && !p.full.toLowerCase().includes(q) && !p.team.toLowerCase().includes(q)) return false;
+        }
+        return true;
+      });
+
+      const list = [...filtered].sort((a, b) => {
+        if (ui.sortCol === "name") {
+          return ui.sortAsc ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name);
+        }
+        const va = Number(a[ui.sortCol] || 0);
+        const vb = Number(b[ui.sortCol] || 0);
+        return ui.sortAsc ? va - vb : vb - va;
+      });
+
+      const limit = (ui.showAll || ui.search || ui.team !== "ALL" || ui.dir !== "all") ? 0 : 85;
+      const rowsHtml = renderForecastRows(list, ownedSet, limit);
+
+      return `
+        ${renderKpiBar()}
+
+        <div class="card algo-card">
+          <div class="algo-hdr" id="toggle-algo">
+            <div class="algo-title">
+              <span class="algo-tag">${ALGO.exact_acc || 97.7}% Backtest Match</span>
+              <span>UCL Fantasy Price Algorithm: 2-MD Lagged Points (MD${WIN_A} + MD${WIN_B}), NOT Transfer Volume</span>
+            </div>
+            <span style="font-size:11.5px;font-weight:700;color:var(--primary);">${ui.algoOpen ? "Hide ▲" : "Details ▼"}</span>
+          </div>
+          ${ui.algoOpen ? `
+            <div class="algo-body">
+              <div class="algo-box">
+                <b>1. Lagged 2-Matchday Window</b>
+                Prices for MD[n+1] are set using points from MD[n-2] + MD[n-1] (so MD${NEXT_MD} changes depend on MD${WIN_A} + MD${WIN_B}, already final!). Transfer In/Out correlation is only an indirect effect of managers buying recent scorers.
+              </div>
+              <div class="algo-box">
+                <b>2. Price Rises (+€0.1m / +€0.2m)</b>
+                Low-tier (GK ≤€4.9m, DEF &lt;€5.0m, MID &lt;€7.0m, FWD &lt;€7.5m): +€0.1m around 11–13 pts, +€0.2m at ≥16–17 pts (capped once per consecutive transition). Premium tier: +€0.1m at ≥16–20 pts.
+              </div>
+              <div class="algo-box">
+                <b>3. Price Falls (-€0.1m, 100% Precision)</b>
+                Any player above €3.8m who scores ≤2 pts across the 2-MD window and made ≥1 appearance drops by -€0.1m. Unused 0+0 players do not drop; €3.8m is the hard price floor.
+              </div>
+            </div>
+          ` : ""}
+        </div>
+
+        <div class="card toolbar">
+          <div class="ctrl-group">
+            <button type="button" class="pill-btn ${ui.dir === "all" ? "active" : ""}" data-dir="all">All</button>
+            <button type="button" class="pill-btn green ${ui.dir === "rises" ? "active" : ""}" data-dir="rises">Likely Rises ▲</button>
+            <button type="button" class="pill-btn amber ${ui.dir === "near" ? "active" : ""}" data-dir="near">Near Rise</button>
+            <button type="button" class="pill-btn red ${ui.dir === "falls" ? "active" : ""}" data-dir="falls">Likely Falls ▼</button>
+            <button type="button" class="pill-btn ${ui.dir === "risk" ? "active" : ""}" data-dir="risk">Fall Risk</button>
+            <button type="button" class="pill-btn ${ui.dir === "squad" ? "active" : ""}" data-dir="squad">My Squad (${mySquadIds.length})</button>
+          </div>
+          <div class="ctrl-group">
+            <div class="ctrl-group mob-grid-5">
+              ${["ALL", "GK", "DEF", "MID", "FWD"].map(pos => `<button type="button" class="pill-btn ${ui.pos === pos ? "active" : ""}" data-pos="${pos}">${pos === "ALL" ? "All Pos" : pos}</button>`).join("")}
+            </div>
+            <div class="mob-flex-row">
+              <select class="sel" id="team-sel">
+                <option value="ALL">All Clubs</option>
+                ${teamOpts}
+              </select>
+              <select class="sel" id="own-sel" title="Min Ownership %">
+                <option value="0" ${ui.minSel === 0 ? "selected" : ""}>All Own%</option>
+                <option value="1" ${ui.minSel === 1 ? "selected" : ""}>≥ 1% Own</option>
+                <option value="5" ${ui.minSel === 5 ? "selected" : ""}>≥ 5% Own</option>
+                <option value="10" ${ui.minSel === 10 ? "selected" : ""}>≥ 10% Own</option>
+              </select>
+              <input type="text" class="inp inp-search" id="pc-search" placeholder="Search player or club..." value="${esc(ui.search)}" />
+            </div>
+          </div>
+        </div>
+
+        <div class="card tbl-card">
+          <div class="tbl-wrap">
+            <table class="tr-tbl">
+              <thead>
+                <tr>
+                  ${thSort("name", "Player")}
+                  ${thSort("price", "Price", "num")}
+                  ${thSort("p_a", "MD" + WIN_A, "ctr hide-sm")}
+                  ${thSort("p_b", "MD" + WIN_B, "ctr hide-sm")}
+                  ${thSort("sum2", "2-MD Sum", "ctr")}
+                  ${thSort("pred_delta", "MD" + NEXT_MD + " Forecast", "ctr")}
+                  ${thSort("sel", "Sel%", "num hide-md")}
+                  ${thSort("t5k", "Top 5K%", "num hide-md")}
+                  ${thSort("tnet", "MD Net", "num hide-md")}
+                  ${thSort("net24", "24h Net", "num hide-md")}
+                </tr>
+              </thead>
+              <tbody>
+                ${rowsHtml || `<tr><td colspan="10" class="empty-box">No players match your filters.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+          ${(limit > 0 && list.length > limit) ? `
+            <div class="show-more-bar">
+              <button type="button" class="pill-btn" id="btn-show-all">Show all ${list.length} players</button>
+            </div>
+          ` : (ui.showAll && list.length > 85 ? `
+            <div class="show-more-bar">
+              <button type="button" class="pill-btn" id="btn-show-less">Show top 85</button>
+            </div>
+          ` : "")}
+        </div>
+      `;
+    }
+
+    function renderMyTeamTab() {
+      const mt = DATA.my_team;
+      const err = DATA.my_team_error;
+      const ownedSet = new Set(mySquadIds.map(String));
+
+      let apiStatusBanner = "";
+      if (err) {
+        apiStatusBanner = `<div class="banner banner-warn">UEFA GUID lookup note: ${esc(err)}</div>`;
+      } else if (mt && mt.ok) {
+        const fetchedIds = (mt.player_ids || []).map(String).filter(id => Boolean(PMAP[id]));
+        apiStatusBanner = `
+          <div class="banner banner-ok" style="justify-content:space-between;flex-wrap:wrap;">
+            <span>Loaded <b>${fetchedIds.length}</b> players from UEFA MD${mt.md} for GUID <code>${esc(mt.guid)}</code>.</span>
+            <button type="button" class="pill-btn green active" id="btn-import-guid">Save into My Squad (${fetchedIds.length})</button>
+          </div>
+        `;
+      }
+
+      const sqPlayers = mySquadIds.map(id => PMAP[String(id)]).filter(Boolean);
+      const qCounts = { GK: 0, DEF: 0, MID: 0, FWD: 0 };
+      const qMax = { GK: 2, DEF: 5, MID: 5, FWD: 3 };
+      sqPlayers.forEach(p => { if (p.pos in qCounts) qCounts[p.pos]++; });
+
+      const teamOpts = Object.keys(TEAMS).sort().map(c =>
+        `<option value="${esc(c)}" ${ui.pickTeam === c ? "selected" : ""}>${esc(c)}</option>`
+      ).join("");
+
+      const pool = PLAYERS.filter(p => {
+        if (ui.pickPos !== "ALL" && p.pos !== ui.pickPos) return false;
+        if (ui.pickTeam !== "ALL" && p.team !== ui.pickTeam) return false;
+        if (ui.pickSearch) {
+          const q = ui.pickSearch.toLowerCase();
+          if (!p.name.toLowerCase().includes(q) && !p.full.toLowerCase().includes(q) && !p.team.toLowerCase().includes(q)) return false;
+        }
+        return true;
+      }).sort((a, b) => (b.sel - a.sel) || (b.sum2 - a.sum2)).slice(0, 60);
+
+      const sqSorted = [...sqPlayers].sort((a, b) => {
+        const ord = { GK: 1, DEF: 2, MID: 3, FWD: 4 };
+        return (ord[a.pos] || 9) - (ord[b.pos] || 9) || b.price - a.price;
+      });
+
+      const sqRowsHtml = renderForecastRows(sqSorted, ownedSet, 0);
+
+      return `
+        ${renderKpiBar()}
+        ${apiStatusBanner}
+
+        <div class="card builder-card">
+          <div class="builder-top">
+            <div>
+              <div style="font-size:13.5px;font-weight:800;">Instant 15-Man UCL Squad Builder <span style="font-size:11px;font-weight:600;color:var(--muted);">· Saved automatically in browser</span></div>
+              <div style="font-size:11.4px;color:var(--muted);">Pick your 15 UCL players below (or paste your UEFA GUID above). Selected players are highlighted across every tab.</div>
+            </div>
+            <div class="quota-row">
+              ${["GK", "DEF", "MID", "FWD"].map(pos => `
+                <span class="quota-pill ${qCounts[pos] === qMax[pos] ? "full" : ""}">${pos} ${qCounts[pos]}/${qMax[pos]}</span>
+              `).join("")}
+              <button type="button" class="pill-btn red" id="btn-clear-squad">Clear Squad</button>
+            </div>
+          </div>
+
+          <div class="ctrl-group">
+            <div class="ctrl-group mob-grid-5">
+              ${["ALL", "GK", "DEF", "MID", "FWD"].map(pos => `<button type="button" class="pill-btn ${ui.pickPos === pos ? "active" : ""}" data-ppos="${pos}">${pos === "ALL" ? "All" : pos}</button>`).join("")}
+            </div>
+            <div class="mob-flex-row">
+              <select class="sel" id="pick-team-sel">
+                <option value="ALL">All Clubs</option>
+                ${teamOpts}
+              </select>
+              <input type="text" class="inp inp-search" id="pick-search" placeholder="Add player to squad..." value="${esc(ui.pickSearch)}" />
+            </div>
+          </div>
+
+          <div class="picker-grid">
+            ${pool.map(p => {
+              const inSq = ownedSet.has(String(p.id));
+              const fullSquad = mySquadIds.length >= 15;
+              const fullPos = (qCounts[p.pos] || 0) >= (qMax[p.pos] || 5);
+              const disabled = !inSq && (fullSquad || fullPos);
+              return `
+                <div class="pick-item ${inSq ? "picked" : ""}">
+                  <div style="display:flex;align-items:center;gap:7px;min-width:0;">
+                    ${crestHTML(p.team, p.tId, 18)}
+                    <div style="min-width:0;">
+                      <div style="font-weight:700;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(p.name)}</div>
+                      <div style="font-size:10.6px;color:var(--muted);font-weight:600;">${esc(p.team)} · ${esc(p.pos)} · €${p.price.toFixed(1)}m · ${p.sum2}pts</div>
+                    </div>
+                  </div>
+                  <button type="button" class="pick-btn ${inSq ? "rem" : ""}" data-toggle-sq="${esc(p.id)}" ${disabled ? "disabled" : ""}>${inSq ? "Remove" : "+ Add"}</button>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        </div>
+
+        <div class="card tbl-card">
+          ${sqRowsHtml ? `
+            <div class="tbl-wrap">
+              <table class="tr-tbl">
+                <thead>
+                  <tr>
+                    <th>My Squad Player</th>
+                    <th class="num">Price</th>
+                    <th class="ctr hide-sm">MD${WIN_A}</th>
+                    <th class="ctr hide-sm">MD${WIN_B}</th>
+                    <th class="ctr">2-MD Sum</th>
+                    <th class="ctr">MD${NEXT_MD} Forecast</th>
+                    <th class="num hide-md">Sel%</th>
+                    <th class="num hide-md">Top 5K%</th>
+                    <th class="num hide-md">MD Net</th>
+                    <th class="num hide-md">24h Net</th>
+                  </tr>
+                </thead>
+                <tbody>${sqRowsHtml}</tbody>
+              </table>
+            </div>
+          ` : `
+            <div class="empty-box">No players in your UCL squad yet — click <b>+ Add</b> above to build your 15-man squad.</div>
+          `}
+        </div>
+      `;
+    }
+
+    function renderPriceHistoryTab() {
+      const ownedSet = new Set(mySquadIds.map(String));
+      const allEvents = [];
+      TRANSITIONS.forEach(tr => {
+        (tr.events || []).forEach(ev => {
+          allEvents.push({
+            ...ev,
+            from_md: tr.from_md,
+            to_md: tr.to_md,
+            tr_label: `MD${tr.from_md}→MD${tr.to_md}`,
+          });
+        });
+      });
+
+      const activeTrs = TRANSITIONS.filter(tr => tr.total > 0).sort((a, b) => b.to_md - a.to_md);
+      const teamOpts = Object.keys(TEAMS).sort().map(c =>
+        `<option value="${esc(c)}" ${ui.histTeam === c ? "selected" : ""}>${esc(c)}</option>`
+      ).join("");
+
+      const filtered = allEvents.filter(e => {
+        if (ui.histMd !== "ALL" && String(e.to_md) !== String(ui.histMd)) return false;
+        if (ui.histDir === "rises" && e.delta <= 0) return false;
+        if (ui.histDir === "falls" && e.delta >= 0) return false;
+        if (ui.histDir === "r02" && e.delta < 0.15) return false;
+        if (ui.histPos !== "ALL" && e.pos !== ui.histPos) return false;
+        if (ui.histTeam !== "ALL" && e.team !== ui.histTeam) return false;
+        if (ui.histSearch) {
+          const q = ui.histSearch.toLowerCase();
+          if (!String(e.name || "").toLowerCase().includes(q) && !String(e.team || "").toLowerCase().includes(q)) return false;
+        }
+        return true;
+      }).sort((a, b) => {
+        if (ui.histSort === "name") return ui.histAsc ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name);
+        const va = Number(a[ui.histSort] || 0);
+        const vb = Number(b[ui.histSort] || 0);
+        if (va !== vb) return ui.histAsc ? va - vb : vb - va;
+        return b.to_md - a.to_md || b.sum2 - a.sum2;
+      });
+
+      const totalR02 = activeTrs.reduce((s, t) => s + Number(t.rises_02 || 0), 0);
+      const totalR01 = activeTrs.reduce((s, t) => s + Number(t.rises_01 || 0), 0);
+      const totalF01 = activeTrs.reduce((s, t) => s + Number(t.falls_01 || 0), 0);
+
+      return `
+        ${renderKpiBar()}
+
+        <div class="card toolbar">
+          <div class="ctrl-group">
+            <button type="button" class="pill-btn ${ui.histMd === "ALL" ? "active" : ""}" data-hmd="ALL">All MDs (${allEvents.length})</button>
+            ${activeTrs.map(tr => `
+              <button type="button" class="pill-btn ${String(ui.histMd) === String(tr.to_md) ? "active" : ""}" data-hmd="${tr.to_md}">
+                MD${tr.from_md}→${tr.to_md} (${tr.total})
+              </button>
+            `).join("")}
+          </div>
+          <div class="ctrl-group">
+            <button type="button" class="pill-btn ${ui.histDir === "all" ? "active" : ""}" data-hdir="all">All</button>
+            <button type="button" class="pill-btn green ${ui.histDir === "rises" ? "active" : ""}" data-hdir="rises">Rises (${totalR01 + totalR02})</button>
+            <button type="button" class="pill-btn green ${ui.histDir === "r02" ? "active" : ""}" data-hdir="r02">+€0.2m (${totalR02})</button>
+            <button type="button" class="pill-btn red ${ui.histDir === "falls" ? "active" : ""}" data-hdir="falls">Falls (${totalF01})</button>
+          </div>
+          <div class="mob-flex-row">
+            <select class="sel" id="hist-pos-sel">
+              <option value="ALL">All Pos</option>
+              ${["GK", "DEF", "MID", "FWD"].map(pos => `<option value="${pos}" ${ui.histPos === pos ? "selected" : ""}>${pos}</option>`).join("")}
+            </select>
+            <select class="sel" id="hist-team-sel">
+              <option value="ALL">All Clubs</option>
+              ${teamOpts}
+            </select>
+            <input type="text" class="inp inp-search" id="hist-search" placeholder="Search player..." value="${esc(ui.histSearch)}" />
+          </div>
+        </div>
+
+        <div class="card tbl-card">
+          <div class="tbl-wrap">
+            <table class="tr-tbl">
+              <thead>
+                <tr>
+                  ${thSort("name", "Player", "", "histSort", "histAsc")}
+                  ${thSort("to_md", "Transition", "ctr", "histSort", "histAsc")}
+                  <th class="ctr">Price Move</th>
+                  ${thSort("delta", "Δ", "ctr", "histSort", "histAsc")}
+                  ${thSort("sum2", "2-MD Pts Window", "ctr", "histSort", "histAsc")}
+                  ${thSort("season_delta", "Season Δ", "num hide-sm", "histSort", "histAsc")}
+                  ${thSort("sel", "Sel%", "num hide-md", "histSort", "histAsc")}
+                </tr>
+              </thead>
+              <tbody>
+                ${filtered.slice(0, 220).map(e => {
+                  const isOwned = ownedSet.has(String(e.id));
+                  const dCls = e.delta >= 0.15 ? "fc-pos2" : (e.delta > 0 ? "fc-pos1" : "fc-neg1");
+                  const sCls = e.season_delta > 0 ? "c-green" : (e.season_delta < 0 ? "c-red" : "c-muted");
+                  return `
+                    <tr class="p-row ${isOwned ? "owned-row" : ""}">
+                      <td>
+                        <div class="p-cell">
+                          ${crestHTML(e.team, e.tId, 20)}
+                          <div class="p-meta">
+                            <div class="p-name">${esc(e.name)} ${isOwned ? `<span class="badge b-xi">MY</span>` : ""}</div>
+                            <div class="p-sub">${esc(e.team)} · ${esc(e.pos)}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td class="ctr tabular" style="font-weight:700;">${esc(e.tr_label)}</td>
+                      <td class="ctr tabular">€${Number(e.old_price).toFixed(1)}m → <b>€${Number(e.new_price).toFixed(1)}m</b></td>
+                      <td class="ctr"><span class="fc-pill ${dCls} tabular">${fmtDeltaEuro(e.delta)}</span></td>
+                      <td class="ctr tabular">${e.to_md >= 4 ? `${e.pts_a} + ${e.pts_b} = <b>${e.sum2}</b>` : `MD1: <b>${e.sum2}</b>`}</td>
+                      <td class="num tabular hide-sm ${sCls}" style="font-weight:700;">${fmtDeltaEuro(e.season_delta)}</td>
+                      <td class="num tabular hide-md">${Number(e.sel || 0).toFixed(1)}%</td>
+                    </tr>
+                  `;
+                }).join("") || `<tr><td colspan="7" class="empty-box">No historical price moves match your filters.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+          ${filtered.length > 220 ? `<div class="show-more-bar" style="color:var(--muted);font-size:11.5px;">Showing top 220 of ${filtered.length} price changes — use MD / club / search filters to narrow.</div>` : ""}
+        </div>
+      `;
+    }
+
+    function getSeriesForPlayer(pid) {
+      const idStr = String(pid);
+      const s = (ACT.series || {})[idStr] || EXTRA_SERIES[idStr];
+      if (!s) return null;
+      const ts = ACT.timestamps || [];
+      const arrIn = s.in || [];
+      const arrOut = s.out || [];
+      const len = Math.min(ts.length, arrIn.length, arrOut.length);
+      if (len < 2) return null;
+      const pts = [];
+      for (let i = 0; i < len; i++) {
+        pts.push({
+          t: ts[i],
+          in: Number(arrIn[i] || 0),
+          out: Number(arrOut[i] || 0),
+          net: Number(arrIn[i] || 0) - Number(arrOut[i] || 0),
+        });
+      }
+      return pts;
+    }
+
+    function buildActivityChartSVG(p1, p2) {
+      const pts1 = p1 ? getSeriesForPlayer(p1.id) : null;
+      const pts2 = p2 ? getSeriesForPlayer(p2.id) : null;
+      if (!pts1 || pts1.length < 2) {
+        return `<div class="empty-box">Select any top-transferred player below to view 26-hour transfer velocity (${ACT.total_snapshots || 0} snapshots).</div>`;
+      }
+
+      const W = Math.max(300, ((document.getElementById("app") && document.getElementById("app").clientWidth) || window.innerWidth || 960) - 34);
+      const H = W < 620 ? 225 : 275;
+      const padL = 50, padR = 14, padT = 16, padB = 28;
+      const cw = W - padL - padR;
+      const ch = H - padT - padB;
+      const len = pts1.length;
+
+      let seriesList = [];
+      if (p2 && pts2) {
+        seriesList = [
+          { label: `${p1.name} (Net)`, color: "#0284c7", vals: pts1.map(x => x.net), pts: pts1 },
+          { label: `${p2.name} (Net)`, color: "#d97706", vals: pts2.map(x => x.net), pts: pts2 },
+        ];
+      } else if (ui.actMetric === "inout") {
+        seriesList = [
+          { label: `${p1.name} In`, color: "#059669", vals: pts1.map(x => x.in), pts: pts1 },
+          { label: `${p1.name} Out`, color: "#dc2626", vals: pts1.map(x => x.out), pts: pts1 },
+        ];
+      } else {
+        seriesList = [
+          { label: `${p1.name} Net (In − Out)`, color: "#0284c7", vals: pts1.map(x => x.net), pts: pts1 },
+        ];
+      }
+
+      const allVals = seriesList.flatMap(s => s.vals);
+      let mn = Math.min(...allVals), mx = Math.max(...allVals);
+      if (mn === mx) { mn -= 10; mx += 10; }
+      const padV = (mx - mn) * 0.08;
+      mn -= padV;
+      mx += padV;
+      const span = mx - mn || 1;
+      const xAt = i => padL + (i / (len - 1)) * cw;
+      const yAt = v => padT + ch - ((v - mn) / span) * ch;
+
+      let gridHtml = "";
+      for (let k = 0; k <= 4; k++) {
+        const v = mn + (span * k) / 4;
+        const y = yAt(v);
+        const lbl = Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(Math.round(v));
+        gridHtml += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="var(--border)" stroke-dasharray="3,3" />`;
+        gridHtml += `<text x="${padL - 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="10.2" font-weight="600">${lbl}</text>`;
+      }
+
+      let xLbls = "";
+      const ticks = W < 620 ? [0, Math.floor((len - 1) / 2), len - 1] : [0, Math.floor((len - 1) / 3), Math.floor(2 * (len - 1) / 3), len - 1];
+      ticks.forEach((ti, idx) => {
+        const rawT = String(pts1[ti].t || "");
+        const shortT = rawT.slice(5, 16).replace("T", " ");
+        const anchor = idx === 0 ? "start" : (idx === ticks.length - 1 ? "end" : "middle");
+        xLbls += `<text x="${xAt(ti).toFixed(1)}" y="${H - 7}" text-anchor="${anchor}" fill="var(--muted)" font-size="10.2" font-weight="600">${esc(shortT)}</text>`;
+      });
+
+      const pathsHtml = seriesList.map(s => {
+        const d = s.vals.map((v, i) => `${i === 0 ? "M" : "L"}${xAt(i).toFixed(1)},${yAt(v).toFixed(1)}`).join(" ");
+        return `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />`;
+      }).join("");
+
+      const colW = cw / len;
+      const hitsHtml = pts1.map((_, i) => {
+        const hx = Math.max(padL, xAt(i) - colW / 2);
+        return `<rect class="act-hit" data-i="${i}" x="${hx.toFixed(1)}" y="${padT}" width="${colW.toFixed(1)}" height="${ch}" fill="transparent" />`;
+      }).join("");
+
+      const legendHtml = seriesList.map(s => `<span><i class="leg-dot" style="background:${s.color};"></i>${esc(s.label)}</span>`).join("");
+
+      return `
+        <div class="act-legend">${legendHtml}</div>
+        <div class="act-svg-wrap" id="act-svg-wrap" data-padl="${padL}" data-padr="${padR}" data-w="${W}">
+          <svg width="100%" viewBox="0 0 ${W} ${H}" style="display:block;overflow:visible;">
+            ${gridHtml}
+            ${xLbls}
+            <line id="act-xhair" x1="0" y1="${padT}" x2="0" y2="${padT + ch}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3,3" style="display:none;" />
+            ${pathsHtml}
+            ${hitsHtml}
+          </svg>
+          <div class="act-tip" id="act-tip"></div>
+        </div>
+      `;
+    }
+
+    function renderTransferActivityTab() {
+      const ownedSet = new Set(mySquadIds.map(String));
+      const p1 = PMAP[String(ui.actP1)] || PMAP[topActIds[0]] || PLAYERS[0];
+      const p2 = ui.actP2 ? PMAP[String(ui.actP2)] : null;
+
+      const trackedPlayers = topActIds.map(id => PMAP[id]).filter(Boolean);
+      const pOpts = trackedPlayers.map(p =>
+        `<option value="${esc(p.id)}" ${p1 && String(p1.id) === String(p.id) ? "selected" : ""}>${esc(p.name)} (${esc(p.team)} · ${fmtNum(p.tin + p.tout)})</option>`
+      ).join("");
+      const p2Opts = `<option value="">Compare player (optional)...</option>` + trackedPlayers.map(p =>
+        `<option value="${esc(p.id)}" ${p2 && String(p2.id) === String(p.id) ? "selected" : ""}>${esc(p.name)} (${esc(p.team)})</option>`
+      ).join("");
+
+      const teamOpts = Object.keys(TEAMS).sort().map(c =>
+        `<option value="${esc(c)}" ${ui.actTeam === c ? "selected" : ""}>${esc(c)}</option>`
+      ).join("");
+
+      const list = PLAYERS.filter(p => {
+        if (ui.actTeam !== "ALL" && p.team !== ui.actTeam) return false;
+        if (ui.actSearch) {
+          const q = ui.actSearch.toLowerCase();
+          if (!p.name.toLowerCase().includes(q) && !p.team.toLowerCase().includes(q)) return false;
+        }
+        return true;
+      }).sort((a, b) => {
+        if (ui.actSort === "name") return ui.actAsc ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name);
+        const va = Number(a[ui.actSort] || 0);
+        const vb = Number(b[ui.actSort] || 0);
+        return ui.actAsc ? va - vb : vb - va;
+      }).slice(0, 100);
+
+      return `
+        ${renderKpiBar()}
+
+        <div class="card act-card">
+          <div class="act-top">
+            <div>
+              <div style="font-size:13.5px;font-weight:800;">MD${CUR_MD} Live Transfer Activity · 26h Window</div>
+              <div style="font-size:11.2px;color:var(--muted);">${ACT.total_snapshots || 0} server snapshots · Remember UCL prices move by 2-MD points rather than transfers</div>
+            </div>
+            <div class="ctrl-group">
+              <select class="sel" id="act-p1-sel">${pOpts}</select>
+              <select class="sel" id="act-p2-sel">${p2Opts}</select>
+              ${!p2 ? `
+                <button type="button" class="pill-btn ${ui.actMetric === "net" ? "active" : ""}" data-ametric="net">Net</button>
+                <button type="button" class="pill-btn ${ui.actMetric === "inout" ? "active" : ""}" data-ametric="inout">In vs Out</button>
+              ` : ""}
+            </div>
+          </div>
+          ${buildActivityChartSVG(p1, p2)}
+        </div>
+
+        <div class="card toolbar">
+          <div class="ctrl-group">
+            <span style="font-size:11.8px;font-weight:800;color:var(--muted);text-transform:uppercase;">Transfer Leaderboard</span>
+          </div>
+          <div class="mob-flex-row">
+            <select class="sel" id="act-team-sel">
+              <option value="ALL">All Clubs</option>
+              ${teamOpts}
+            </select>
+            <input type="text" class="inp inp-search" id="act-search" placeholder="Filter leaderboard..." value="${esc(ui.actSearch)}" />
+          </div>
+        </div>
+
+        <div class="card tbl-card">
+          <div class="tbl-wrap">
+            <table class="tr-tbl">
+              <thead>
+                <tr>
+                  ${thSort("name", "Player", "", "actSort", "actAsc")}
+                  ${thSort("price", "Price", "num", "actSort", "actAsc")}
+                  ${thSort("in24", "24h In", "num", "actSort", "actAsc")}
+                  ${thSort("out24", "24h Out", "num", "actSort", "actAsc")}
+                  ${thSort("net24", "24h Net", "num", "actSort", "actAsc")}
+                  ${thSort("tin", "MD In", "num hide-sm", "actSort", "actAsc")}
+                  ${thSort("tout", "MD Out", "num hide-sm", "actSort", "actAsc")}
+                  ${thSort("tnet", "MD Net", "num hide-md", "actSort", "actAsc")}
+                  ${thSort("sel", "Sel%", "num hide-md", "actSort", "actAsc")}
+                  ${thSort("t5k", "Top 5K%", "num hide-md", "actSort", "actAsc")}
+                  ${thSort("cap", "Cap%", "num hide-md", "actSort", "actAsc")}
+                </tr>
+              </thead>
+              <tbody>
+                ${list.map(p => {
+                  const isOwned = ownedSet.has(String(p.id));
+                  const canPlot = Boolean(getSeriesForPlayer(p.id));
+                  const n24Cls = p.net24 > 0 ? "c-green" : (p.net24 < 0 ? "c-red" : "c-muted");
+                  const tNetCls = p.tnet > 0 ? "c-green" : (p.tnet < 0 ? "c-red" : "c-muted");
+                  return `
+                    <tr class="p-row ${isOwned ? "owned-row" : ""}" data-act-pick="${canPlot ? esc(p.id) : ""}" title="${canPlot ? "Click to plot 26h chart" : ""}">
+                      <td>
+                        <div class="p-cell">
+                          ${crestHTML(p.team, p.tId, 20)}
+                          <div class="p-meta">
+                            <div class="p-name">${esc(p.name)} ${isOwned ? `<span class="badge b-xi">MY</span>` : ""}</div>
+                            <div class="p-sub">${esc(p.team)} · ${esc(p.pos)}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td class="num tabular">€${p.price.toFixed(1)}m</td>
+                      <td class="num tabular c-green">+${fmtNum(p.in24)}</td>
+                      <td class="num tabular c-red">-${fmtNum(p.out24)}</td>
+                      <td class="num tabular ${n24Cls}" style="font-weight:700;">${fmtSignedInt(p.net24)}</td>
+                      <td class="num tabular hide-sm">${fmtNum(p.tin)}</td>
+                      <td class="num tabular hide-sm">${fmtNum(p.tout)}</td>
+                      <td class="num tabular hide-md ${tNetCls}" style="font-weight:700;">${fmtSignedInt(p.tnet)}</td>
+                      <td class="num tabular hide-md">${p.sel.toFixed(1)}%</td>
+                      <td class="num tabular hide-md">${p.t5k.toFixed(1)}%</td>
+                      <td class="num tabular hide-md">${p.cap.toFixed(2)}%</td>
+                    </tr>
+                  `;
+                }).join("") || `<tr><td colspan="11" class="empty-box">No players match your filter.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function bindEvents() {
+      const toggleAlgo = document.getElementById("toggle-algo");
+      if (toggleAlgo) toggleAlgo.onclick = () => { ui.algoOpen = !ui.algoOpen; render(); };
+
+      const kpiFc = document.getElementById("kpi-forecast");
+      if (kpiFc) kpiFc.onclick = () => { ui.dir = ui.dir === "rises" ? "all" : "rises"; render(); };
+
+      document.querySelectorAll("[data-dir]").forEach(el => {
+        el.onclick = () => { ui.dir = el.dataset.dir; ui.expandedId = null; render(); };
+      });
+      document.querySelectorAll("[data-pos]").forEach(el => {
+        el.onclick = () => { ui.pos = el.dataset.pos; render(); };
+      });
+
+      const teamSel = document.getElementById("team-sel");
+      if (teamSel) teamSel.onchange = () => { ui.team = teamSel.value; render(); };
+      const ownSel = document.getElementById("own-sel");
+      if (ownSel) ownSel.onchange = () => { ui.minSel = Number(ownSel.value || 0); render(); };
+      const pcSearch = document.getElementById("pc-search");
+      if (pcSearch) {
+        pcSearch.oninput = () => {
+          ui.search = pcSearch.value;
+          const pos = pcSearch.selectionStart;
+          render();
+          const el = document.getElementById("pc-search");
+          if (el) { el.focus(); if (pos !== null) el.setSelectionRange(pos, pos); }
+        };
+      }
+
+      const btnAll = document.getElementById("btn-show-all");
+      if (btnAll) btnAll.onclick = () => { ui.showAll = true; render(); };
+      const btnLess = document.getElementById("btn-show-less");
+      if (btnLess) btnLess.onclick = () => { ui.showAll = false; render(); };
+
+      document.querySelectorAll("th[data-sort]").forEach(th => {
+        th.onclick = () => {
+          const col = th.dataset.sort;
+          const sKey = th.dataset.sortTarget || "sortCol";
+          const aKey = th.dataset.ascTarget || "sortAsc";
+          if (ui[sKey] === col) ui[aKey] = !ui[aKey];
+          else { ui[sKey] = col; ui[aKey] = col === "name"; }
+          render();
+        };
+      });
+
+      document.querySelectorAll("tr.p-row[data-pid]").forEach(tr => {
+        tr.onclick = () => {
+          const pid = tr.dataset.pid;
+          ui.expandedId = ui.expandedId === pid ? null : pid;
+          render();
+        };
+      });
+
+      // My Team tab bindings
+      const btnImport = document.getElementById("btn-import-guid");
+      if (btnImport && DATA.my_team && Array.isArray(DATA.my_team.player_ids)) {
+        btnImport.onclick = () => {
+          mySquadIds = DATA.my_team.player_ids.map(String).filter(id => Boolean(PMAP[id])).slice(0, 15);
+          saveSquad(mySquadIds);
+          render();
+        };
+      }
+      const btnClearSq = document.getElementById("btn-clear-squad");
+      if (btnClearSq) btnClearSq.onclick = () => { mySquadIds = []; saveSquad(mySquadIds); render(); };
+
+      document.querySelectorAll("[data-ppos]").forEach(el => {
+        el.onclick = () => { ui.pickPos = el.dataset.ppos; render(); };
+      });
+      const pickTeamSel = document.getElementById("pick-team-sel");
+      if (pickTeamSel) pickTeamSel.onchange = () => { ui.pickTeam = pickTeamSel.value; render(); };
+      const pickSearch = document.getElementById("pick-search");
+      if (pickSearch) {
+        pickSearch.oninput = () => {
+          ui.pickSearch = pickSearch.value;
+          const pos = pickSearch.selectionStart;
+          render();
+          const el = document.getElementById("pick-search");
+          if (el) { el.focus(); if (pos !== null) el.setSelectionRange(pos, pos); }
+        };
+      }
+      document.querySelectorAll("[data-toggle-sq]").forEach(btn => {
+        btn.onclick = () => {
+          const pid = String(btn.dataset.toggleSq);
+          if (mySquadIds.includes(pid)) {
+            mySquadIds = mySquadIds.filter(x => x !== pid);
+          } else if (mySquadIds.length < 15) {
+            mySquadIds = [...mySquadIds, pid];
+          }
+          saveSquad(mySquadIds);
+          render();
+        };
+      });
+
+      // Price history tab bindings
+      document.querySelectorAll("[data-hmd]").forEach(el => {
+        el.onclick = () => { ui.histMd = el.dataset.hmd; render(); };
+      });
+      document.querySelectorAll("[data-hdir]").forEach(el => {
+        el.onclick = () => { ui.histDir = el.dataset.hdir; render(); };
+      });
+      const hPos = document.getElementById("hist-pos-sel");
+      if (hPos) hPos.onchange = () => { ui.histPos = hPos.value; render(); };
+      const hTeam = document.getElementById("hist-team-sel");
+      if (hTeam) hTeam.onchange = () => { ui.histTeam = hTeam.value; render(); };
+      const hSearch = document.getElementById("hist-search");
+      if (hSearch) {
+        hSearch.oninput = () => {
+          ui.histSearch = hSearch.value;
+          const pos = hSearch.selectionStart;
+          render();
+          const el = document.getElementById("hist-search");
+          if (el) { el.focus(); if (pos !== null) el.setSelectionRange(pos, pos); }
+        };
+      }
+
+      // Transfer Activity bindings
+      const actP1 = document.getElementById("act-p1-sel");
+      if (actP1) actP1.onchange = () => { ui.actP1 = actP1.value; render(); };
+      const actP2 = document.getElementById("act-p2-sel");
+      if (actP2) actP2.onchange = () => { ui.actP2 = actP2.value; render(); };
+      document.querySelectorAll("[data-ametric]").forEach(el => {
+        el.onclick = () => { ui.actMetric = el.dataset.ametric; render(); };
+      });
+      const actTeam = document.getElementById("act-team-sel");
+      if (actTeam) actTeam.onchange = () => { ui.actTeam = actTeam.value; render(); };
+      const actSearch = document.getElementById("act-search");
+      if (actSearch) {
+        actSearch.oninput = () => {
+          ui.actSearch = actSearch.value;
+          const pos = actSearch.selectionStart;
+          render();
+          const el = document.getElementById("act-search");
+          if (el) { el.focus(); if (pos !== null) el.setSelectionRange(pos, pos); }
+        };
+      }
+      document.querySelectorAll("tr.p-row[data-act-pick]").forEach(tr => {
+        if (!tr.dataset.actPick) return;
+        tr.onclick = () => {
+          ui.actP1 = tr.dataset.actPick;
+          render();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        };
+      });
+
+      const wrap = document.getElementById("act-svg-wrap");
+      const tip = document.getElementById("act-tip");
+      const xhair = document.getElementById("act-xhair");
+      if (wrap && tip) {
+        const p1 = PMAP[String(ui.actP1)] || PMAP[topActIds[0]] || PLAYERS[0];
+        const p2 = ui.actP2 ? PMAP[String(ui.actP2)] : null;
+        const pts1 = p1 ? getSeriesForPlayer(p1.id) : null;
+        const pts2 = p2 ? getSeriesForPlayer(p2.id) : null;
+        if (pts1 && pts1.length) {
+          const len = pts1.length;
+          const padL = parseFloat(wrap.dataset.padl || "50");
+          const padR = parseFloat(wrap.dataset.padr || "14");
+          const W = parseFloat(wrap.dataset.w || "920");
+          const cw = W - padL - padR;
+
+          wrap.querySelectorAll(".act-hit").forEach(rect => {
+            rect.addEventListener("mouseenter", () => {
+              const i = parseInt(rect.dataset.i, 10);
+              const pt1 = pts1[i];
+              if (!pt1) return;
+              const xSvg = padL + (i / (len - 1)) * cw;
+              if (xhair) { xhair.setAttribute("x1", xSvg); xhair.setAttribute("x2", xSvg); xhair.style.display = "block"; }
+              let rows = "";
+              if (p2 && pts2 && pts2[i]) {
+                rows = `
+                  <div style="color:#0284c7;font-weight:700;">${esc(p1.name)} Net: ${fmtSignedInt(pt1.net)}</div>
+                  <div style="color:#d97706;font-weight:700;">${esc(p2.name)} Net: ${fmtSignedInt(pts2[i].net)}</div>
+                `;
+              } else {
+                rows = `
+                  <div class="c-green">MD In: +${fmtNum(pt1.in)}</div>
+                  <div class="c-red">MD Out: -${fmtNum(pt1.out)}</div>
+                  <div class="c-primary"><b>MD Net: ${fmtSignedInt(pt1.net)}</b></div>
+                `;
+              }
+              tip.innerHTML = `<div style="font-weight:800;margin-bottom:4px;">${esc(String(pt1.t).replace("T", " "))}</div>${rows}`;
+              tip.style.display = "block";
+            });
+            rect.addEventListener("mousemove", ev => {
+              const box = wrap.getBoundingClientRect();
+              const relX = ev.clientX - box.left;
+              const relY = ev.clientY - box.top;
+              const left = relX > box.width * 0.65 ? relX - 180 : relX + 12;
+              tip.style.left = Math.max(4, left) + "px";
+              tip.style.top = Math.max(4, relY - 35) + "px";
+            });
+          });
+          wrap.addEventListener("mouseleave", () => {
+            tip.style.display = "none";
+            if (xhair) xhair.style.display = "none";
+          });
+        }
+      }
+    }
+
+    function render() {
+      saveUi();
+      const app = document.getElementById("app");
+      if (!app) return;
+      if (TAB === "myteam") app.innerHTML = renderMyTeamTab();
+      else if (TAB === "history") app.innerHTML = renderPriceHistoryTab();
+      else if (TAB === "activity") app.innerHTML = renderTransferActivityTab();
+      else app.innerHTML = renderPriceForecastTab();
+      bindEvents();
+      updateFrameHeight();
+    }
+
+    applyTheme(false);
+    try {
+      new ResizeObserver(() => updateFrameHeight()).observe(document.getElementById("app"));
+      const pObs = new MutationObserver(() => applyTheme(true));
+      pObs.observe(window.parent.document.documentElement, { attributes: true, attributeFilter: ["class", "style"] });
+      pObs.observe(window.parent.document.body, { attributes: true, attributeFilter: ["class", "style"] });
+      const stApp = window.parent.document.querySelector('[data-testid="stApp"]');
+      if (stApp) pObs.observe(stApp, { attributes: true, attributeFilter: ["class", "style"] });
+      const stView = window.parent.document.querySelector('[data-testid="stAppViewContainer"]');
+      if (stView) pObs.observe(stView, { attributes: true, attributeFilter: ["class", "style"] });
+    } catch (_) {}
+    if (window.matchMedia) {
+      try { window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applyTheme(true)); } catch (_) {}
+    }
+    setInterval(() => applyTheme(true), 600);
+    if (window._utrCdTimer) clearInterval(window._utrCdTimer);
+    window._utrCdTimer = setInterval(() => {
+      const cd = document.getElementById("countdown-val");
+      if (cd) cd.textContent = deadlineCountdownText();
+    }, 1000);
+
+    let resizeTimer = null;
+    window.addEventListener("resize", () => {
+      if (TAB === "activity") {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => render(), 120);
+      } else {
+        updateFrameHeight();
+      }
+    });
+
+    render();
+  </script>
+</body>
+</html>
+"""
+
+
+def _fetch_latest_scraped_at() -> str:
+    try:
+        r = requests.get(f"{API_BASE}/ucl_metadata", timeout=5)
+        if r.ok:
+            return str((r.json() or {}).get("scraped_at") or "")
+    except Exception:
+        pass
+    local_p = os.path.join(LOCAL_STREAMLIT_DIR, "ucl_metadata.json")
+    if os.path.exists(local_p):
+        try:
+            with open(local_p, "r", encoding="utf-8") as f:
+                return str((json.load(f) or {}).get("scraped_at") or "")
+        except Exception:
+            pass
+    return ""
+
+
+@st.fragment(run_every=60)
+def _watch_data_updates(rendered_ts: str) -> None:
+    latest_ts = _fetch_latest_scraped_at()
+    if (
+        latest_ts
+        and rendered_ts
+        and latest_ts != rendered_ts
+        and st.session_state.get("_utr_last_refresh_ts") != latest_ts
+    ):
+        st.session_state["_utr_last_refresh_ts"] = latest_ts
+        load_ucl_metadata.clear()
+        load_ucl_players_df.clear()
+        load_ucl_price_history.clear()
+        load_ucl_transfers_history.clear()
+        st.rerun(scope="app")
+
+
+def main() -> None:
+    _inject_page_chrome_css()
+
+    meta = load_ucl_metadata()
+    updated_str = _format_updated_ts(meta.get("scraped_at"))
+
+    qp_tab = st.query_params.get("tab", "prices")
+    if qp_tab not in TAB_KEYS:
+        qp_tab = "prices"
+    if "utr_active_tab" not in st.session_state or st.session_state["utr_active_tab"] not in TAB_KEYS:
+        st.session_state["utr_active_tab"] = qp_tab
+    active_tab = st.session_state["utr_active_tab"]
+
+    cur_md = _safe_int(meta.get("current_matchday"), 7)
+    md_pill_html = f'<span class="fpl-nav-pill tabular">MD{cur_md}</span>'
+    upd_html = f'<div class="fpl-upd-meta">Updated: <b>{updated_str}</b></div>' if updated_str else ""
+
+    st.markdown(
+        f"""
+        <div class="fpl-unified-nav">
+          <div class="fpl-nav-left">
+            <span class="fpl-pl-emblem" style="-webkit-mask-image:url('{UEFA_ICON_URI}');mask-image:url('{UEFA_ICON_URI}');"></span>
+            <span class="fpl-nav-title">UCL Transfer Room</span>
+            {md_pill_html}
+          </div>
+          {upd_html}
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    with st.container(key="utr_nav_bar"):
+        with st.container(key="utr_tabs_row"):
+            t_cols = st.columns(len(TABS))
+            for col, (t_key, t_lbl) in zip(t_cols, TABS):
+                with col:
+                    if st.button(
+                        t_lbl,
+                        key=f"utr_tab_btn_{t_key}",
+                        type="primary" if active_tab == t_key else "secondary",
+                    ):
+                        st.session_state["utr_active_tab"] = t_key
+                        st.query_params["tab"] = t_key
+                        st.rerun()
+
+    if st.query_params.get("tab") != active_tab:
+        st.query_params["tab"] = active_tab
+
+    try:
+        df_players = load_ucl_players_df()
+        ph_data = load_ucl_price_history()
+        players_payload = build_players_payload(df_players, ph_data)
+        teams_meta = _build_team_palette(players_payload)
+        activity_data = load_ucl_transfers_history() if active_tab == "activity" else None
+    except Exception as e:
+        st.error(f"Error loading UCL Transfer Room data: {e}")
+        st.stop()
+
+    if "utr_guid_val" not in st.session_state:
+        st.session_state["utr_guid_val"] = _safe_str(st.query_params.get("guid", ""))
+
+    my_team_data = None
+    my_team_err = st.session_state.get("utr_guid_err")
+    if active_tab == "myteam":
+        if st.session_state.pop("utr_guid_clear_pending", False):
+            st.session_state["utr_guid_input"] = ""
+        elif "utr_guid_input" not in st.session_state:
+            st.session_state["utr_guid_input"] = st.session_state["utr_guid_val"]
+
+        with st.container(key="utr_myteam_bar"):
+            with st.form("ucl_my_team_form", clear_on_submit=False):
+                f_col1, f_col2, f_col3 = st.columns([2.3, 0.85, 0.75], vertical_alignment="center")
+                with f_col1:
+                    st.text_input(
+                        "UEFA GUID or Team URL",
+                        placeholder="Paste UEFA Fantasy team link or 36-char GUID (e.g. a1b2c3d4-...)",
+                        label_visibility="collapsed",
+                        key="utr_guid_input",
+                    )
+                with f_col2:
+                    load_clicked = st.form_submit_button("Load Squad", type="primary", width="stretch")
+                with f_col3:
+                    clear_clicked = st.form_submit_button("Clear", width="stretch")
+
+        if clear_clicked:
+            st.session_state["utr_guid_val"] = ""
+            st.session_state["utr_guid_err"] = None
+            st.session_state["utr_guid_clear_pending"] = True
+            if "guid" in st.query_params:
+                del st.query_params["guid"]
+            st.rerun()
+        elif load_clicked:
+            cleaned = _safe_str(st.session_state.get("utr_guid_input", ""))
+            if cleaned:
+                st.session_state["utr_guid_val"] = cleaned
+                st.session_state["utr_guid_err"] = None
+                st.query_params["guid"] = cleaned
+                st.rerun()
+            else:
+                st.session_state["utr_guid_val"] = ""
+                st.session_state["utr_guid_err"] = "Paste a UEFA Fantasy GUID or team link to attempt server lookup, or use the Squad Builder below."
+                st.rerun()
+
+        active_guid = _safe_str(st.session_state.get("utr_guid_val"))
+        if active_guid:
+            res = load_ucl_my_team(active_guid)
+            if res.get("ok"):
+                my_team_data = res
+                my_team_err = None
+            else:
+                my_team_data = None
+                my_team_err = res.get("error") or "Could not fetch UEFA squad."
+
+    dl_display = _safe_str(meta.get("next_deadline_kyiv")).replace(" (Kyiv Time)", " Kyiv")
+    bundle = {
+        "tab": active_tab,
+        "current_md": cur_md,
+        "deadline_iso": _deadline_iso_kyiv(meta),
+        "deadline_display": dl_display,
+        "players": players_payload,
+        "teams": teams_meta,
+        "price_history": ph_data,
+        "activity": activity_data,
+        "extra_series": {},
+        "my_team": my_team_data,
+        "my_team_error": my_team_err,
+    }
+    bundle_json = json.dumps(bundle, ensure_ascii=False, allow_nan=False).replace("</", "<\\/")
+    html = HTML_TEMPLATE.replace("__BUNDLE_JSON__", bundle_json)
+    components.html(html, height=820, scrolling=False)
+    _watch_data_updates(str(meta.get("scraped_at") or ""))
+
+
+main()
