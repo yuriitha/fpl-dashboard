@@ -961,7 +961,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .nav-title { font-size: 14px; }
     .pl-emblem { width: 20px; height: 20px; }
     .upd-meta { font-size: 10.8px; }
-    .toolbar { padding: 7px 9px; gap: 6px; }
+    .toolbar { padding: 7px 9px; gap: 5px; }
     .seg button { padding: 3.5px 6.5px; font-size: 10.6px; }
     .pill-btn { padding: 3.5px 7px; font-size: 10.8px; }
     .inp-search { width: 100%; flex: 1 1 130px; min-width: 0; font-size: 11.2px; padding: 4px 7px; }
@@ -969,6 +969,17 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .tid-inline { height: 26px; }
     .tid-inline input { width: 64px; font-size: 11px; padding: 0 5px; }
     .tid-btn { height: 20px; padding: 1px 6px; font-size: 10.4px; }
+    .mob-row { display: flex; align-items: center; gap: 5px; width: 100%; flex-wrap: nowrap; }
+    .mob-row .seg { height: 28px; align-items: stretch; flex-shrink: 0; }
+    .mob-row .seg button { display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; font-size: 10.6px; line-height: 1; }
+    .mob-row .seg.mob-grow { flex: 1 1 auto; min-width: 0; }
+    .mob-row .seg.mob-grow button { flex: 1 1 0; padding: 0 3px; }
+    .mob-row .pill-btn { height: 28px; padding: 0 8px; font-size: 10.6px; justify-content: center; flex-shrink: 0; }
+    .mob-row .sel { height: 28px; padding: 0 6px; font-size: 11px; flex: 0 0 auto; max-width: 112px; }
+    .mob-row .inp-search { height: 28px; padding: 0 8px; font-size: 11.2px; flex: 1 1 auto; min-width: 0; width: auto; }
+    .mob-row .tid-inline { height: 28px; flex: 1 1 auto; min-width: 0; }
+    .mob-row .tid-inline input { flex: 1 1 0; min-width: 46px; width: 0; font-size: 11px; padding: 0 5px; }
+    .mob-row .tid-btn { height: 22px; padding: 0 7px; font-size: 10.5px; display: inline-flex; align-items: center; justify-content: center; }
     .chart-legend { padding: 6px 8px 0; font-size: 10px; }
     .chart-body { padding: 2px 4px 6px; }
     .xg-tip { min-width: 215px; max-width: 265px; padding: 7px 9px; font-size: 10.5px; }
@@ -1659,12 +1670,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         </section>
 
         <section class="card toolbar">
-          <div class="ctrl-row">
-            <div class="ctrl-grp">
-              <span class="lbl hide-sm">Period</span>
-              <div class="seg">
+          ${isMob ? `
+            <div class="mob-row">
+              <div class="seg mob-grow">
                 ${TIMEFRAMES.map(t =>
-                  `<button type="button" class="${ui.tf === t.key ? "active" : ""}" data-tf="${t.key}">${isMob ? t.short : t.label}</button>`
+                  `<button type="button" class="${ui.tf === t.key ? "active" : ""}" data-tf="${t.key}">${t.short}</button>`
                 ).join("")}
               </div>
               <div class="seg" title="Switch between all domestic league appearances or Premier League appearances only">
@@ -1672,39 +1682,29 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 <button type="button" class="${ui.scope === "pl" ? "active" : ""}" data-scope="pl">PL Only</button>
               </div>
             </div>
-            <div class="ctrl-grp">
+            <div class="mob-row">
+              <div class="seg mob-grow">
+                <button type="button" class="${ui.posGrp === "ALL" ? "active" : ""}" data-pgrp="ALL">All</button>
+                <button type="button" class="${ui.posGrp === "DEF" ? "active" : ""}" data-pgrp="DEF">DEF</button>
+                <button type="button" class="${ui.posGrp === "MID" ? "active" : ""}" data-pgrp="MID">MID</button>
+                <button type="button" class="${ui.posGrp === "FW" ? "active" : ""}" data-pgrp="FW">FW</button>
+              </div>
               <button type="button" class="pill-btn ${ui.autoClean ? "clean-on" : ""}" id="btn-autoclean" title="Automatically filters out low-minute cameo anomalies for the selected timeframe">
-                Auto-Clean ${ui.autoClean ? `(≥${autoMins}m)` : "(Off)"}
+                Clean ${ui.autoClean ? `≥${autoMins}m` : "Off"}
               </button>
               <div class="seg" title="Linear vs Square-Root axis spacing">
                 <button type="button" class="${ui.scale === "linear" ? "active" : ""}" data-scale="linear">Linear</button>
                 <button type="button" class="${ui.scale === "sqrt" ? "active" : ""}" data-scale="sqrt">Sqrt</button>
               </div>
             </div>
-          </div>
-
-          <div class="ctrl-row">
-            <div class="ctrl-grp">
-              <div class="seg">
-                <button type="button" class="${ui.posGrp === "ALL" ? "active" : ""}" data-pgrp="ALL">All</button>
-                <button type="button" class="${ui.posGrp === "DEF" ? "active" : ""}" data-pgrp="DEF">DEF</button>
-                <button type="button" class="${ui.posGrp === "MID" ? "active" : ""}" data-pgrp="MID">MID</button>
-                <button type="button" class="${ui.posGrp === "FW" ? "active" : ""}" data-pgrp="FW">FW</button>
-              </div>
-              ${ui.scope === "all" ? `
-                <div class="seg hide-sm" title="Filter by share of minutes played in Premier League">
-                  <button type="button" class="${ui.origin === "all" ? "active" : ""}" data-origin="all">All Origin</button>
-                  <button type="button" class="${ui.origin === "pl50" ? "active" : ""}" data-origin="pl50">PL ≥50%</button>
-                  <button type="button" class="${ui.origin === "other50" ? "active" : ""}" data-origin="other50">Other &lt;50%</button>
-                </div>
-              ` : ""}
-            </div>
-            <div class="ctrl-grp" style="flex:1 1 auto;justify-content:flex-end;">
+            <div class="mob-row">
               <select class="sel" id="sel-club" aria-label="Club filter">
                 <option value="ALL">All Clubs</option>
                 ${clubs.map(c => `<option value="${esc(c)}" ${ui.club === c ? "selected" : ""}>${esc(c)}</option>`).join("")}
               </select>
               <input type="text" class="inp inp-search" id="inp-search" placeholder="Highlight / search..." value="${esc(ui.search)}" />
+            </div>
+            <div class="mob-row">
               <div class="tid-inline" title="Enter FPL Manager ID (synced with Transfer Room &amp; Ownership Analysis)">
                 <input type="text" inputmode="numeric" id="inp-tid" placeholder="Team ID" value="${esc(DATA.active_team_id || "")}" />
                 <button type="button" class="tid-btn" id="btn-tid-load">Load</button>
@@ -1713,7 +1713,63 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               ${MY_TEAM_SET.size > 0 ? `<button type="button" class="pill-btn ${ui.onlyMyTeam ? "myteam-on" : ""}" id="btn-myteam">My Team</button>` : ""}
               <button type="button" class="pill-btn ${ui.showMore ? "active" : ""}" id="btn-more">More Filters</button>
             </div>
-          </div>
+          ` : `
+            <div class="ctrl-row">
+              <div class="ctrl-grp">
+                <span class="lbl hide-sm">Period</span>
+                <div class="seg">
+                  ${TIMEFRAMES.map(t =>
+                    `<button type="button" class="${ui.tf === t.key ? "active" : ""}" data-tf="${t.key}">${t.label}</button>`
+                  ).join("")}
+                </div>
+                <div class="seg" title="Switch between all domestic league appearances or Premier League appearances only">
+                  <button type="button" class="${ui.scope === "all" ? "active" : ""}" data-scope="all">All Leagues</button>
+                  <button type="button" class="${ui.scope === "pl" ? "active" : ""}" data-scope="pl">PL Only</button>
+                </div>
+              </div>
+              <div class="ctrl-grp">
+                <button type="button" class="pill-btn ${ui.autoClean ? "clean-on" : ""}" id="btn-autoclean" title="Automatically filters out low-minute cameo anomalies for the selected timeframe">
+                  Auto-Clean ${ui.autoClean ? `(≥${autoMins}m)` : "(Off)"}
+                </button>
+                <div class="seg" title="Linear vs Square-Root axis spacing">
+                  <button type="button" class="${ui.scale === "linear" ? "active" : ""}" data-scale="linear">Linear</button>
+                  <button type="button" class="${ui.scale === "sqrt" ? "active" : ""}" data-scale="sqrt">Sqrt</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="ctrl-row">
+              <div class="ctrl-grp">
+                <div class="seg">
+                  <button type="button" class="${ui.posGrp === "ALL" ? "active" : ""}" data-pgrp="ALL">All</button>
+                  <button type="button" class="${ui.posGrp === "DEF" ? "active" : ""}" data-pgrp="DEF">DEF</button>
+                  <button type="button" class="${ui.posGrp === "MID" ? "active" : ""}" data-pgrp="MID">MID</button>
+                  <button type="button" class="${ui.posGrp === "FW" ? "active" : ""}" data-pgrp="FW">FW</button>
+                </div>
+                ${ui.scope === "all" ? `
+                  <div class="seg hide-sm" title="Filter by share of minutes played in Premier League">
+                    <button type="button" class="${ui.origin === "all" ? "active" : ""}" data-origin="all">All Origin</button>
+                    <button type="button" class="${ui.origin === "pl50" ? "active" : ""}" data-origin="pl50">PL ≥50%</button>
+                    <button type="button" class="${ui.origin === "other50" ? "active" : ""}" data-origin="other50">Other &lt;50%</button>
+                  </div>
+                ` : ""}
+              </div>
+              <div class="ctrl-grp" style="flex:1 1 auto;justify-content:flex-end;">
+                <select class="sel" id="sel-club" aria-label="Club filter">
+                  <option value="ALL">All Clubs</option>
+                  ${clubs.map(c => `<option value="${esc(c)}" ${ui.club === c ? "selected" : ""}>${esc(c)}</option>`).join("")}
+                </select>
+                <input type="text" class="inp inp-search" id="inp-search" placeholder="Highlight / search..." value="${esc(ui.search)}" />
+                <div class="tid-inline" title="Enter FPL Manager ID (synced with Transfer Room &amp; Ownership Analysis)">
+                  <input type="text" inputmode="numeric" id="inp-tid" placeholder="Team ID" value="${esc(DATA.active_team_id || "")}" />
+                  <button type="button" class="tid-btn" id="btn-tid-load">Load</button>
+                  ${swappedCount > 0 ? `<button type="button" class="tid-btn" id="btn-tid-reset" title="Clear ${swappedCount} simulated transfer(s)">↺</button>` : ""}
+                </div>
+                ${MY_TEAM_SET.size > 0 ? `<button type="button" class="pill-btn ${ui.onlyMyTeam ? "myteam-on" : ""}" id="btn-myteam">My Team</button>` : ""}
+                <button type="button" class="pill-btn ${ui.showMore ? "active" : ""}" id="btn-more">More Filters</button>
+              </div>
+            </div>
+          `}
 
           ${ui.showMore ? (() => {
             const cSpan = Math.max(0.5, COST_MAX - COST_MIN);
