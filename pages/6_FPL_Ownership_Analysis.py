@@ -1786,6 +1786,12 @@ HTML_TEMPLATE = r"""<!doctype html>
 
   .fix-chart-card { display: flex; flex-direction: column; }
   .fix-chart-body { padding: 10px 12px; flex: 1; display: flex; flex-direction: column; }
+  .fix-tbl-card { display: flex; flex-direction: column; }
+  .fix-tbl-card .tbl-wrap { flex: 1 1 auto; display: flex; flex-direction: column; }
+  @media (min-width: 1024px) {
+    .fix-tbl-card table.fix-tbl { height: 100%; }
+    .fix-tbl-card table.fix-tbl thead tr { height: 28px; }
+  }
   .fix-quad-wrap { position: relative; width: 100%; overflow: visible; }
   .fix-quad-svg { width: 100%; height: 100%; display: block; overflow: visible; }
   .fq-node { cursor: pointer; }
@@ -3695,10 +3701,10 @@ HTML_TEMPLATE = r"""<!doctype html>
             ? Math.max(620, Math.round(winW - rightColW - 50))
             : Math.max(580, Math.round(winW - 36)));
       const H = isMob
-        ? Math.max(430, Math.min(540, Math.round(W * 1.12)))
+        ? Math.max(460, Math.min(570, Math.round(W * 1.18)))
         : (isWide
-            ? 626
-            : Math.max(480, Math.min(580, Math.round(W * 0.68))));
+            ? 688
+            : Math.max(540, Math.min(620, Math.round(W * 0.72))));
       const PL = isMob ? 34 : 50;
       const PR = isMob ? 8 : 14;
       const PT = isMob ? 10 : 14;
@@ -4020,7 +4026,7 @@ HTML_TEMPLATE = r"""<!doctype html>
             </div>
           </div>
 
-          <div class="card tbl-card">
+          <div class="card tbl-card fix-tbl-card">
             <div class="section-hdr">
               <span>Fixture Exposure · ${esc(ctx.isAtk ? "Atk" : "Def")}</span>
               <span class="tabular">${esc(unitLbl)}</span>
