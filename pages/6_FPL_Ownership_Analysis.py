@@ -1768,7 +1768,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       { key: "all", eoKey: null, label: "All", short: "All" },
     ];
 
-    const STORE_KEY = "fpl_ownership_analysis_ui_v4";
+    const STORE_KEY = "fpl_ownership_analysis_ui_v5";
     const DEF_FIX_START = Math.max(1, Number(FIX_CAL.next_gw || 16));
     const DEF_FIX_MAX = Math.max(DEF_FIX_START, Number(FIX_CAL.max_gw || 38));
     const ui = {
@@ -1798,7 +1798,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       fixSortCol: "cal",
       fixSortAsc: false,
       fixExpandedClub: null,
-      h2hFilter: "diffs",     // diffs | shared | all
+      h2hFilter: "all",       // all | diffs | shared
       h2hPos: "ALL",          // ALL | GK | DEF | MID | FW
       h2hSortCol: "bench",
       h2hSortAsc: false,
@@ -3813,12 +3813,12 @@ HTML_TEMPLATE = r"""<!doctype html>
             <span class="tabular">${pFiltered.length} players · ${esc(meta.short)} (${effectiveMode === "eo" ? "EO%" : "Squad%"})</span>
           </div>
           <div class="toolbar" style="border:none;border-bottom:1px solid var(--border);border-radius:0;box-shadow:none;padding:8px 12px;">
-            <div class="ctrl-row">
+            <div style="display:flex;align-items:center;justify-content:flex-start;gap:6px 12px;flex-wrap:wrap;width:100%;">
               <div class="ctrl-group">
                 <div class="seg">
+                  <button type="button" class="${ui.h2hFilter === "all" ? "active" : ""}" data-h2h-filter="all">All (${unionRowsAll.length})</button>
                   <button type="button" class="${ui.h2hFilter === "diffs" ? "active" : ""}" data-h2h-filter="diffs">Differentials (${diffsCount})</button>
                   <button type="button" class="${ui.h2hFilter === "shared" ? "active" : ""}" data-h2h-filter="shared">Shared (${sharedRowsCount})</button>
-                  <button type="button" class="${ui.h2hFilter === "all" ? "active" : ""}" data-h2h-filter="all">All (${unionRowsAll.length})</button>
                 </div>
               </div>
               <div class="ctrl-group">
