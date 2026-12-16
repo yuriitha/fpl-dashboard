@@ -238,7 +238,7 @@ _PAGE_ICONS = [
     ("FPL_Defensive_Stats", "pl"),
     ("FPL_GK_Stats", "pl"),
     ("FPL_Players_Form", "pl"),
-    ("FPL_Price_Changes", "pl"),
+    ("FPL_Transfer_Room", "pl"),
     ("UCL_Main_Info", "uefa"),
     ("UEFA_Predictor", "uefa"),
     ("UCL_Attacking_Stats", "uefa"),
