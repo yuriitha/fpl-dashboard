@@ -1774,12 +1774,12 @@ HTML_TEMPLATE = r"""<!doctype html>
     border-radius: 12px;
     border: 1px solid rgba(16, 185, 129, 0.34);
     background: linear-gradient(180deg, rgba(16, 185, 129, 0.13) 0%, rgba(5, 150, 105, 0.21) 50%, rgba(16, 185, 129, 0.13) 100%);
-    padding: 18px 8px;
-    min-height: 410px;
+    padding: 26px 10px;
+    min-height: 510px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    gap: 14px;
+    gap: 20px;
     overflow: hidden;
   }
   .h2h-pitch::before {
@@ -1794,7 +1794,7 @@ HTML_TEMPLATE = r"""<!doctype html>
     content: "";
     position: absolute;
     left: 50%; top: 50%;
-    width: 82px; height: 82px;
+    width: 96px; height: 96px;
     transform: translate(-50%, -50%);
     border-radius: 50%;
     border: 1px solid rgba(16, 185, 129, 0.28);
@@ -1815,12 +1815,12 @@ HTML_TEMPLATE = r"""<!doctype html>
     border-radius: 8px;
     background: var(--card);
     border: 1.5px solid var(--border);
-    padding: 6px 5px 7px;
+    padding: 8px 6px 9px;
     display: flex;
     flex-direction: column;
     align-items: center;
     text-align: center;
-    gap: 3px;
+    gap: 4px;
     box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
     position: relative;
   }
@@ -1880,8 +1880,8 @@ HTML_TEMPLATE = r"""<!doctype html>
     table.h2h-tbl .own-val { font-size: 10.2px; }
     table.h2h-tbl .own-track { width: 38px; height: 4px; }
     table.h2h-tbl .fix-cal-pill { font-size: 9.6px; padding: 1.5px 4px; }
-    .h2h-pitch { min-height: 350px; padding: 14px 6px; gap: 10px; }
-    .h2h-ptile { padding: 5px 3px 6px; }
+    .h2h-pitch { min-height: 430px; padding: 20px 6px; gap: 14px; }
+    .h2h-ptile { padding: 6px 4px 7px; gap: 3px; }
     .h2h-pname { font-size: 9.8px; }
     .h2h-pmeta { font-size: 8.6px; }
     .mob-inline { display: inline !important; }
