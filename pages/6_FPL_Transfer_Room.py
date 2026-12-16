@@ -2424,7 +2424,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const calBadge = p.cal ? `<span class="badge b-cal" title="Calibrating">Calib</span>` : "";
         const injBadge = (p.news || p.inj) ? `<span class="badge b-inj" title="${esc(p.inj || p.news)}">!</span>` : "";
         return `
-        <tr class="p-row" data-act-pid="${p.id}" title="Click to load in chart">
+        <tr class="p-row" data-act-pid="${p.id}" title="Click to add to chart">
           <td class="ctr tabular" style="color:var(--muted);font-weight:700;">${i + 1}</td>
           <td>
             <div class="p-cell">
@@ -2533,7 +2533,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         </div>
 
         <div class="card tbl-card">
-          <div class="section-hdr">24h Transfer Leaders · Click any player to open chart</div>
+          <div class="section-hdr">24h Transfer Leaders · Click any player to add to chart</div>
           <div class="tbl-wrap">
             <table class="tr-tbl">
               <thead>
@@ -2731,7 +2731,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       document.querySelectorAll("tr.p-row[data-act-pid]").forEach(tr => {
         tr.addEventListener("click", () => {
           const pid = parseInt(tr.dataset.actPid, 10);
-          ui.actPlayers = [pid];
+          if (!ui.actPlayers.includes(pid) && ui.actPlayers.length < 10) {
+            ui.actPlayers.push(pid);
+          }
           render();
           const anc = document.getElementById("act-chart-anchor");
           if (anc) anc.scrollIntoView({ behavior: "smooth", block: "start" });
