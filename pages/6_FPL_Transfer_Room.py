@@ -163,17 +163,30 @@ def _inject_page_chrome_css() -> None:
             min-width: 0 !important;
         }
         .st-key-tr_tabs_row button {
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            text-align: center !important;
             border-radius: 8px !important;
             padding: 0 14px !important;
             min-height: 34px !important;
             height: 34px !important;
-            line-height: 1.35 !important;
+            line-height: 1 !important;
             font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
             font-size: 13px !important;
             font-weight: 700 !important;
             white-space: nowrap !important;
             transition: all 0.15s ease !important;
             box-shadow: none !important;
+        }
+        .st-key-tr_tabs_row button > div,
+        .st-key-tr_tabs_row button [data-testid="stMarkdownContainer"] {
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            line-height: 1 !important;
         }
         .st-key-tr_tabs_row button[kind="secondary"],
         .st-key-tr_tabs_row [data-testid="stBaseButton-secondary"] {
@@ -204,7 +217,11 @@ def _inject_page_chrome_css() -> None:
             font-size: 13px !important;
             font-weight: 700 !important;
             margin: 0 !important;
-            line-height: 1.35 !important;
+            padding: 0 !important;
+            line-height: 1 !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
         }
         .st-key-tr_nav_bar [data-testid="stElementContainer"] {
             margin: 0 !important;
@@ -283,14 +300,32 @@ def _inject_page_chrome_css() -> None:
             color: var(--tr-muted) !important;
             opacity: 0.8 !important;
         }
+        .st-key-tr_myteam_bar [data-testid="InputInstructions"] {
+            display: none !important;
+        }
         .st-key-tr_myteam_bar [data-testid="stFormSubmitButton"] button {
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            text-align: center !important;
             border-radius: 8px !important;
-            padding: 7px 14px !important;
+            padding: 0 14px !important;
             min-height: 38px !important;
+            height: 38px !important;
+            line-height: 1 !important;
             font-size: 13px !important;
             font-weight: 700 !important;
             box-shadow: none !important;
             transition: all 0.15s ease !important;
+        }
+        .st-key-tr_myteam_bar button > div,
+        .st-key-tr_myteam_bar button [data-testid="stMarkdownContainer"] {
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            line-height: 1 !important;
         }
         .st-key-tr_myteam_bar [data-testid="stFormSubmitButton"] button[kind*="primary"],
         .st-key-tr_myteam_bar [data-testid="stBaseButton-primaryFormSubmit"] {
@@ -318,6 +353,11 @@ def _inject_page_chrome_css() -> None:
             font-size: 13px !important;
             font-weight: 700 !important;
             margin: 0 !important;
+            padding: 0 !important;
+            line-height: 1 !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
         }
         @media (max-width: 640px) {
             .st-key-tr_nav_bar {
@@ -346,9 +386,21 @@ def _inject_page_chrome_css() -> None:
                 min-height: 30px !important;
                 height: 30px !important;
                 font-size: 11.2px !important;
+                line-height: 1 !important;
             }
             .st-key-tr_tabs_row button p {
                 font-size: 11.2px !important;
+                line-height: 1 !important;
+            }
+            .st-key-tr_myteam_bar [data-testid="stFormSubmitButton"] button {
+                min-height: 32px !important;
+                height: 32px !important;
+                line-height: 1 !important;
+                font-size: 11.5px !important;
+            }
+            .st-key-tr_myteam_bar [data-testid="stFormSubmitButton"] button p {
+                font-size: 11.5px !important;
+                line-height: 1 !important;
             }
             .tr-upd-meta {
                 justify-content: flex-start;
@@ -869,6 +921,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     gap: 6px;
   }
   .pill-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    line-height: 1.2;
     border: 1px solid var(--border);
     background: var(--card-2);
     color: var(--muted);
@@ -1386,14 +1443,18 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .mob-grid-5 { display: grid !important; grid-template-columns: repeat(5, minmax(0, 1fr)) !important; width: 100%; }
     .mob-grid-3 .pill-btn, .mob-grid-4 .pill-btn, .mob-grid-5 .pill-btn {
       width: 100%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       text-align: center;
+      line-height: 1.2;
       padding: 6px 3px;
       font-size: 11px;
       overflow: hidden;
       text-overflow: ellipsis;
     }
     .mob-flex-row { display: flex; flex-wrap: nowrap; width: 100%; gap: 5px; align-items: center; }
-    .mob-flex-row .pill-btn { flex: 1; text-align: center; padding: 6px 4px; font-size: 11px; }
+    .mob-flex-row .pill-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; text-align: center; line-height: 1.2; padding: 6px 4px; font-size: 11px; }
     .mob-flex-row .sel { flex: 0 0 auto; padding: 5px 7px; font-size: 11.5px; }
     .mob-flex-row .inp-search { min-width: 0; flex: 1; width: auto; }
     .chart-card { padding: 10px; gap: 10px; }
