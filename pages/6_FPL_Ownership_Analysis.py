@@ -3414,54 +3414,141 @@ HTML_TEMPLATE = r"""<!doctype html>
       return unitTotal > 0 ? (valSum / (unitTotal * gwCount)) : 0;
     }
 
+    function pickBestXIForGw(sqMap, gw, isFdr) {
+      const byTeam = FIX_CAL.by_team || {};
+      const byPos = { GK: [], DEF: [], MID: [], FW: [] };
+      Object.keys(sqMap || {}).forEach(idStr => {
+        const p = PMAP[Number(idStr)];
+        if (!p || !byPos[p.pos]) return;
+        const isAtk = (p.pos === "MID" || p.pos === "FW");
+        const gwFixes = (byTeam[p.team] || []).filter(f => f.gw === gw);
+        let raw = 0, norm = 0;
+        if (gwFixes.length) {
+          if (isAtk) {
+            raw = isFdr
+              ? (gwFixes.reduce((s, f) => s + Number(f.xg_fdr || 0), 0) / gwFixes.length)
+              : gwFixes.reduce((s, f) => s + Number(f.xg || 0), 0);
+            norm = isFdr ? raw : (raw / 1.35);
+          } else {
+            raw = isFdr
+              ? (gwFixes.reduce((s, f) => s + Number(f.cs_fdr || 0), 0) / gwFixes.length)
+              : gwFixes.reduce((s, f) => s + Number(f.cs || 0), 0);
+            norm = isFdr ? raw : (raw / 28.0);
+          }
+        }
+        byPos[p.pos].push({ p, raw, norm, isAtk });
+      });
+
+      const cmpCand = (a, b) => (b.norm - a.norm) || (b.raw - a.raw) || (b.p.cost - a.p.cost);
+      Object.values(byPos).forEach(arr => arr.sort(cmpCand));
+
+      const xi = [];
+      const pickedIds = new Set();
+      if (byPos.GK.length) {
+        xi.push(byPos.GK[0]);
+        pickedIds.add(byPos.GK[0].p.id);
+      }
+
+      const posCnt = { DEF: 0, MID: 0, FW: 0 };
+      const posMax = { DEF: 5, MID: 5, FW: 3 };
+      const takeMin = (pos, minN) => {
+        for (let i = 0; i < byPos[pos].length && posCnt[pos] < minN; i++) {
+          const c = byPos[pos][i];
+          if (pickedIds.has(c.p.id)) continue;
+          xi.push(c);
+          pickedIds.add(c.p.id);
+          posCnt[pos]++;
+        }
+      };
+      takeMin("DEF", 3);
+      takeMin("FW", 1);
+
+      const outCands = [...byPos.DEF, ...byPos.MID, ...byPos.FW]
+        .filter(c => !pickedIds.has(c.p.id))
+        .sort(cmpCand);
+      let outTotal = posCnt.DEF + posCnt.MID + posCnt.FW;
+      for (let i = 0; i < outCands.length && outTotal < 10; i++) {
+        const c = outCands[i];
+        if (posCnt[c.p.pos] >= posMax[c.p.pos]) continue;
+        xi.push(c);
+        pickedIds.add(c.p.id);
+        posCnt[c.p.pos]++;
+        outTotal++;
+      }
+
+      let atkSum = 0, atkCount = 0, defSum = 0, defCount = 0;
+      xi.forEach(c => {
+        if (c.isAtk) { atkSum += c.raw; atkCount++; }
+        else { defSum += c.raw; defCount++; }
+      });
+      return {
+        atkAvg: atkCount > 0 ? (atkSum / atkCount) : 0,
+        defAvg: defCount > 0 ? (defSum / defCount) : 0,
+        atkCount,
+        defCount,
+      };
+    }
+
     function renderH2HGwChartSVG(ctx, gwSeries) {
       const winW = window.innerWidth || 1200;
       const isMob = winW <= 640;
-      const W = isMob ? Math.max(320, Math.round(winW - 26)) : 560;
-      const H = isMob ? 230 : 275;
-      const PL = isMob ? 34 : 42, PR = 12, PT = 20, PB = 28;
+      const W = isMob
+        ? Math.max(320, Math.round(winW - 26))
+        : (winW >= 1024 ? Math.max(520, Math.round(winW * 0.50)) : Math.max(520, Math.round(winW - 40)));
+      const H = isMob ? 260 : 320;
+      const PL = isMob ? 38 : 48, PR = 14, PT = 24, PB = 30;
       const PW = W - PL - PR;
       const PH = H - PT - PB;
 
       const vals = gwSeries.flatMap(d => [d.youVal, d.rivVal]);
-      const yMax = Math.max(0.5, ...vals, 1.0) * 1.16;
-      const sy = v => PT + PH - (Math.max(0, v) / yMax) * PH;
+      const rawMin = vals.length ? Math.min(...vals) : 0;
+      const rawMax = vals.length ? Math.max(...vals) : 1;
+      const yMin = ctx.isFdr ? Math.max(0, Math.floor((rawMin - 0.12) * 10) / 10) : 0;
+      const yMax = ctx.isFdr
+        ? Math.max(yMin + 0.25, rawMax + 0.12)
+        : Math.max(ctx.isAtk ? 1.5 : 35, rawMax) * 1.15;
+      const ySpan = Math.max(1e-6, yMax - yMin);
+      const sy = v => PT + PH - ((Math.max(yMin, v) - yMin) / ySpan) * PH;
+
+      const isCsAbs = (!ctx.isAtk && !ctx.isFdr);
+      const fmtY = v => isCsAbs ? `${v.toFixed(0)}%` : (ctx.isFdr ? v.toFixed(2) : v.toFixed(1));
+      const fmtBar = v => isCsAbs ? `${v.toFixed(0)}%` : v.toFixed(2);
 
       let gridHtml = "";
       for (let i = 0; i <= 4; i++) {
-        const v = (yMax * i) / 4;
+        const v = yMin + (ySpan * i) / 4;
         const py = sy(v);
-        gridHtml += `<line x1="${PL}" y1="${py.toFixed(1)}" x2="${PL + PW}" y2="${py.toFixed(1)}" stroke="currentColor" stroke-opacity="0.08" />`;
-        gridHtml += `<text x="${PL - 6}" y="${(py + 3.5).toFixed(1)}" text-anchor="end" font-size="${isMob ? 9.2 : 10}" font-weight="600" fill="var(--muted)">${v.toFixed(v >= 10 ? 0 : 1)}</text>`;
+        gridHtml += `<line x1="${PL}" y1="${py.toFixed(1)}" x2="${PL + PW}" y2="${py.toFixed(1)}" stroke="currentColor" stroke-opacity="0.09" shape-rendering="crispEdges" />`;
+        gridHtml += `<text x="${PL - 6}" y="${(py + 3.5).toFixed(1)}" text-anchor="end" font-size="${isMob ? 9.5 : 10.5}" font-weight="600" fill="var(--muted)">${fmtY(v)}</text>`;
       }
 
       const n = Math.max(1, gwSeries.length);
       const slotW = PW / n;
-      const barW = Math.max(4, Math.min(20, slotW * 0.34));
-      const gap = Math.max(2, Math.min(5, slotW * 0.08));
+      const barW = Math.max(5, Math.min(28, slotW * 0.36));
+      const gap = Math.max(2, Math.min(6, slotW * 0.08));
       const showNums = n <= 9;
-      const unitHint = ctx.isFdr ? "FDR" : (ctx.isAtk ? "xG" : "Exp CS");
+      const unitHint = ctx.isFdr ? "FDR" : (ctx.isAtk ? "xG/ply" : "CS%/ply");
 
       let barsHtml = "";
       gwSeries.forEach((d, idx) => {
         const cx = PL + slotW * (idx + 0.5);
         const y1 = sy(d.youVal);
-        const h1 = Math.max(1, PT + PH - y1);
+        const h1 = Math.max(2, PT + PH - y1);
         const y2 = sy(d.rivVal);
-        const h2 = Math.max(1, PT + PH - y2);
+        const h2 = Math.max(2, PT + PH - y2);
         const x1 = cx - gap * 0.5 - barW;
         const x2 = cx + gap * 0.5;
-        const tip = `GW${d.gw}: You ${d.youVal.toFixed(2)} vs Rival ${d.rivVal.toFixed(2)} ${unitHint}`;
+        const tip = `GW${d.gw}: You ${fmtBar(d.youVal)} ${unitHint} (${d.youCnt} ply) vs Rival ${fmtBar(d.rivVal)} ${unitHint} (${d.rivCnt} ply)`;
         barsHtml += `
           <g>
             <title>${esc(tip)}</title>
-            <rect x="${x1.toFixed(1)}" y="${y1.toFixed(1)}" width="${barW.toFixed(1)}" height="${h1.toFixed(1)}" rx="3" fill="var(--primary)" fill-opacity="0.90" />
-            <rect x="${x2.toFixed(1)}" y="${y2.toFixed(1)}" width="${barW.toFixed(1)}" height="${h2.toFixed(1)}" rx="3" fill="var(--amber)" fill-opacity="0.88" />
+            <rect x="${x1.toFixed(1)}" y="${y1.toFixed(1)}" width="${barW.toFixed(1)}" height="${h1.toFixed(1)}" rx="3" fill="var(--primary)" fill-opacity="0.92" />
+            <rect x="${x2.toFixed(1)}" y="${y2.toFixed(1)}" width="${barW.toFixed(1)}" height="${h2.toFixed(1)}" rx="3" fill="var(--amber)" fill-opacity="0.90" />
             ${showNums ? `
-              <text x="${(x1 + barW / 2).toFixed(1)}" y="${Math.max(PT + 9, y1 - 4).toFixed(1)}" text-anchor="middle" font-size="${isMob ? 8.5 : 9.5}" font-weight="700" fill="var(--primary)">${d.youVal.toFixed(2)}</text>
-              <text x="${(x2 + barW / 2).toFixed(1)}" y="${Math.max(PT + 9, y2 - 4).toFixed(1)}" text-anchor="middle" font-size="${isMob ? 8.5 : 9.5}" font-weight="700" fill="var(--amber)">${d.rivVal.toFixed(2)}</text>
+              <text x="${(x1 + barW / 2).toFixed(1)}" y="${Math.max(PT + 10, y1 - 5).toFixed(1)}" text-anchor="middle" font-size="${isMob ? 9.5 : 10.5}" font-weight="800" fill="var(--primary)">${fmtBar(d.youVal)}</text>
+              <text x="${(x2 + barW / 2).toFixed(1)}" y="${Math.max(PT + 10, y2 - 5).toFixed(1)}" text-anchor="middle" font-size="${isMob ? 9.5 : 10.5}" font-weight="800" fill="var(--amber)">${fmtBar(d.rivVal)}</text>
             ` : ""}
-            <text x="${cx.toFixed(1)}" y="${PT + PH + 15}" text-anchor="middle" font-size="${n > 14 ? 8.5 : (isMob ? 9.2 : 10)}" font-weight="700" fill="var(--muted)">GW${d.gw}</text>
+            <text x="${cx.toFixed(1)}" y="${PT + PH + 16}" text-anchor="middle" font-size="${n > 14 ? 8.5 : (isMob ? 9.5 : 10.5)}" font-weight="700" fill="var(--muted)">GW${d.gw}</text>
           </g>
         `;
       });
@@ -3469,7 +3556,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       return `
         <svg class="h2h-gw-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="GW-by-GW Calendar Comparison">
           ${gridHtml}
-          <line x1="${PL}" y1="${PT + PH}" x2="${PL + PW}" y2="${PT + PH}" stroke="var(--border)" stroke-width="1" />
+          <line x1="${PL}" y1="${PT + PH}" x2="${PL + PW}" y2="${PT + PH}" stroke="var(--border)" stroke-width="1" shape-rendering="crispEdges" />
           ${barsHtml}
         </svg>
       `;
@@ -3518,10 +3605,20 @@ HTML_TEMPLATE = r"""<!doctype html>
       const youAvgOwn = teamAvgOwn(squadPickMap, livePickMap);
       const rivAvgOwn = teamAvgOwn(rivalSquadMap, rivalLiveMap);
 
-      const youAtkCal = squadCalSummaryFor(squadPickMap, livePickMap, true, ctx.isFdr, ctx, effectiveMode);
-      const rivAtkCal = squadCalSummaryFor(rivalSquadMap, rivalLiveMap, true, ctx.isFdr, ctx, effectiveMode);
-      const youDefCal = squadCalSummaryFor(squadPickMap, livePickMap, false, ctx.isFdr, ctx, effectiveMode);
-      const rivDefCal = squadCalSummaryFor(rivalSquadMap, rivalLiveMap, false, ctx.isFdr, ctx, effectiveMode);
+      const gwPicks = ctx.activeGws.map(gw => ({
+        gw,
+        you: pickBestXIForGw(squadPickMap, gw, ctx.isFdr),
+        riv: pickBestXIForGw(rivalSquadMap, gw, ctx.isFdr),
+      }));
+      const gwN = Math.max(1, gwPicks.length);
+      const youAtkCal = gwPicks.reduce((s, d) => s + d.you.atkAvg, 0) / gwN;
+      const rivAtkCal = gwPicks.reduce((s, d) => s + d.riv.atkAvg, 0) / gwN;
+      const youDefCal = gwPicks.reduce((s, d) => s + d.you.defAvg, 0) / gwN;
+      const rivDefCal = gwPicks.reduce((s, d) => s + d.riv.defAvg, 0) / gwN;
+      const avgYouAtkCnt = gwPicks.reduce((s, d) => s + d.you.atkCount, 0) / gwN;
+      const avgRivAtkCnt = gwPicks.reduce((s, d) => s + d.riv.atkCount, 0) / gwN;
+      const avgYouDefCnt = gwPicks.reduce((s, d) => s + d.you.defCount, 0) / gwN;
+      const avgRivDefCnt = gwPicks.reduce((s, d) => s + d.riv.defCount, 0) / gwN;
 
       const ptsGap = Number(MY_TEAM.overall_points || 0) - Number(RIVAL_TEAM.overall_points || 0);
       const fhWarnYou = MY_TEAM.free_hit_active ? `<span class="badge b-ml">FH GW${MY_TEAM.current_gw} → GW${MY_TEAM.picks_gw}</span>` : "";
@@ -3553,7 +3650,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       const kpisHtml = `
         <div class="kpi-grid">
           <div class="card kpi-card">
-            <div class="kpi-lbl"><span>Squad Overlap</span><span>15-man</span></div>
+            <div class="kpi-lbl"><span>Squad Overlap</span></div>
             <div class="kpi-val tabular c-primary">${sharedCount} / 15</div>
             <div class="kpi-sub tabular">${((sharedCount / 15) * 100).toFixed(0)}% shared · ${15 - sharedCount} diffs each</div>
           </div>
@@ -3565,12 +3662,12 @@ HTML_TEMPLATE = r"""<!doctype html>
           <div class="card kpi-card">
             <div class="kpi-lbl"><span>Attack Cal</span><span>GW${ctx.startGw}–${ctx.endGw}</span></div>
             <div class="kpi-val tabular">${youAtkCal.toFixed(2)} vs ${rivAtkCal.toFixed(2)}</div>
-            <div class="kpi-sub tabular">${ctx.isFdr ? "Att FDR" : "Mean xG/GW"} (${fmtSignedDec(youAtkCal - rivAtkCal, 2)})</div>
+            <div class="kpi-sub tabular">${ctx.isFdr ? "Att FDR" : "Best-XI xG/ply"} · ${avgYouAtkCnt.toFixed(1)} vs ${avgRivAtkCnt.toFixed(1)} ply</div>
           </div>
           <div class="card kpi-card">
             <div class="kpi-lbl"><span>Defense Cal</span><span>GW${ctx.startGw}–${ctx.endGw}</span></div>
             <div class="kpi-val tabular">${fmtCalVal(youDefCal, false, ctx.isFdr)} vs ${fmtCalVal(rivDefCal, false, ctx.isFdr)}</div>
-            <div class="kpi-sub tabular">${ctx.isFdr ? "Def FDR" : "Mean CS%/GW"}</div>
+            <div class="kpi-sub tabular">${ctx.isFdr ? "Def FDR" : "Best-XI CS%/ply"} · ${avgYouDefCnt.toFixed(1)} vs ${avgRivDefCnt.toFixed(1)} ply</div>
           </div>
         </div>
       `;
@@ -3678,43 +3775,20 @@ HTML_TEMPLATE = r"""<!doctype html>
         `;
       }).join("") : `<tr><td colspan="5"><div class="empty-box">No matching players for current filter.</div></td></tr>`;
 
-      // GW-by-GW calendar series (You vs Rival for active group & horizon)
-      const gwSeries = ctx.activeGws.map(gw => {
-        const sumForGw = (sqMap, lvMap) => {
-          const src = (effectiveMode === "eo") ? lvMap : sqMap;
-          let sum = 0, wt = 0;
-          Object.entries(src).forEach(([idStr, pk]) => {
-            const p = PMAP[Number(idStr)];
-            if (!p) return;
-            const pAtk = (p.pos === "MID" || p.pos === "FW");
-            if (pAtk !== ctx.isAtk) return;
-            const unit = (effectiveMode === "eo") ? Number(pk.multiplier || 0) : 1;
-            if (unit <= 0) return;
-            const gwFixes = (byTeam[p.team] || []).filter(f => f.gw === gw);
-            gwFixes.forEach(f => {
-              if (ctx.isFdr) {
-                sum += unit * Number(ctx.isAtk ? (f.xg_fdr || 0) : (f.cs_fdr || 0));
-                wt += unit;
-              } else {
-                sum += unit * (ctx.isAtk ? Number(f.xg || 0) : (Number(f.cs || 0) / 100.0));
-              }
-            });
-          });
-          if (ctx.isFdr) return wt > 0 ? (sum / wt) : 0;
-          return sum;
-        };
-        return {
-          gw,
-          youVal: sumForGw(squadPickMap, livePickMap),
-          rivVal: sumForGw(rivalSquadMap, rivalLiveMap),
-        };
-      });
+      // GW-by-GW calendar series (Optimal 1 GK + 10 Outfield per GW, averaged per starting player in group)
+      const gwSeries = gwPicks.map(d => ({
+        gw: d.gw,
+        youVal: ctx.isAtk ? d.you.atkAvg : d.you.defAvg,
+        rivVal: ctx.isAtk ? d.riv.atkAvg : d.riv.defAvg,
+        youCnt: ctx.isAtk ? d.you.atkCount : d.you.defCount,
+        rivCnt: ctx.isAtk ? d.riv.atkCount : d.riv.defCount,
+      }));
 
-      const totYouGw = gwSeries.reduce((s, d) => s + d.youVal, 0);
-      const totRivGw = gwSeries.reduce((s, d) => s + d.rivVal, 0);
+      const avgYouGw = ctx.isAtk ? youAtkCal : youDefCal;
+      const avgRivGw = ctx.isAtk ? rivAtkCal : rivDefCal;
       const gwSummaryVal = ctx.isFdr
-        ? `${(totYouGw / Math.max(1, gwSeries.length)).toFixed(2)} vs ${(totRivGw / Math.max(1, gwSeries.length)).toFixed(2)} avg`
-        : `${totYouGw.toFixed(2)} vs ${totRivGw.toFixed(2)} ${ctx.isAtk ? "xG" : "CS"}`;
+        ? `${avgYouGw.toFixed(2)} vs ${avgRivGw.toFixed(2)} avg`
+        : `${fmtCalVal(avgYouGw, ctx.isAtk, false)} vs ${fmtCalVal(avgRivGw, ctx.isAtk, false)} avg`;
 
       // Club-level H2H calendar table (You vs Rival vs Bench)
       const unitLbl = calUnitShort(ctx.isAtk, ctx.isFdr);
@@ -3737,7 +3811,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         const rivU = rivClubUnits[c.code] || 0;
         const h2hDelta = c.you - rivU;
         return { ...c, rivU, h2hDelta, rivPlayers: rivClubPlayers[c.code] || [] };
-      }).filter(c => c.you > 0 || c.rivU > 0 || c.bench >= 0.35);
+      });
 
       clubH2hRows.sort((a, b) => {
         let va, vb;
@@ -3854,7 +3928,7 @@ HTML_TEMPLATE = r"""<!doctype html>
               <div class="h2h-legend" style="margin-bottom:6px;">
                 <span class="h2h-leg-item"><span class="h2h-dot-you"></span>You</span>
                 <span class="h2h-leg-item"><span class="h2h-dot-riv"></span>Rival</span>
-                <span class="c-muted" style="font-size:10.5px;">${ctx.isFdr ? "Weighted avg FDR" : (ctx.isAtk ? "Sum Expected Goals (xG)" : "Sum Expected Clean Sheets")}</span>
+                <span class="c-muted" style="font-size:10.5px;">Best XI (1 GK + 10) · ${ctx.isFdr ? "Avg FDR" : (ctx.isAtk ? "Mean xG / Attacker" : "Mean CS% / Defender")}</span>
               </div>
               ${renderH2HGwChartSVG(ctx, gwSeries)}
             </div>
