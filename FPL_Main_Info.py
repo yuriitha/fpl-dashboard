@@ -22,7 +22,7 @@ if _ROOT_DIR not in sys.path:
 
 import sidebar_icons
 
-if 'aria-current="page"]::after' not in getattr(sidebar_icons, "_SIDEBAR_ICONS_CSS", ""):
+if "min-height: 2rem" not in getattr(sidebar_icons, "_SIDEBAR_ICONS_CSS", ""):
     importlib.reload(sidebar_icons)
 sidebar_icons.inject_sidebar_icons()
 

@@ -256,6 +256,11 @@ _PAGE_ICONS = [
     ("Bundesliga_2", "ger"),
 ]
 
+_PL_FIRST_LINK_SELECTORS = (
+    '[data-testid="stSidebarNavItems"] > li:first-child a[data-testid="stSidebarNavLink"],'
+    'a[data-testid="stSidebarNavLink"][href$="/FPL_Main_Info"],'
+    'a[data-testid="stSidebarNavLink"][href="/"]'
+)
 _PL_FIRST_SELECTORS = (
     '[data-testid="stSidebarNavItems"] > li:first-child a[data-testid="stSidebarNavLink"]::before,'
     'a[data-testid="stSidebarNavLink"][href$="/FPL_Main_Info"]::before,'
@@ -315,12 +320,13 @@ def _build_css() -> str:
             ' box-shadow: 0 0 0 0.6px rgba(128, 128, 128, 0.35); flex-shrink: 0; }'
         ),
         _emblem_mask_rule(_PL_FIRST_SELECTORS, tournament_uris["pl"]),
+        f"{_PL_FIRST_LINK_SELECTORS} {{ min-height: 2rem !important; }}",
         f"{_PL_FIRST_TEXT_SELECTORS} {{ display: none !important; }}",
         (
             f'{_PL_FIRST_TEXT_AFTER_SELECTORS} {{'
             f' content: "FPL Main Hub"; display: block; flex: 1 1 auto; min-width: 0;'
             f' font-family: inherit; font-size: 0.875rem; font-weight: 400;'
-            f' color: inherit; line-height: 1.4; white-space: nowrap;'
+            f' color: inherit; line-height: 1.6; padding: 2px 0; white-space: nowrap;'
             f' overflow: hidden; text-overflow: ellipsis; }}'
         ),
         f"{_PL_FIRST_TEXT_AFTER_ACTIVE_SELECTORS} {{ font-weight: 600 !important; }}",
