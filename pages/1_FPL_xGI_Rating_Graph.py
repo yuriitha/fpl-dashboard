@@ -898,8 +898,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     };
     const AUTO_MIN_AVG = 30;
 
-    const ALL_PPOS = [...new Set(PLAYERS.map(p => p.ppos).filter(Boolean))];
-    const PPOS_ORDER = ["GK", "CB", "RB", "LB", "DM", "CM", "RM", "LM", "AM", "RW", "LW", "SS", "CF"];
+    const ALL_PPOS = [...new Set(PLAYERS.filter(p => p.pos !== "GK").map(p => p.ppos).filter(Boolean))];
+    const PPOS_ORDER = ["CB", "RB", "LB", "DM", "CM", "RM", "LM", "AM", "RW", "LW", "SS", "CF"];
     const SORTED_PPOS = PPOS_ORDER.filter(x => ALL_PPOS.includes(x)).concat(
       ALL_PPOS.filter(x => !PPOS_ORDER.includes(x)).sort()
     );
@@ -907,7 +907,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     const COST_MIN = PLAYERS.length ? Math.floor(Math.min(...PLAYERS.map(p => p.cost)) * 10) / 10 : 3.5;
     const COST_MAX = PLAYERS.length ? Math.ceil(Math.max(...PLAYERS.map(p => p.cost)) * 10) / 10 : 16.0;
 
-    const STORE_KEY = "fpl_xgi_rating_ui_v1";
+    const STORE_KEY = "fpl_xgi_rating_ui_v2";
     const ui = {
       isLight: true,
       themeSig: "",
@@ -917,8 +917,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       autoClean: true,
       minMins: AUTO_MIN_MINS["1y"],
       minAvg: AUTO_MIN_AVG,
-      scale: "linear",    // linear | sqrt
-      posGrp: "outfield", // outfield | ALL | GK | DEF | MID | FW
+      scale: "sqrt",      // linear | sqrt
+      posGrp: "ALL",      // ALL | DEF | MID | FW (no GK)
       club: "ALL",
       search: "",
       onlyMyTeam: false,
@@ -929,7 +929,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       minOwn100k: 0,
       labelMode: "smart", // smart | all | top
       pinnedId: null,
-      tblPos: "ALL",      // ALL | FW | MID | DEF | GK
+      tblPos: "ALL",      // ALL | FW | MID | DEF
       tblSort: "xgi",
       tblAsc: false,
       tblLimit: 60,
@@ -948,7 +948,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (Number.isFinite(Number(s.minMins))) ui.minMins = Math.max(0, Number(s.minMins));
         if (Number.isFinite(Number(s.minAvg))) ui.minAvg = Math.max(0, Number(s.minAvg));
         if (s.scale === "linear" || s.scale === "sqrt") ui.scale = s.scale;
-        if (["outfield", "ALL", "GK", "DEF", "MID", "FW"].includes(s.posGrp)) ui.posGrp = s.posGrp;
+        if (["ALL", "DEF", "MID", "FW"].includes(s.posGrp)) ui.posGrp = s.posGrp;
         if (typeof s.club === "string") ui.club = s.club;
         if (typeof s.search === "string") ui.search = s.search;
         if (typeof s.onlyMyTeam === "boolean") ui.onlyMyTeam = s.onlyMyTeam;
@@ -958,7 +958,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (Number.isFinite(Number(s.costMax))) ui.costMax = Number(s.costMax);
         if (Number.isFinite(Number(s.minOwn100k))) ui.minOwn100k = Number(s.minOwn100k);
         if (["smart", "all", "top"].includes(s.labelMode)) ui.labelMode = s.labelMode;
-        if (["ALL", "FW", "MID", "DEF", "GK"].includes(s.tblPos)) ui.tblPos = s.tblPos;
+        if (["ALL", "FW", "MID", "DEF"].includes(s.tblPos)) ui.tblPos = s.tblPos;
         if (typeof s.tblSort === "string") ui.tblSort = s.tblSort;
         if (typeof s.tblAsc === "boolean") ui.tblAsc = s.tblAsc;
       } catch (_) {}
@@ -1119,11 +1119,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const mp = Number(rec[7] || 0);
         const am = Number(rec[8] || 0);
         const plPct = Number(rec[9] ?? 100);
-        if (r <= 0 || mins <= 0) return;
+        if (r <= 0 || mins <= 0 || p.pos === "GK") return;
 
-        // Position group filter
-        if (ui.posGrp === "outfield" && p.pos === "GK") return;
-        if (["GK", "DEF", "MID", "FW"].includes(ui.posGrp) && p.pos !== ui.posGrp) return;
+        // Position group filter (outfield positions only)
+        if (["DEF", "MID", "FW"].includes(ui.posGrp) && p.pos !== ui.posGrp) return;
 
         // Playing Pos filter
         if (!allPposActive && ui.selPpos.length > 0 && !pposSet.has(p.ppos)) return;
@@ -1154,9 +1153,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (p.cost < ui.costMin - 0.01 || p.cost > ui.costMax + 0.01) return;
         if (p.t100k < ui.minOwn100k) return;
 
+        const ga = g + a;
+        const minsPerGa = ga > 0 ? (mins / ga) : null;
+
         rows.push({
           ...p,
-          r, xgi, xg, xa, g, a, mins, mp, am, plPct,
+          r, xgi, xg, xa, g, a, ga, mins, mp, am, plPct, minsPerGa,
           isOtherSample: (ui.scope === "all" && plPct < 50),
           isYou,
           isSearchMatch: Boolean(q && (p.name.toLowerCase().includes(q) || p.full.toLowerCase().includes(q) || p.team.toLowerCase().includes(q))),
@@ -1395,10 +1397,16 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         FW: activeRows.filter(r => r.pos === "FW").length,
         MID: activeRows.filter(r => r.pos === "MID").length,
         DEF: activeRows.filter(r => r.pos === "DEF").length,
-        GK: activeRows.filter(r => r.pos === "GK").length,
       };
       let tblRows = activeRows.filter(r => ui.tblPos === "ALL" || r.pos === ui.tblPos);
       tblRows.sort((a, b) => {
+        if (ui.tblSort === "m_ga") {
+          const av = a.minsPerGa, bv = b.minsPerGa;
+          if (av === null && bv === null) return b.mins - a.mins;
+          if (av === null) return 1;
+          if (bv === null) return -1;
+          return ui.tblAsc ? (av - bv) : (bv - av);
+        }
         let va, vb;
         switch (ui.tblSort) {
           case "name": va = a.name; vb = b.name; break;
@@ -1428,6 +1436,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const posCol = POS_COLORS[d.pos] || "#0284c7";
         const plTag = d.isOtherSample ? `<span class="badge-pl" title="${d.plPct}% minutes in Premier League">${d.plPct}% PL</span>` : "";
         const youTag = d.isYou ? `<span class="badge-you">YOU</span>` : "";
+        const mGiHtml = d.minsPerGa !== null ? `${Math.round(d.minsPerGa)}m` : `<span class="c-muted">—</span>`;
         return `
           <tr class="${isPin ? "is-pinned" : (d.isYou ? "is-myteam" : "")}" data-pick-row="${d.id}">
             <td>
@@ -1447,11 +1456,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             <td class="ctr tabular c-primary" style="font-weight:800;">${d.xgi.toFixed(2)}</td>
             <td class="ctr tabular hide-sm">${d.xg.toFixed(2)} / ${d.xa.toFixed(2)}</td>
             <td class="ctr tabular">${d.g + d.a}<span class="hide-sm c-muted" style="font-size:10.5px;"> (${d.g}G ${d.a}A)</span></td>
+            <td class="ctr tabular" style="font-weight:700;">${mGiHtml}</td>
             <td class="ctr tabular">${fmtNum(d.mins)}m<span class="hide-sm c-muted" style="font-size:10.5px;"> · ${d.am.toFixed(0)}/g</span></td>
             <td class="ctr tabular">${d.t100k.toFixed(1)}%</td>
           </tr>
         `;
-      }).join("") : `<tr><td colspan="7"><div class="empty-box">No players match current filters.</div></td></tr>`;
+      }).join("") : `<tr><td colspan="8"><div class="empty-box">No players match current filters.</div></td></tr>`;
 
       const pinBarHtml = pinnedRow ? `
         <div class="pin-bar">
@@ -1506,9 +1516,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           <div class="ctrl-row">
             <div class="ctrl-grp">
               <div class="seg">
-                <button type="button" class="${ui.posGrp === "outfield" ? "active" : ""}" data-pgrp="outfield">Outfield</button>
                 <button type="button" class="${ui.posGrp === "ALL" ? "active" : ""}" data-pgrp="ALL">All</button>
-                <button type="button" class="${ui.posGrp === "GK" ? "active" : ""}" data-pgrp="GK">GK</button>
                 <button type="button" class="${ui.posGrp === "DEF" ? "active" : ""}" data-pgrp="DEF">DEF</button>
                 <button type="button" class="${ui.posGrp === "MID" ? "active" : ""}" data-pgrp="MID">MID</button>
                 <button type="button" class="${ui.posGrp === "FW" ? "active" : ""}" data-pgrp="FW">FW</button>
@@ -1590,7 +1598,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               <span class="leg-item"><span class="leg-dot" style="background:${POS_COLORS.FW};"></span>FW</span>
               <span class="leg-item"><span class="leg-dot" style="background:${POS_COLORS.MID};"></span>MID</span>
               <span class="leg-item"><span class="leg-dot" style="background:${POS_COLORS.DEF};"></span>DEF</span>
-              <span class="leg-item"><span class="leg-dot" style="background:${POS_COLORS.GK};"></span>GK</span>
               ${ui.scope === "all" ? `<span class="leg-item" style="margin-left:4px;"><span class="leg-diam"></span>&lt;50% PL mins</span>` : ""}
               ${MY_TEAM_SET.size > 0 ? `<span class="leg-item" style="margin-left:4px;"><span class="leg-dot" style="background:transparent;border:2px dashed var(--primary);"></span>Your Squad</span>` : ""}
             </div>
@@ -1610,7 +1617,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               <button type="button" class="${ui.tblPos === "FW" ? "active" : ""}" data-tpos="FW">FW (${posCounts.FW})</button>
               <button type="button" class="${ui.tblPos === "MID" ? "active" : ""}" data-tpos="MID">MID (${posCounts.MID})</button>
               <button type="button" class="${ui.tblPos === "DEF" ? "active" : ""}" data-tpos="DEF">DEF (${posCounts.DEF})</button>
-              <button type="button" class="${ui.tblPos === "GK" ? "active" : ""}" data-tpos="GK">GK (${posCounts.GK})</button>
             </div>
           </div>
           <div class="tbl-wrap">
@@ -1622,6 +1628,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   ${th("xgi", "xGI/90", "ctr")}
                   <th class="ctr hide-sm">xG / xA</th>
                   ${th("ga", "G+A", "ctr")}
+                  ${th("m_ga", "Mins/GI", "ctr")}
                   ${th("mins", "Mins", "ctr")}
                   ${th("t100k", "100K %", "ctr")}
                 </tr>
@@ -1676,8 +1683,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       }));
       document.querySelectorAll("[data-pgrp]").forEach(b => b.addEventListener("click", () => {
         ui.posGrp = b.dataset.pgrp;
-        if (["GK", "DEF", "MID", "FW"].includes(ui.posGrp)) ui.tblPos = ui.posGrp;
-        else if (ui.posGrp === "outfield" && ui.tblPos === "GK") ui.tblPos = "ALL";
+        if (["DEF", "MID", "FW"].includes(ui.posGrp)) ui.tblPos = ui.posGrp;
+        else ui.tblPos = "ALL";
         render();
       }));
       const clubSel = document.getElementById("sel-club");
@@ -1750,8 +1757,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const rstBtn = document.getElementById("btn-reset-flt");
       if (rstBtn) rstBtn.addEventListener("click", () => {
         ui.tf = "1y"; ui.scope = "all"; ui.origin = "all"; ui.autoClean = true;
-        ui.minMins = AUTO_MIN_MINS["1y"]; ui.minAvg = AUTO_MIN_AVG; ui.scale = "linear";
-        ui.posGrp = "outfield"; ui.club = "ALL"; ui.search = ""; ui.onlyMyTeam = false;
+        ui.minMins = AUTO_MIN_MINS["1y"]; ui.minAvg = AUTO_MIN_AVG; ui.scale = "sqrt";
+        ui.posGrp = "ALL"; ui.club = "ALL"; ui.search = ""; ui.onlyMyTeam = false;
         ui.selPpos = [...SORTED_PPOS]; ui.costMin = COST_MIN; ui.costMax = COST_MAX;
         ui.minOwn100k = 0; ui.labelMode = "smart"; ui.pinnedId = null; ui.tblPos = "ALL";
         render();
@@ -1769,7 +1776,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       document.querySelectorAll("th[data-sort]").forEach(th => th.addEventListener("click", () => {
         const col = th.dataset.sort;
         if (ui.tblSort === col) ui.tblAsc = !ui.tblAsc;
-        else { ui.tblSort = col; ui.tblAsc = (col === "name"); }
+        else { ui.tblSort = col; ui.tblAsc = (col === "name" || col === "m_ga"); }
         render();
       }));
       document.querySelectorAll("tr[data-pick-row]").forEach(tr => tr.addEventListener("click", () => {
@@ -1804,7 +1811,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               <div class="xg-tip-kv"><span class="xg-tip-k">xGI / 90</span><span class="xg-tip-v tabular c-primary">${d.xgi.toFixed(2)}</span></div>
               <div class="xg-tip-kv"><span class="xg-tip-k">xG / 90</span><span class="xg-tip-v tabular">${d.xg.toFixed(2)}</span></div>
               <div class="xg-tip-kv"><span class="xg-tip-k">xA / 90</span><span class="xg-tip-v tabular">${d.xa.toFixed(2)}</span></div>
-              <div class="xg-tip-kv"><span class="xg-tip-k">G + A</span><span class="xg-tip-v tabular">${d.g}G + ${d.a}A</span></div>
+              <div class="xg-tip-kv"><span class="xg-tip-k">G + A</span><span class="xg-tip-v tabular">${d.g}G + ${d.a}A${d.minsPerGa !== null ? ` (${Math.round(d.minsPerGa)}m)` : ""}</span></div>
               <div class="xg-tip-kv"><span class="xg-tip-k">Minutes</span><span class="xg-tip-v tabular">${fmtNum(d.mins)}m (${d.mp})</span></div>
             </div>
             <div class="xg-tip-foot">
