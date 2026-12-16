@@ -791,6 +791,25 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     border: 1.5px solid var(--muted);
     flex-shrink: 0;
   }
+  .leg-toggle {
+    border: 1px solid var(--border);
+    background: var(--card-2);
+    color: var(--text);
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.14s ease;
+    line-height: 1.25;
+  }
+  .leg-toggle:hover { border-color: var(--primary); }
+  .leg-toggle.off {
+    opacity: 0.5;
+    text-decoration: line-through;
+  }
+  .leg-toggle.off .leg-dot { border-color: var(--muted) !important; }
   .chart-body {
     padding: 4px 10px 10px;
     position: relative;
@@ -1102,6 +1121,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       club: "ALL",
       search: "",
       onlyMyTeam: false,
+      hlMyTeam: true,
       showMore: false,
       selPpos: [...SORTED_PPOS],
       costMin: COST_MIN,
@@ -1133,6 +1153,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (typeof s.club === "string") ui.club = s.club;
         if (typeof s.search === "string") ui.search = s.search;
         if (typeof s.onlyMyTeam === "boolean") ui.onlyMyTeam = s.onlyMyTeam;
+        if (typeof s.hlMyTeam === "boolean") ui.hlMyTeam = s.hlMyTeam;
         if (typeof s.showMore === "boolean") ui.showMore = s.showMore;
         if (Array.isArray(s.selPpos)) ui.selPpos = s.selPpos.filter(x => SORTED_PPOS.includes(x));
         if (Number.isFinite(Number(s.costMin))) ui.costMin = Number(s.costMin);
@@ -1150,7 +1171,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         window.sessionStorage.setItem(STORE_KEY, JSON.stringify({
           tf: ui.tf, scope: ui.scope, origin: ui.origin, autoClean: ui.autoClean,
           minMins: ui.minMins, minAvg: ui.minAvg, scale: ui.scale, posGrp: ui.posGrp,
-          club: ui.club, search: ui.search, onlyMyTeam: ui.onlyMyTeam, showMore: ui.showMore,
+          club: ui.club, search: ui.search, onlyMyTeam: ui.onlyMyTeam, hlMyTeam: ui.hlMyTeam, showMore: ui.showMore,
           selPpos: ui.selPpos, costMin: ui.costMin, costMax: ui.costMax, minOwn100k: ui.minOwn100k,
           labelMode: ui.labelMode, tblPos: ui.tblPos, tblSort: ui.tblSort, tblAsc: ui.tblAsc,
         }));
@@ -1476,8 +1497,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const drawOrder = rows.map((d, idx) => ({ d, idx })).filter(({ d }) =>
         !ui.zoom || (d.r >= xMin - 1e-6 && d.r <= xMax + 1e-6 && d.xgi >= yMin - 1e-6 && d.xgi <= yMax + 1e-6)
       ).sort((a, b) => {
-        const pa = (a.d.id === ui.pinnedId ? 2 : (a.d.isYou ? 1 : 0));
-        const pb = (b.d.id === ui.pinnedId ? 2 : (b.d.isYou ? 1 : 0));
+        const pa = (a.d.id === ui.pinnedId ? 2 : (ui.hlMyTeam && a.d.isYou ? 1 : 0));
+        const pb = (b.d.id === ui.pinnedId ? 2 : (ui.hlMyTeam && b.d.isYou ? 1 : 0));
         return (pa - pb) || (a.d.imp - b.d.imp);
       });
       const visibleRows = drawOrder.map(x => x.d);
@@ -1490,11 +1511,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const cy = py(d.xgi);
         ptsScreen.set(d.id, { cx, cy });
         const col = POS_COLORS[d.pos] || "#0284c7";
-        const isHl = (d.id === ui.pinnedId) || d.isSearchMatch || d.isYou;
+        const isYouHl = ui.hlMyTeam && d.isYou;
+        const isHl = (d.id === ui.pinnedId) || d.isSearchMatch || isYouHl;
         const opacity = (ui.search && !d.isSearchMatch && d.id !== ui.pinnedId) ? 0.25 : (isHl ? 0.96 : 0.78);
         const ringHtml = (d.id === ui.pinnedId || d.isSearchMatch)
           ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(d.rad + 4).toFixed(1)}" fill="none" stroke="var(--text)" stroke-width="2" />`
-          : (d.isYou ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(d.rad + 3).toFixed(1)}" fill="none" stroke="var(--primary)" stroke-width="1.8" stroke-dasharray="3 2" />` : "");
+          : (isYouHl ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(d.rad + 3).toFixed(1)}" fill="none" stroke="var(--primary)" stroke-width="1.8" stroke-dasharray="3 2" />` : "");
 
         let shapeHtml = "";
         if (d.isOtherSample) {
@@ -1510,8 +1532,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       // Smart collision-free labels
       const labelPriority = [...visibleRows].sort((a, b) => {
-        const pa = (a.id === ui.pinnedId ? 3 : (a.isSearchMatch ? 2 : (a.isYou ? 1 : 0)));
-        const pb = (b.id === ui.pinnedId ? 3 : (b.isSearchMatch ? 2 : (b.isYou ? 1 : 0)));
+        const pa = (a.id === ui.pinnedId ? 3 : (a.isSearchMatch ? 2 : (ui.hlMyTeam && a.isYou ? 1 : 0)));
+        const pb = (b.id === ui.pinnedId ? 3 : (b.isSearchMatch ? 2 : (ui.hlMyTeam && b.isYou ? 1 : 0)));
         if (pa !== pb) return pb - pa;
         return (b.imp + b.xgi * 0.35 + (b.r - meanR) * 0.25) - (a.imp + a.xgi * 0.35 + (a.r - meanR) * 0.25);
       });
@@ -1524,7 +1546,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const coords = ptsScreen.get(d.id);
         if (!coords) return;
         const { cx, cy } = coords;
-        const force = (d.id === ui.pinnedId) || d.isSearchMatch || d.isYou;
+        const force = (d.id === ui.pinnedId) || d.isSearchMatch || (ui.hlMyTeam && d.isYou);
         if (ui.labelMode === "top" && !force && d.imp < 0.72) return;
 
         const wEst = Math.max(28, d.name.length * (lblFs * 0.62) + 6);
@@ -1872,7 +1894,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               <span class="leg-item"><span class="leg-dot" style="background:${POS_COLORS.MID};"></span>MID</span>
               <span class="leg-item"><span class="leg-dot" style="background:${POS_COLORS.DEF};"></span>DEF</span>
               ${ui.scope === "all" ? `<span class="leg-item" style="margin-left:4px;"><span class="leg-diam"></span>&lt;50% PL mins</span>` : ""}
-              ${MY_TEAM_SET.size > 0 ? `<span class="leg-item" style="margin-left:4px;"><span class="leg-dot" style="background:transparent;border:2px dashed var(--primary);"></span>Your Squad</span>` : ""}
+              ${MY_TEAM_SET.size > 0 ? `<button type="button" class="leg-item leg-toggle ${ui.hlMyTeam ? "" : "off"}" id="btn-hl-myteam" title="Click to toggle Your Squad highlight on chart"><span class="leg-dot" style="background:transparent;border:2px dashed var(--primary);"></span>Your Squad</button>` : ""}
             </div>
             ${ui.zoom
               ? `<button type="button" class="pill-btn active zoom-reset-btn" id="btn-reset-zoom">Reset Zoom ↺</button>`
@@ -2103,11 +2125,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       if (rstBtn) rstBtn.addEventListener("click", () => {
         ui.tf = "1y"; ui.scope = "all"; ui.origin = "all"; ui.autoClean = true;
         ui.minMins = AUTO_MIN_MINS["1y"]; ui.minAvg = AUTO_MIN_AVG; ui.scale = "sqrt";
-        ui.posGrp = "ALL"; ui.club = "ALL"; ui.search = ""; ui.onlyMyTeam = false;
+        ui.posGrp = "ALL"; ui.club = "ALL"; ui.search = ""; ui.onlyMyTeam = false; ui.hlMyTeam = true;
         ui.selPpos = [...SORTED_PPOS]; ui.costMin = COST_MIN; ui.costMax = COST_MAX;
         ui.minOwn100k = 0; ui.labelMode = "smart"; ui.pinnedId = null; ui.zoom = null; ui.tblPos = "ALL";
         render();
       });
+      const hlMyBtn = document.getElementById("btn-hl-myteam");
+      if (hlMyBtn) hlMyBtn.addEventListener("click", () => { ui.hlMyTeam = !ui.hlMyTeam; render(); });
       const rstZoomBtn = document.getElementById("btn-reset-zoom");
       if (rstZoomBtn) rstZoomBtn.addEventListener("click", () => { ui.zoom = null; render(); });
 
