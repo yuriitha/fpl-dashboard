@@ -171,7 +171,7 @@ def _inject_page_chrome_css() -> None:
             padding: 0 14px !important;
             min-height: 34px !important;
             height: 34px !important;
-            line-height: 1 !important;
+            line-height: 1.3 !important;
             font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
             font-size: 13px !important;
             font-weight: 700 !important;
@@ -186,7 +186,8 @@ def _inject_page_chrome_css() -> None:
             justify-content: center !important;
             margin: 0 !important;
             padding: 0 !important;
-            line-height: 1 !important;
+            line-height: 1.3 !important;
+            overflow: visible !important;
         }
         .st-key-tr_tabs_row button[kind="secondary"],
         .st-key-tr_tabs_row [data-testid="stBaseButton-secondary"] {
@@ -218,7 +219,8 @@ def _inject_page_chrome_css() -> None:
             font-weight: 700 !important;
             margin: 0 !important;
             padding: 0 !important;
-            line-height: 1 !important;
+            line-height: 1.3 !important;
+            overflow: visible !important;
             display: flex !important;
             align-items: center !important;
             justify-content: center !important;
@@ -312,7 +314,7 @@ def _inject_page_chrome_css() -> None:
             padding: 0 14px !important;
             min-height: 38px !important;
             height: 38px !important;
-            line-height: 1 !important;
+            line-height: 1.3 !important;
             font-size: 13px !important;
             font-weight: 700 !important;
             box-shadow: none !important;
@@ -325,7 +327,8 @@ def _inject_page_chrome_css() -> None:
             justify-content: center !important;
             margin: 0 !important;
             padding: 0 !important;
-            line-height: 1 !important;
+            line-height: 1.3 !important;
+            overflow: visible !important;
         }
         .st-key-tr_myteam_bar [data-testid="stFormSubmitButton"] button[kind*="primary"],
         .st-key-tr_myteam_bar [data-testid="stBaseButton-primaryFormSubmit"] {
@@ -354,7 +357,8 @@ def _inject_page_chrome_css() -> None:
             font-weight: 700 !important;
             margin: 0 !important;
             padding: 0 !important;
-            line-height: 1 !important;
+            line-height: 1.3 !important;
+            overflow: visible !important;
             display: flex !important;
             align-items: center !important;
             justify-content: center !important;
@@ -386,21 +390,21 @@ def _inject_page_chrome_css() -> None:
                 min-height: 30px !important;
                 height: 30px !important;
                 font-size: 11.2px !important;
-                line-height: 1 !important;
+                line-height: 1.3 !important;
             }
             .st-key-tr_tabs_row button p {
                 font-size: 11.2px !important;
-                line-height: 1 !important;
+                line-height: 1.3 !important;
             }
             .st-key-tr_myteam_bar [data-testid="stFormSubmitButton"] button {
                 min-height: 32px !important;
                 height: 32px !important;
-                line-height: 1 !important;
+                line-height: 1.3 !important;
                 font-size: 11.5px !important;
             }
             .st-key-tr_myteam_bar [data-testid="stFormSubmitButton"] button p {
                 font-size: 11.5px !important;
-                line-height: 1 !important;
+                line-height: 1.3 !important;
             }
             .tr-upd-meta {
                 justify-content: flex-start;
@@ -1664,6 +1668,15 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       if (!t || !t.logo) return `<span class="crest-ico" style="width:${size}px;height:${size}px;">${dot}</span>`;
       return `<span class="crest-ico" style="width:${size}px;height:${size}px;"><img class="crest-img" src="${t.logo}" alt="${esc(code)}" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-block';" /><span class="team-dot" style="display:none;background:${teamColor(code)};"></span></span>`;
     }
+    const _FPL_FLAG_SLUGS = { EN: "gb-eng", SC: "gb-sct", WA: "gb-wls", NI: "gb-nir" };
+    function flagHTML(code, name, w = 16) {
+      const c = String(code || "").trim().toUpperCase();
+      if (!c) return "";
+      const slug = _FPL_FLAG_SLUGS[c] || c.toLowerCase();
+      const h = Math.round(w * 0.75);
+      const title = esc(name || c);
+      return `<img src="https://flagcdn.com/24x18/${slug}.png" srcset="https://flagcdn.com/48x36/${slug}.png 2x" width="${w}" height="${h}" alt="${title}" title="${title}" style="vertical-align:-2px;border-radius:2px;box-shadow:0 0 0 1px rgba(15,23,42,0.12);margin-right:6px;" onerror="this.style.display='none'" />`;
+    }
 
     function sparklineSVG(arr, pcp, pid) {
       if (!arr || arr.length < 2) {
@@ -2090,7 +2103,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         <div class="kpi-grid">
           <div class="card kpi-card">
             <div class="kpi-lbl"><span>${esc(mt.team_name || "Manager Squad")}</span><span>GW${mt.picks_gw}</span></div>
-            <div class="kpi-val" style="font-size:17px;">${esc(mt.manager_name)}</div>
+            <div class="kpi-val" style="font-size:17px;display:flex;align-items:center;">${flagHTML(mt.region_code, mt.region_name, 18)}<span style="overflow:hidden;text-overflow:ellipsis;">${esc(mt.manager_name)}</span></div>
             <div class="kpi-sub tabular">Pts: ${fmtNum(mt.overall_points)} · Rank: ${fmtNum(mt.overall_rank)}</div>
           </div>
           <div class="card kpi-card">

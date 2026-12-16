@@ -172,7 +172,7 @@ def _inject_page_chrome_css() -> None:
             padding: 0 14px !important;
             min-height: 34px !important;
             height: 34px !important;
-            line-height: 1 !important;
+            line-height: 1.3 !important;
             font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
             font-size: 13px !important;
             font-weight: 700 !important;
@@ -187,7 +187,8 @@ def _inject_page_chrome_css() -> None:
             justify-content: center !important;
             margin: 0 !important;
             padding: 0 !important;
-            line-height: 1 !important;
+            line-height: 1.3 !important;
+            overflow: visible !important;
         }
         .st-key-oa_tabs_row button[kind="secondary"],
         .st-key-oa_tabs_row [data-testid="stBaseButton-secondary"] {
@@ -219,7 +220,8 @@ def _inject_page_chrome_css() -> None:
             font-weight: 700 !important;
             margin: 0 !important;
             padding: 0 !important;
-            line-height: 1 !important;
+            line-height: 1.3 !important;
+            overflow: visible !important;
             display: flex !important;
             align-items: center !important;
             justify-content: center !important;
@@ -358,7 +360,7 @@ def _inject_page_chrome_css() -> None:
             align-items: center !important;
             justify-content: center !important;
             text-align: center !important;
-            line-height: 1 !important;
+            line-height: 1.3 !important;
             border-radius: 8px !important;
             padding: 0 14px !important;
             min-height: 38px !important;
@@ -401,14 +403,16 @@ def _inject_page_chrome_css() -> None:
             justify-content: center !important;
             margin: 0 !important;
             padding: 0 !important;
-            line-height: 1 !important;
+            line-height: 1.3 !important;
+            overflow: visible !important;
         }
         .st-key-oa_ctrl_bar button p {
             font-size: 13px !important;
             font-weight: 700 !important;
             margin: 0 !important;
             padding: 0 !important;
-            line-height: 1 !important;
+            line-height: 1.3 !important;
+            overflow: visible !important;
             display: flex !important;
             align-items: center !important;
             justify-content: center !important;
@@ -441,11 +445,11 @@ def _inject_page_chrome_css() -> None:
                 min-height: 28px !important;
                 height: 28px !important;
                 font-size: 11px !important;
-                line-height: 1 !important;
+                line-height: 1.3 !important;
             }
             .st-key-oa_tabs_row button p {
                 font-size: 11px !important;
-                line-height: 1 !important;
+                line-height: 1.3 !important;
             }
             .tr-upd-meta {
                 justify-content: flex-start;
@@ -538,11 +542,11 @@ def _inject_page_chrome_css() -> None:
                 width: auto !important;
                 white-space: nowrap !important;
                 font-size: 11px !important;
-                line-height: 1 !important;
+                line-height: 1.3 !important;
             }
             .st-key-oa_ctrl_bar button p {
                 font-size: 11px !important;
-                line-height: 1 !important;
+                line-height: 1.3 !important;
                 white-space: nowrap !important;
             }
         }
@@ -1635,6 +1639,15 @@ HTML_TEMPLATE = r"""<!doctype html>
       if (!t || !t.logo) return `<span class="crest-ico" style="width:${size}px;height:${size}px;">${dot}</span>`;
       return `<span class="crest-ico" style="width:${size}px;height:${size}px;"><img class="crest-img" src="${t.logo}" alt="${esc(code)}" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-block';" /><span class="team-dot" style="display:none;background:${teamColor(code)};"></span></span>`;
     }
+    const _FPL_FLAG_SLUGS = { EN: "gb-eng", SC: "gb-sct", WA: "gb-wls", NI: "gb-nir" };
+    function flagHTML(code, name, w = 15) {
+      const c = String(code || "").trim().toUpperCase();
+      if (!c) return "";
+      const slug = _FPL_FLAG_SLUGS[c] || c.toLowerCase();
+      const h = Math.round(w * 0.75);
+      const title = esc(name || c);
+      return `<img src="https://flagcdn.com/24x18/${slug}.png" srcset="https://flagcdn.com/48x36/${slug}.png 2x" width="${w}" height="${h}" alt="${title}" title="${title}" style="vertical-align:-2px;border-radius:2px;box-shadow:0 0 0 1px rgba(15,23,42,0.12);margin-right:5px;" onerror="this.style.display='none'" />`;
+    }
 
     // Build My Team lookup maps with persistent swap overrides (synced with Transfer Room)
     function swapKeys(mt) {
@@ -1858,7 +1871,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         <div class="card team-hdr">
           <div>
             <div class="team-hdr-title">${esc(MY_TEAM.team_name)}</div>
-            <div class="team-hdr-sub">${esc(MY_TEAM.manager_name)} · GW${MY_TEAM.picks_gw} · OR: ${fmtNum(MY_TEAM.overall_rank)} · Pts: ${fmtNum(MY_TEAM.overall_points)}</div>
+            <div class="team-hdr-sub">${flagHTML(MY_TEAM.region_code, MY_TEAM.region_name, 15)}${esc(MY_TEAM.manager_name)} · GW${MY_TEAM.picks_gw} · OR: ${fmtNum(MY_TEAM.overall_rank)} · Pts: ${fmtNum(MY_TEAM.overall_points)}</div>
           </div>
           <div class="ctrl-group">
             ${clearSwapsBtn}
