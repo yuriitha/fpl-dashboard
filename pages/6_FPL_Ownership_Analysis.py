@@ -1970,14 +1970,22 @@ HTML_TEMPLATE = r"""<!doctype html>
     table.h2h-tbl .own-val { font-size: 10.2px; }
     table.h2h-tbl .own-track { width: 38px; height: 4px; }
     table.h2h-tbl .fix-cal-pill { font-size: 9.6px; padding: 1.5px 4px; }
-    .h2h-pitch { min-height: 430px; padding: 20px 6px; gap: 14px; }
+    .h2h-pitch { min-height: 430px; padding: 20px 4px; gap: 14px; }
     .h2h-pitch-row { gap: 5px; }
+    .h2h-pitch-row.is-five { gap: 3px; }
     .h2h-ptile { padding: 6px 4px 7px; gap: 3px; }
     .h2h-pitch .h2h-ptile { max-width: 96px; min-height: 76px; padding: 7px 4px 8px; gap: 3px; }
+    .h2h-pitch-row.is-five .h2h-ptile { padding: 6px 2px 7px; border-radius: 8px; }
     .h2h-pitch .h2h-ptile-top { min-height: 20px; }
     .h2h-pname { font-size: 9.8px; }
     .h2h-pitch .h2h-pname { font-size: 10.2px; }
+    .h2h-pitch-row.is-five .h2h-pname {
+      font-size: 8.6px; letter-spacing: -0.025em; line-height: 1.12;
+      white-space: normal; overflow-wrap: break-word; hyphens: auto;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    }
     .h2h-pmeta { font-size: 8.6px; }
+    .h2h-pitch-row.is-five .h2h-pmeta { font-size: 7.8px; letter-spacing: -0.02em; }
     .h2h-pitch .h2h-pmeta { font-size: 8.8px; }
     .mob-inline { display: inline !important; }
   }
@@ -4433,7 +4441,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         };
 
         const rowsHtml = posOrder.map(k => `
-          <div class="h2h-pitch-row">
+          <div class="h2h-pitch-row${xiGroups[k].length >= 5 ? " is-five" : ""}">
             ${xiGroups[k].map(t => renderTile(t, false)).join("")}
           </div>
         `).join("");
