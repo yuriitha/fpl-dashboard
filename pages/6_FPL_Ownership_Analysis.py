@@ -697,7 +697,7 @@ def load_players_df() -> pd.DataFrame:
 
 
 @st.cache_data(ttl=120)
-def load_my_team(entry_id: int, _v: int = 2) -> tuple[dict | None, str | None]:
+def load_my_team(entry_id: int, _v: int = 3) -> tuple[dict | None, str | None]:
     try:
         r = requests.get(f"{API_BASE}/fpl_my_team/{entry_id}", timeout=15)
         if r.ok:
@@ -1718,9 +1718,21 @@ HTML_TEMPLATE = r"""<!doctype html>
   @media (max-width: 1023px) {
     .h2h-cal-grid { grid-template-columns: 1fr; }
   }
+  .h2h-left-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
   .h2h-gw-card { display: flex; flex-direction: column; }
   .h2h-gw-body { padding: 10px 12px; }
   .h2h-gw-svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .h2h-chips-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 6px 12px; margin-bottom: 6px; font-size: 11px;
+  }
+  .h2h-chip-grp { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .h2h-chip-pill {
+    display: inline-flex; align-items: center; gap: 3px;
+    padding: 1.5px 6px; border-radius: 999px; font-size: 10px; font-weight: 800;
+  }
+  .h2h-chip-pill.you { background: var(--primary-soft); color: var(--primary); border: 1px solid rgba(2, 132, 199, 0.30); }
+  .h2h-chip-pill.riv { background: var(--amber-soft); color: var(--amber); border: 1px solid rgba(217, 119, 6, 0.30); }
   .h2h-legend { display: flex; align-items: center; gap: 12px; font-size: 11px; font-weight: 700; color: var(--muted); flex-wrap: wrap; }
   .h2h-leg-item { display: inline-flex; align-items: center; gap: 5px; }
 
@@ -1772,8 +1784,8 @@ HTML_TEMPLATE = r"""<!doctype html>
   .h2h-pitch {
     position: relative;
     border-radius: 12px;
-    border: 1px solid rgba(16, 185, 129, 0.34);
-    background: linear-gradient(180deg, rgba(16, 185, 129, 0.13) 0%, rgba(5, 150, 105, 0.21) 50%, rgba(16, 185, 129, 0.13) 100%);
+    border: 1px solid rgba(16, 185, 129, 0.32);
+    background: rgba(16, 185, 129, 0.08);
     padding: 26px 10px;
     min-height: 510px;
     display: flex;
@@ -1782,23 +1794,13 @@ HTML_TEMPLATE = r"""<!doctype html>
     gap: 20px;
     overflow: hidden;
   }
-  .h2h-pitch::before {
-    content: "";
+  .h2h-pitch-bg {
     position: absolute;
-    left: 8%; right: 8%; top: 50%;
-    height: 1px;
-    background: rgba(16, 185, 129, 0.28);
+    inset: 0;
+    width: 100%;
+    height: 100%;
     pointer-events: none;
-  }
-  .h2h-pitch::after {
-    content: "";
-    position: absolute;
-    left: 50%; top: 50%;
-    width: 96px; height: 96px;
-    transform: translate(-50%, -50%);
-    border-radius: 50%;
-    border: 1px solid rgba(16, 185, 129, 0.28);
-    pointer-events: none;
+    z-index: 0;
   }
   .h2h-pitch-row {
     display: flex;
@@ -3732,11 +3734,195 @@ HTML_TEMPLATE = r"""<!doctype html>
         `;
       });
 
-      return `
+      const rowsHtml = `
         <svg class="h2h-gw-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="GW-by-GW Calendar Comparison">
           ${gridHtml}
           <line x1="${PL}" y1="${PT + PH}" x2="${PL + PW}" y2="${PT + PH}" stroke="var(--border)" stroke-width="1" shape-rendering="crispEdges" />
           ${barsHtml}
+        </svg>
+      `;
+      return rowsHtml;
+    }
+
+    function chipShortName(name) {
+      const s = String(name || "").toLowerCase();
+      if (s === "wildcard") return "WC";
+      if (s === "freehit") return "FH";
+      if (s === "bboost") return "BB";
+      if (s === "3xc") return "TC";
+      return String(name || "").toUpperCase();
+    }
+
+    function renderPitchBgSVG(uid) {
+      const clipId = `h2hPitchClip-${uid}`;
+      const lineStroke = "rgba(255, 255, 255, 0.72)";
+      const bandA = "rgba(16, 185, 129, 0.18)";
+      const bandB = "rgba(5, 150, 105, 0.30)";
+      const bands = [
+        [14, 52, bandA], [52, 92, bandB], [92, 136, bandA], [136, 182, bandB], [182, 232, bandA],
+        [232, 286, bandB], [286, 342, bandA], [342, 400, bandB], [400, 444, bandA], [444, 486, bandB],
+      ];
+      const stripes = bands.map(([y1, y2, fill]) =>
+        `<rect x="0" y="${y1}" width="600" height="${y2 - y1}" fill="${fill}" />`
+      ).join("");
+      return `
+        <svg class="h2h-pitch-bg" viewBox="0 0 600 500" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <clipPath id="${clipId}">
+              <polygon points="70,14 530,14 590,486 10,486" />
+            </clipPath>
+          </defs>
+          <g clip-path="url(#${clipId})">
+            ${stripes}
+          </g>
+          <g fill="none" stroke="${lineStroke}" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
+            <!-- Perspective outer field boundary -->
+            <polygon points="70,14 530,14 590,486 10,486" stroke-width="2.1" />
+            <!-- Halfway line & perspective center circle -->
+            <line x1="42.3" y1="232" x2="557.7" y2="232" />
+            <ellipse cx="300" cy="232" rx="64" ry="34" />
+            <circle cx="300" cy="232" r="3" fill="${lineStroke}" stroke="none" />
+            <!-- Top penalty area, 6-yard box & arc -->
+            <polygon points="166.6,14 433.4,14 438.7,86 161.3,86" />
+            <polygon points="240.2,14 359.8,14 360.6,38 239.4,38" />
+            <circle cx="300" cy="62" r="2.6" fill="${lineStroke}" stroke="none" />
+            <path d="M 248 86 Q 300 108 352 86" />
+            <!-- Bottom penalty area, 6-yard box & arc (wider/closer in perspective) -->
+            <polygon points="138.4,396 461.6,396 468.2,486 131.8,486" />
+            <polygon points="225.7,454 374.3,454 375.4,486 224.6,486" />
+            <circle cx="300" cy="424" r="3" fill="${lineStroke}" stroke="none" />
+            <path d="M 240 396 Q 300 370 360 396" />
+            <!-- Corner arcs -->
+            <path d="M 84 14 Q 82 24 68 25" />
+            <path d="M 516 14 Q 518 24 532 25" />
+            <path d="M 11 471 Q 24 472 25 486" />
+            <path d="M 589 471 Q 576 472 575 486" />
+          </g>
+        </svg>
+      `;
+    }
+
+    function renderH2HSeasonPointsSVG(myTeam, rivTeam) {
+      const yHist = Array.isArray(myTeam?.history) ? myTeam.history : [];
+      const rHist = Array.isArray(rivTeam?.history) ? rivTeam.history : [];
+      const yChips = Array.isArray(myTeam?.chips) ? myTeam.chips : [];
+      const rChips = Array.isArray(rivTeam?.chips) ? rivTeam.chips : [];
+
+      const yMap = Object.fromEntries(yHist.map(h => [Number(h.gw), h]));
+      const rMap = Object.fromEntries(rHist.map(h => [Number(h.gw), h]));
+      const gws = [...new Set([...Object.keys(yMap), ...Object.keys(rMap)].map(Number).filter(g => g > 0))].sort((a, b) => a - b);
+
+      if (!gws.length) {
+        return `<div class="empty-box" style="padding:18px;">Season GW history is not available yet.</div>`;
+      }
+
+      const yChipByGw = {};
+      yChips.forEach(c => {
+        const g = Number(c.gw);
+        if (!yChipByGw[g]) yChipByGw[g] = [];
+        yChipByGw[g].push(chipShortName(c.name));
+      });
+      const rChipByGw = {};
+      rChips.forEach(c => {
+        const g = Number(c.gw);
+        if (!rChipByGw[g]) rChipByGw[g] = [];
+        rChipByGw[g].push(chipShortName(c.name));
+      });
+
+      const winW = window.innerWidth || 1200;
+      const isMob = winW <= 640;
+      const W = isMob
+        ? Math.max(320, Math.round(winW - 26))
+        : (winW >= 1024 ? Math.max(520, Math.round(winW * 0.50)) : Math.max(520, Math.round(winW - 40)));
+      const H = isMob ? 235 : 275;
+      const PL = isMob ? 38 : 48, PR = 18, PT = 24, PB = 30;
+      const PW = W - PL - PR;
+      const PH = H - PT - PB;
+
+      const ptsVals = [];
+      gws.forEach(g => {
+        if (yMap[g]) ptsVals.push(Number(yMap[g].total_points || 0));
+        if (rMap[g]) ptsVals.push(Number(rMap[g].total_points || 0));
+      });
+      const rawMin = ptsVals.length ? Math.min(...ptsVals) : 0;
+      const rawMax = ptsVals.length ? Math.max(...ptsVals) : 100;
+      const yMin = Math.max(0, Math.floor((rawMin - 20) / 50) * 50);
+      const yMax = Math.max(yMin + 100, Math.ceil((rawMax + 35) / 50) * 50);
+      const ySpan = Math.max(1, yMax - yMin);
+
+      const n = gws.length;
+      const sx = idx => n === 1 ? (PL + PW / 2) : (PL + (idx / (n - 1)) * PW);
+      const sy = v => PT + PH - ((Math.max(yMin, v) - yMin) / ySpan) * PH;
+
+      let gridHtml = "";
+      for (let i = 0; i <= 4; i++) {
+        const v = yMin + (ySpan * i) / 4;
+        const py = sy(v);
+        gridHtml += `<line x1="${PL}" y1="${py.toFixed(1)}" x2="${PL + PW}" y2="${py.toFixed(1)}" stroke="currentColor" stroke-opacity="0.09" shape-rendering="crispEdges" />`;
+        gridHtml += `<text x="${PL - 6}" y="${(py + 3.5).toFixed(1)}" text-anchor="end" font-size="${isMob ? 9.5 : 10.5}" font-weight="600" fill="var(--muted)">${Math.round(v)}</text>`;
+      }
+
+      const xLabelsHtml = gws.map((g, idx) => {
+        if (n > 12 && idx % 2 === 1 && idx !== n - 1) return "";
+        return `<text x="${sx(idx).toFixed(1)}" y="${PT + PH + 16}" text-anchor="middle" font-size="${isMob ? 9 : 10}" font-weight="700" fill="var(--muted)">${n > 14 ? g : "GW" + g}</text>`;
+      }).join("");
+
+      const youPtsArr = [];
+      const rivPtsArr = [];
+      let nodesHtml = "";
+
+      gws.forEach((g, idx) => {
+        const px = sx(idx);
+        const yh = yMap[g];
+        const rh = rMap[g];
+        const yTot = yh ? Number(yh.total_points || 0) : null;
+        const rTot = rh ? Number(rh.total_points || 0) : null;
+        if (yTot !== null) youPtsArr.push(`${px.toFixed(1)},${sy(yTot).toFixed(1)}`);
+        if (rTot !== null) rivPtsArr.push(`${px.toFixed(1)},${sy(rTot).toFixed(1)}`);
+
+        const yC = yChipByGw[g] ? yChipByGw[g].join("+") : "";
+        const rC = rChipByGw[g] ? rChipByGw[g].join("+") : "";
+        const tipParts = [`GW${g}`];
+        if (yh) tipParts.push(`You: ${yh.total_points} pts (+${yh.points}${yC ? ", " + yC : ""})`);
+        if (rh) tipParts.push(`Rival: ${rh.total_points} pts (+${rh.points}${rC ? ", " + rC : ""})`);
+        if (yh && rh) {
+          const d = yh.total_points - rh.total_points;
+          tipParts.push(`Gap: ${d >= 0 ? "+" : ""}${d}`);
+        }
+        const tip = tipParts.join(" · ");
+
+        const drawDotAndChip = (tot, chipTxt, colorCss, textFg, isYou) => {
+          if (tot === null) return "";
+          const py = sy(tot);
+          const dotR = chipTxt ? 4.4 : 2.8;
+          let chipSvg = "";
+          if (chipTxt) {
+            const bothClose = (yTot !== null && rTot !== null && Math.abs(sy(yTot) - sy(rTot)) < 22);
+            const yOff = (bothClose && !isYou) ? 16 : -14;
+            const pillY = Math.max(PT + 9, Math.min(PT + PH - 6, py + yOff));
+            const pw = Math.max(22, chipTxt.length * 7 + 8);
+            chipSvg = `
+              <rect x="${(px - pw / 2).toFixed(1)}" y="${(pillY - 8).toFixed(1)}" width="${pw}" height="14" rx="7" fill="${colorCss}" />
+              <text x="${px.toFixed(1)}" y="${(pillY + 2.2).toFixed(1)}" text-anchor="middle" font-size="8.8" font-weight="800" fill="${textFg}">${esc(chipTxt)}</text>
+            `;
+          }
+          return `
+            <circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${dotR}" fill="${colorCss}" stroke="var(--card)" stroke-width="1.3" />
+            ${chipSvg}
+          `;
+        };
+
+        nodesHtml += `<g><title>${esc(tip)}</title>${drawDotAndChip(rTot, rC, "var(--amber)", "#ffffff", false)}${drawDotAndChip(yTot, yC, "var(--primary)", "#ffffff", true)}</g>`;
+      });
+
+      return `
+        <svg class="h2h-gw-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Season Points and Chips Progression">
+          ${gridHtml}
+          <line x1="${PL}" y1="${PT + PH}" x2="${PL + PW}" y2="${PT + PH}" stroke="var(--border)" stroke-width="1" shape-rendering="crispEdges" />
+          ${xLabelsHtml}
+          ${rivPtsArr.length >= 2 ? `<polyline fill="none" stroke="var(--amber)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" points="${rivPtsArr.join(" ")}" />` : ""}
+          ${youPtsArr.length >= 2 ? `<polyline fill="none" stroke="var(--primary)" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" points="${youPtsArr.join(" ")}" />` : ""}
+          ${nodesHtml}
         </svg>
       `;
     }
@@ -4032,7 +4218,7 @@ HTML_TEMPLATE = r"""<!doctype html>
               <span style="display:inline-flex;align-items:center;gap:5px;${titleColor}"><span class="${dotCls}"></span>${esc(label)}: ${esc(teamObj.team_name)}</span>
               <span class="tabular c-muted" style="font-size:11px;">${fmtNum(teamObj.overall_points)} pts</span>
             </div>
-            <div class="h2h-pitch">${rowsHtml}</div>
+            <div class="h2h-pitch">${renderPitchBgSVG(isRivalSide ? "riv" : "you")}${rowsHtml}</div>
             <div class="h2h-bench-strip">${benchList.map(t => renderTile(t, true)).join("")}</div>
           </div>
         `;
@@ -4198,18 +4384,46 @@ HTML_TEMPLATE = r"""<!doctype html>
         </div>
 
         <div class="h2h-cal-grid">
-          <div class="card tbl-card h2h-gw-card">
-            <div class="section-hdr">
-              <span>GW-by-GW ${ctx.isAtk ? "Attack" : "Defense"} · GW${ctx.startGw}–${ctx.endGw}</span>
-              <span class="tabular">${gwSummaryVal}</span>
-            </div>
-            <div class="h2h-gw-body">
-              <div class="h2h-legend" style="margin-bottom:6px;">
-                <span class="h2h-leg-item"><span class="h2h-dot-you"></span>You</span>
-                <span class="h2h-leg-item"><span class="h2h-dot-riv"></span>Rival</span>
-                <span class="c-muted" style="font-size:10.5px;">Best XI (1 GK + 10) · ${ctx.isFdr ? "Avg FDR" : (ctx.isAtk ? "Mean xG / Attacker" : "Mean CS% / Defender")}</span>
+          <div class="h2h-left-col">
+            <div class="card tbl-card h2h-gw-card">
+              <div class="section-hdr">
+                <span>GW-by-GW ${ctx.isAtk ? "Attack" : "Defense"} · GW${ctx.startGw}–${ctx.endGw}</span>
+                <span class="tabular">${gwSummaryVal}</span>
               </div>
-              ${renderH2HGwChartSVG(ctx, gwSeries)}
+              <div class="h2h-gw-body">
+                <div class="h2h-legend" style="margin-bottom:6px;">
+                  <span class="h2h-leg-item"><span class="h2h-dot-you"></span>You</span>
+                  <span class="h2h-leg-item"><span class="h2h-dot-riv"></span>Rival</span>
+                  <span class="c-muted" style="font-size:10.5px;">Best XI (1 GK + 10) · ${ctx.isFdr ? "Avg FDR" : (ctx.isAtk ? "Mean xG / Attacker" : "Mean CS% / Defender")}</span>
+                </div>
+                ${renderH2HGwChartSVG(ctx, gwSeries)}
+              </div>
+            </div>
+
+            <div class="card tbl-card h2h-gw-card">
+              <div class="section-hdr">
+                <span>Season Points &amp; Chips</span>
+                <span class="tabular">${fmtNum(MY_TEAM.overall_points)} vs ${fmtNum(RIVAL_TEAM.overall_points)} pts</span>
+              </div>
+              <div class="h2h-gw-body">
+                <div class="h2h-chips-bar">
+                  <div class="h2h-chip-grp">
+                    <span class="h2h-dot-you"></span>
+                    <span style="font-weight:700;">You:</span>
+                    ${(MY_TEAM.chips && MY_TEAM.chips.length)
+                      ? MY_TEAM.chips.map(c => `<span class="h2h-chip-pill you">${esc(chipShortName(c.name))} GW${c.gw}</span>`).join("")
+                      : `<span class="c-muted">No chips</span>`}
+                  </div>
+                  <div class="h2h-chip-grp">
+                    <span class="h2h-dot-riv"></span>
+                    <span style="font-weight:700;">Rival:</span>
+                    ${(RIVAL_TEAM.chips && RIVAL_TEAM.chips.length)
+                      ? RIVAL_TEAM.chips.map(c => `<span class="h2h-chip-pill riv">${esc(chipShortName(c.name))} GW${c.gw}</span>`).join("")
+                      : `<span class="c-muted">No chips</span>`}
+                  </div>
+                </div>
+                ${renderH2HSeasonPointsSVG(MY_TEAM, RIVAL_TEAM)}
+              </div>
             </div>
           </div>
 
