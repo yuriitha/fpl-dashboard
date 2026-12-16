@@ -267,9 +267,9 @@ _PL_FIRST_TEXT_SELECTORS = (
     'a[data-testid="stSidebarNavLink"][href="/"] > span'
 )
 _PL_FIRST_TEXT_AFTER_SELECTORS = (
-    '[data-testid="stSidebarNavItems"] > li:first-child a[data-testid="stSidebarNavLink"] > span::after,'
-    'a[data-testid="stSidebarNavLink"][href$="/FPL_Main_Info"] > span::after,'
-    'a[data-testid="stSidebarNavLink"][href="/"] > span::after'
+    '[data-testid="stSidebarNavItems"] > li:first-child a[data-testid="stSidebarNavLink"]::after,'
+    'a[data-testid="stSidebarNavLink"][href$="/FPL_Main_Info"]::after,'
+    'a[data-testid="stSidebarNavLink"][href="/"]::after'
 )
 
 
@@ -310,8 +310,13 @@ def _build_css() -> str:
             ' box-shadow: 0 0 0 0.6px rgba(128, 128, 128, 0.35); flex-shrink: 0; }'
         ),
         _emblem_mask_rule(_PL_FIRST_SELECTORS, tournament_uris["pl"]),
-        f"{_PL_FIRST_TEXT_SELECTORS} {{ font-size: 0 !important; line-height: 0 !important; }}",
-        f'{_PL_FIRST_TEXT_AFTER_SELECTORS} {{ content: "FPL Main Hub"; font-size: 0.875rem !important; line-height: 1.4 !important; display: inline !important; }}',
+        f"{_PL_FIRST_TEXT_SELECTORS} {{ display: none !important; }}",
+        (
+            f'{_PL_FIRST_TEXT_AFTER_SELECTORS} {{'
+            f' content: "FPL Main Hub"; font-size: 0.875rem; font-weight: inherit;'
+            f' color: inherit; line-height: 1.4; white-space: nowrap;'
+            f' overflow: hidden; text-overflow: ellipsis; }}'
+        ),
     ]
 
     for slug, icon_key in _PAGE_ICONS:

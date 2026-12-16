@@ -22,7 +22,7 @@ if _ROOT_DIR not in sys.path:
 
 import sidebar_icons
 
-if "FPL Main Hub" not in getattr(sidebar_icons, "_SIDEBAR_ICONS_CSS", ""):
+if 'FPL_Main_Info"]::after' not in getattr(sidebar_icons, "_SIDEBAR_ICONS_CSS", ""):
     importlib.reload(sidebar_icons)
 sidebar_icons.inject_sidebar_icons()
 
