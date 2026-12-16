@@ -596,7 +596,7 @@ def build_players_payload(df: pd.DataFrame) -> tuple[list[dict], bool]:
     return players, has_global_eo
 
 
-HTML_TEMPLATE = """<!doctype html>
+HTML_TEMPLATE = r"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
