@@ -557,13 +557,21 @@ def build_bundle(
     flagged_all.sort(key=lambda x: (x["t100k"], x["sel"]), reverse=True)
 
     raw_upd = meta.get("last_updated_players") or meta.get("scraped_at") or meta.get("last_updated")
+    raw_dl_utc = _safe_str(meta.get("next_deadline_utc"))
+    dl_kyiv_short = _safe_str(meta.get("next_deadline_kyiv"))
+    if raw_dl_utc:
+        try:
+            dt_dl = pd.to_datetime(raw_dl_utc, utc=True).tz_convert("Europe/Kyiv")
+            dl_kyiv_short = f"{dt_dl.strftime('%a')}, {dt_dl.day} {dt_dl.strftime('%b')} · {dt_dl.strftime('%H:%M')}"
+        except Exception:
+            pass
     return {
         "updated_at": _format_updated_ts(raw_upd),
         "pl_icon": PL_ICON_URI,
         "cur_gw": cur_gw,
         "next_gw": next_gw,
-        "next_deadline_utc": _safe_str(meta.get("next_deadline_utc")),
-        "next_deadline_kyiv": _safe_str(meta.get("next_deadline_kyiv")),
+        "next_deadline_utc": raw_dl_utc,
+        "next_deadline_kyiv": dl_kyiv_short,
         "teams": teams_meta,
         "gw_fixtures": gw_fixtures,
         "swings_att": swings_att,
@@ -1041,9 +1049,12 @@ HTML_TEMPLATE = r"""<!doctype html>
     .nav-bar { padding: 7px 10px; gap: 6px; }
     .nav-title { font-size: 14.5px; }
     .pl-emblem { width: 20px; height: 20px; }
-    .kpi-grid { gap: 7px; }
-    .kpi-card { padding: 9px 10px; }
-    .kpi-val { font-size: 16.5px; }
+    .kpi-grid { gap: 6px; }
+    .kpi-card { padding: 7.5px 9px; gap: 2px; border-radius: 10px; }
+    .kpi-lbl { font-size: 9.2px; letter-spacing: 0.04em; }
+    .kpi-val { font-size: 15.5px; line-height: 1.15; }
+    .kpi-sub { font-size: 10px; line-height: 1.25; gap: 3.5px; }
+    .kpi-sub .tag { font-size: 8.6px; padding: 1px 4.5px; }
     .fx-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 8px; }
     .fx-card { padding: 7px 9px; gap: 5px; }
     .fx-card .crest-ico { width: 15px !important; height: 15px !important; }
@@ -1489,7 +1500,7 @@ HTML_TEMPLATE = r"""<!doctype html>
           <div class="card kpi-card">
             <span class="kpi-lbl">GW${DATA.next_gw} Model Leaders</span>
             <span class="kpi-val tabular">${topAtt ? `${esc(topAtt.team)} ${topAtt.xg.toFixed(2)} xG` : "—"}</span>
-            <span class="kpi-sub">${topAtt ? `vs ${esc(topAtt.opp)}` : ""}${topCs ? ` · Top CS: <b>${esc(topCs.team)} ${topCs.cs.toFixed(0)}%</b>` : ""}</span>
+            <span class="kpi-sub"><span>${topAtt ? `vs ${esc(topAtt.opp)}` : ""}${topCs ? ` · CS: <b>${esc(topCs.team)} ${topCs.cs.toFixed(0)}%</b>` : ""}</span></span>
           </div>
           <div class="card kpi-card">
             <span class="kpi-lbl">${MY_TEAM ? esc(MY_TEAM.team_name || "Your Squad") : "Your Squad Pulse"}</span>
@@ -1500,8 +1511,8 @@ HTML_TEMPLATE = r"""<!doctype html>
                 <span class="tag ${squadPriceRisk.length ? "tag-dn" : "tag-up"}">${squadPriceRisk.length} price risk</span>
               </span>
             ` : `
-              <span class="kpi-val" style="font-size:15px;color:var(--muted);">No ID loaded</span>
-              <span class="kpi-sub">Enter Manager ID above for squad alerts</span>
+              <span class="kpi-val c-muted">No ID loaded</span>
+              <span class="kpi-sub">Enter Manager ID above</span>
             `}
           </div>
         </section>
