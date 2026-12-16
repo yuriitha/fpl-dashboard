@@ -344,7 +344,8 @@ def _inject_page_chrome_css() -> None:
         }
         @media (max-width: 640px) {
             .st-key-oa_nav_bar {
-                padding: 7px 8px !important;
+                padding: 6px 8px !important;
+                margin-bottom: 3px !important;
             }
             .st-key-oa_tabs_row [data-testid="stHorizontalBlock"] {
                 display: grid !important;
@@ -366,12 +367,12 @@ def _inject_page_chrome_css() -> None:
                 justify-content: center !important;
                 text-align: center !important;
                 padding: 0 6px !important;
-                min-height: 30px !important;
-                height: 30px !important;
-                font-size: 11.2px !important;
+                min-height: 28px !important;
+                height: 28px !important;
+                font-size: 11px !important;
             }
             .st-key-oa_tabs_row button p {
-                font-size: 11.2px !important;
+                font-size: 11px !important;
             }
             .tr-upd-meta {
                 justify-content: flex-start;
@@ -382,6 +383,54 @@ def _inject_page_chrome_css() -> None:
             }
             .tr-upd-meta b {
                 font-size: 9.8px !important;
+            }
+            .st-key-oa_ctrl_bar {
+                padding: 7px 8px !important;
+                margin-bottom: 3px !important;
+            }
+            .st-key-oa_ctrl_bar [data-testid="stVerticalBlock"] {
+                gap: 5px !important;
+            }
+            .st-key-oa_ctrl_bar [data-testid="stForm"] [data-testid="stHorizontalBlock"] {
+                display: grid !important;
+                grid-template-columns: minmax(0, 1fr) auto auto !important;
+                gap: 5px !important;
+                align-items: center !important;
+            }
+            .st-key-oa_ctrl_bar [data-testid="stForm"] [data-testid="stColumn"] {
+                width: auto !important;
+                min-width: 0 !important;
+                flex: none !important;
+            }
+            .st-key-oa_ctrl_bar [data-testid="stForm"] [data-testid="stColumn"]:first-child {
+                width: 100% !important;
+            }
+            .st-key-oa_ctrl_bar [data-testid="stTextInputRootElement"],
+            .st-key-oa_ctrl_bar [data-testid="stTextInputRootElement"] > div,
+            .st-key-oa_ctrl_bar [data-baseweb="input"],
+            .st-key-oa_ctrl_bar [data-baseweb="base-input"],
+            .st-key-oa_ctrl_bar [data-baseweb="select"] > div {
+                min-height: 32px !important;
+                height: 32px !important;
+            }
+            .st-key-oa_ctrl_bar input,
+            .st-key-oa_ctrl_bar [data-baseweb="select"] span {
+                font-size: 11.5px !important;
+                padding-top: 0 !important;
+                padding-bottom: 0 !important;
+            }
+            .st-key-oa_ctrl_bar [data-testid="stFormSubmitButton"] button,
+            .st-key-oa_ctrl_bar [data-testid="stButton"] button {
+                min-height: 32px !important;
+                height: 32px !important;
+                padding: 0 9px !important;
+                width: auto !important;
+                white-space: nowrap !important;
+                font-size: 11.2px !important;
+            }
+            .st-key-oa_ctrl_bar button p {
+                font-size: 11.2px !important;
+                white-space: nowrap !important;
             }
         }
     </style>
@@ -1154,18 +1203,32 @@ HTML_TEMPLATE = r"""<!doctype html>
     .hide-sm { display: none !important; }
     .mob-only { display: block; }
     .desk-only { display: none; }
-    .toolbar { padding: 8px 10px; gap: 6px; }
-    .pill-btn { padding: 4px 8px; font-size: 11.2px; }
-    .kpi-val { font-size: 17px; }
+    .shell { gap: 7px; padding-bottom: 10px; }
+    .banner { padding: 7px 9px; font-size: 11.2px; gap: 5px; line-height: 1.35; }
+    .team-hdr { padding: 8px 10px; gap: 6px; }
+    .team-hdr-title { font-size: 13.5px; }
+    .team-hdr-sub { font-size: 10.8px; }
+    .kpi-grid { gap: 6px; }
+    .kpi-card { padding: 8px 9px; gap: 2px; }
+    .kpi-lbl { font-size: 10.2px; }
+    .kpi-val { font-size: 15.5px; }
+    .kpi-sub { font-size: 10px; }
+    .toolbar { padding: 7px 8px; gap: 5px; }
+    .ctrl-group { gap: 4px; }
+    .bench-lbl { display: none; }
+    .pill-btn { padding: 3.5px 7px; font-size: 10.8px; border-radius: 7px; }
+    .seg button { padding: 3px 8px; font-size: 10.8px; }
+    .inp, .sel { padding: 4px 8px; font-size: 11.5px; }
+    .section-hdr { padding: 7px 9px; font-size: 10.5px; }
     .inp-search { width: 100%; min-width: 0; }
-    .p-cell { min-width: 115px; gap: 6px; }
-    .own-wrap { min-width: 72px; }
-    .own-track { width: 70px; }
-    table.tr-tbl th, table.tr-tbl td { padding: 7px 6px; font-size: 12px; }
+    .p-cell { min-width: 112px; gap: 6px; }
+    .own-wrap { min-width: 66px; }
+    .own-track { width: 64px; }
+    table.tr-tbl th, table.tr-tbl td { padding: 6px 5px; font-size: 11.6px; }
     table.club-tbl { table-layout: auto; }
     table.club-tbl th:first-child, table.club-tbl td:first-child { width: auto; }
-    table.club-tbl th, table.club-tbl td { padding: 6px 8px; font-size: 12.2px; }
-    table.club-tbl .p-cell { min-width: 72px; gap: 6px; }
+    table.club-tbl th, table.club-tbl td { padding: 5px 6px; font-size: 11.8px; }
+    table.club-tbl .p-cell { min-width: 70px; gap: 6px; }
     .swap-btn { opacity: 0.9; font-size: 9.5px; padding: 1px 5px; }
     .club-det-cols { grid-template-columns: 1fr; }
     .mob-grid-4 {
@@ -1177,8 +1240,8 @@ HTML_TEMPLATE = r"""<!doctype html>
     .mob-grid-4 .pill-btn {
       width: 100% !important;
       text-align: center !important;
-      padding: 5px 4px !important;
-      font-size: 11px !important;
+      padding: 4px 3px !important;
+      font-size: 10.5px !important;
     }
     .mob-grid-5 {
       display: grid !important;
@@ -1189,8 +1252,8 @@ HTML_TEMPLATE = r"""<!doctype html>
     .mob-grid-5 .pill-btn {
       width: 100% !important;
       text-align: center !important;
-      padding: 5px 4px !important;
-      font-size: 11px !important;
+      padding: 4px 3px !important;
+      font-size: 10.5px !important;
     }
   }
 </style>
@@ -1617,7 +1680,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         : "";
 
       const teamPrompt = (!hasTeam && !MY_TEAM_ERR)
-        ? `<div class="banner banner-info">Enter your FPL Manager ID above to compare your squad against <b>${esc(meta.label)}</b>, or explore benchmark &amp; mini-league ownership below.</div>`
+        ? `<div class="banner banner-info"><span>Enter your FPL Manager ID above to compare your squad against <b>${esc(meta.label)}</b>, or explore benchmark &amp; mini-league ownership below.</span></div>`
         : "";
 
       const swapCnt = swappedOrigSet.size;
