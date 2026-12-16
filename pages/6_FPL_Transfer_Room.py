@@ -632,7 +632,7 @@ def load_price_history() -> dict:
 
 
 @st.cache_data(ttl=120)
-def load_my_team(entry_id: int) -> tuple[dict | None, str | None]:
+def load_my_team(entry_id: int, _v: int = 2) -> tuple[dict | None, str | None]:
     try:
         r = requests.get(f"{API_BASE}/fpl_my_team/{entry_id}", timeout=14)
         if r.ok:
@@ -1669,13 +1669,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return `<span class="crest-ico" style="width:${size}px;height:${size}px;"><img class="crest-img" src="${t.logo}" alt="${esc(code)}" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-block';" /><span class="team-dot" style="display:none;background:${teamColor(code)};"></span></span>`;
     }
     const _FPL_FLAG_SLUGS = { EN: "gb-eng", SC: "gb-sct", WA: "gb-wls", NI: "gb-nir" };
-    function flagHTML(code, name, w = 16) {
+    function flagHTML(code, name, w = 18) {
       const c = String(code || "").trim().toUpperCase();
       if (!c) return "";
       const slug = _FPL_FLAG_SLUGS[c] || c.toLowerCase();
-      const h = Math.round(w * 0.75);
+      const h = Math.round(w * 0.72);
       const title = esc(name || c);
-      return `<img src="https://flagcdn.com/24x18/${slug}.png" srcset="https://flagcdn.com/48x36/${slug}.png 2x" width="${w}" height="${h}" alt="${title}" title="${title}" style="vertical-align:-2px;border-radius:2px;box-shadow:0 0 0 1px rgba(15,23,42,0.12);margin-right:6px;" onerror="this.style.display='none'" />`;
+      return `<img src="https://flagcdn.com/w40/${slug}.png" srcset="https://flagcdn.com/w80/${slug}.png 2x" width="${w}" height="${h}" alt="${title}" title="${title}" style="object-fit:cover;vertical-align:-2px;border-radius:2px;box-shadow:0 0 0 1px rgba(15,23,42,0.12);margin-right:6px;flex-shrink:0;" onerror="this.style.display='none'" />`;
     }
 
     function sparklineSVG(arr, pcp, pid) {
