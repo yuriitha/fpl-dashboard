@@ -1,620 +1,1513 @@
-import streamlit as st
-import pandas as pd
+import importlib
 import json
+import math
+import os
+import sys
+from datetime import datetime, timezone
 
-st.set_page_config(page_title="FPL Players Stats", layout="wide", initial_sidebar_state="expanded")
-from sidebar_icons import inject_sidebar_icons
-inject_sidebar_icons()
+import pandas as pd
+import requests
+import streamlit as st
+import streamlit.components.v1 as components
+
+st.set_page_config(
+    page_title="FPL Overview",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+
+_ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
+if _ROOT_DIR not in sys.path:
+    sys.path.insert(0, _ROOT_DIR)
+
+import sidebar_icons
+
+if "FPL_Player_Matrix" not in getattr(sidebar_icons, "_SIDEBAR_ICONS_CSS", ""):
+    importlib.reload(sidebar_icons)
+sidebar_icons.inject_sidebar_icons()
+
+API_BASE = os.getenv("FANTASY_API_BASE", "http://198.244.151.163:8000")
+LOCAL_STREAMLIT_DIR = "/opt/streamlit"
+PL_ICON_URI = f"data:image/png;base64,{sidebar_icons._PL_MASK_B64}"
+
+PL_FOTMOB_IDS = {
+    "ARS": 9825,
+    "AVL": 10252,
+    "BOU": 8678,
+    "BRE": 9937,
+    "BHA": 10204,
+    "CHE": 8455,
+    "COV": 8669,
+    "CRY": 9826,
+    "EVE": 8668,
+    "FUL": 9879,
+    "HUL": 8667,
+    "IPS": 9902,
+    "LEE": 8463,
+    "LIV": 8650,
+    "MCI": 8456,
+    "MUN": 10260,
+    "NEW": 10261,
+    "NFO": 10203,
+    "SUN": 8472,
+    "TOT": 8586,
+}
+
+PL_COLOR_OVERRIDES = {
+    "CHE": ("#051495", "#2563eb"),
+    "AVL": ("#7D1142", "#c43c76"),
+    "CRY": ("#0055A5", "#1d7be0"),
+    "IPS": ("#0333A0", "#2974e6"),
+}
 
 
-st.markdown("""
+def _inject_page_chrome_css() -> None:
+    st.markdown(
+        """
     <style>
-        html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"], [data-testid="stDataFrame"] {
+        html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
             overscroll-behavior: none !important;
         }
         [data-testid="stHeaderActionElements"], a.header-anchor {
             display: none !important;
         }
-        .block-container {
-            padding-top: 1.5rem !important;
+        .block-container,
+        [data-testid="stMainBlockContainer"] {
+            padding-top: 2.8rem !important;
             padding-bottom: 1rem !important;
+            padding-left: 1.5rem !important;
+            padding-right: 1.5rem !important;
             max-width: 100% !important;
         }
-        [data-testid="stTable"] th, [data-testid="stDataFrame"] th { text-align: center !important; }
-        [data-testid="stDataFrame"] td { text-align: center !important; }
-        [data-testid="stSidebar"] [data-testid="stVerticalBlock"] { gap: 0.5rem !important; }
-        [data-testid="stSidebar"] button {
-            width: 60px !important; min-width: 60px !important; max-width: 60px !important;
-            justify-content: center !important; padding: 0px !important;
-            font-size: 0.75rem !important; height: 26px !important;
+        @media (min-width: 641px) {
+            header[data-testid="stHeader"] {
+                background: transparent !important;
+                height: 2.5rem !important;
+                pointer-events: none !important;
+            }
+            header[data-testid="stHeader"] button,
+            header[data-testid="stHeader"] a,
+            [data-testid="stToolbar"],
+            [data-testid="stSidebarCollapsedControl"] {
+                pointer-events: auto !important;
+            }
         }
-        [data-testid="stSidebar"] button[kind="primary"] { width: 100% !important; max-width: none !important; }
-        [data-testid="stSidebar"] [data-testid="stHorizontalBlock"] button {
-            width: 100% !important; max-width: none !important; min-width: 0px !important;
-            height: 18px !important; min-height: 18px !important; font-size: 0.6rem !important;
-            padding: 0px !important; line-height: 1 !important; border: none !important;
+        @media (max-width: 640px) {
+            .block-container,
+            [data-testid="stMainBlockContainer"] {
+                padding-top: 3.3rem !important;
+                padding-left: 0.35rem !important;
+                padding-right: 0.35rem !important;
+            }
         }
-        [data-testid="stSidebar"] [data-testid="stHorizontalBlock"] { gap: 0.1rem !important; }
-
-        /* Запобігаємо мерехтінню: CSS-правило на базі стабільного батька, якому JS призначає клас */
-        .playing-pos-wrapper button {
-            width: 48px !important; min-width: 48px !important; max-width: 48px !important;
+        iframe[title="st.iframe"] {
+            width: 100% !important;
+            border: none !important;
+            background: transparent !important;
         }
     </style>
-""", unsafe_allow_html=True)
+    """,
+        unsafe_allow_html=True,
+    )
 
 
-@st.cache_data(ttl=300)
-def load_data():
-    url = "http://198.244.151.163:8000/fpl_players"
+def _safe_float(val, default: float = 0.0) -> float:
     try:
-        df = pd.read_parquet(url)
+        v = float(val)
+        return default if math.isnan(v) or math.isinf(v) else v
     except Exception:
-        import os
-        local_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "streamlit", "fpl_players.parquet")
-        if os.path.exists(local_path):
-            df = pd.read_parquet(local_path)
-        else:
-            raise
+        return default
 
-    # Fallback to load ownership if missing or zeroed
-    needs_ownership = False
-    if 'top_10k' not in df.columns or 'top_100k' not in df.columns:
-        needs_ownership = True
-    elif (df['top_10k'] == 0).all() and (df['top_100k'] == 0).all():
-        needs_ownership = True
 
-    if needs_ownership:
-        import os
-        ownership_paths = [
-            os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "streamlit", "fpl_ownership.csv"),
-            os.path.join(os.path.dirname(os.path.abspath(__file__)), "fpl_ownership.csv"),
-            "fpl_ownership.csv",
-            "streamlit/fpl_ownership.csv"
-        ]
-        for op in ownership_paths:
-            if os.path.exists(op):
+def _safe_int(val, default: int = 0) -> int:
+    try:
+        v = float(val)
+        return default if math.isnan(v) or math.isinf(v) else int(round(v))
+    except Exception:
+        return default
+
+
+def _safe_str(val, default: str = "") -> str:
+    if val is None or (isinstance(val, float) and math.isnan(val)):
+        return default
+    s = str(val).strip()
+    return default if s.lower() in ("none", "nan", "nat") else s
+
+
+def _format_updated_ts(raw_ts: str | None) -> str:
+    if not raw_ts:
+        return ""
+    try:
+        dt = pd.to_datetime(raw_ts)
+        return dt.strftime("%a, %d %b %H:%M")
+    except Exception:
+        return str(raw_ts)
+
+
+@st.cache_data(ttl=86400)
+def load_team_meta() -> dict[str, dict]:
+    by_code: dict[str, dict] = {}
+    candidates = [
+        os.path.join(_ROOT_DIR, "team_colors.csv"),
+        os.path.join(LOCAL_STREAMLIT_DIR, "team_colors.csv"),
+        os.path.join(_ROOT_DIR, "..", "Team Strength Model", "team_colors.csv"),
+    ]
+    color_rows: dict[str, tuple[str, str, str]] = {}
+    for p in candidates:
+        if os.path.exists(p):
+            try:
+                df_c = pd.read_csv(p)
+                for _, r in df_c.iterrows():
+                    abbr = _safe_str(r.get("abbr")).upper()
+                    if abbr in PL_FOTMOB_IDS:
+                        fid = PL_FOTMOB_IDS[abbr]
+                        raw_fid = r.get("fotmob_id")
+                        if pd.notna(raw_fid) and int(float(raw_fid)) != fid:
+                            continue
+                        color_rows[abbr] = (
+                            _safe_str(r.get("team_name"), abbr),
+                            _safe_str(r.get("color_light"), "#0284c7"),
+                            _safe_str(r.get("color_dark"), "#38bdf8"),
+                        )
+                if color_rows:
+                    break
+            except Exception:
+                pass
+
+    for code, fid in PL_FOTMOB_IDS.items():
+        name, cl, cd = color_rows.get(code, (code, "#0284c7", "#38bdf8"))
+        if code in PL_COLOR_OVERRIDES:
+            cl, cd = PL_COLOR_OVERRIDES[code]
+        by_code[code] = {
+            "code": code,
+            "name": name,
+            "color_light": cl,
+            "color_dark": cd,
+            "logo": f"https://images.fotmob.com/image_resources/logo/teamlogo/{fid}.png",
+        }
+    return by_code
+
+
+@st.cache_data(ttl=120)
+def load_fpl_metadata() -> dict:
+    try:
+        r = requests.get(f"{API_BASE}/fpl_metadata", timeout=8)
+        if r.ok:
+            return r.json()
+    except Exception:
+        pass
+    local_p = os.path.join(LOCAL_STREAMLIT_DIR, "fpl_metadata.json")
+    if os.path.exists(local_p):
+        try:
+            with open(local_p, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
+    return {}
+
+
+@st.cache_data(ttl=180)
+def load_players_df() -> pd.DataFrame:
+    try:
+        return pd.read_parquet(f"{API_BASE}/fpl_players")
+    except Exception:
+        local_p = os.path.join(LOCAL_STREAMLIT_DIR, "fpl_players.parquet")
+        if os.path.exists(local_p):
+            return pd.read_parquet(local_p)
+        raise
+
+
+@st.cache_data(ttl=180)
+def load_player_stats_meta() -> dict[int, dict]:
+    data = {}
+    try:
+        r = requests.get(f"{API_BASE}/fpl_player_stats", timeout=12)
+        if r.ok:
+            data = r.json() or {}
+    except Exception:
+        pass
+    if not data:
+        local_p = os.path.join(LOCAL_STREAMLIT_DIR, "fpl_player_stats_windows.json")
+        if os.path.exists(local_p):
+            try:
+                with open(local_p, "r", encoding="utf-8") as f:
+                    data = json.load(f) or {}
+            except Exception:
+                pass
+    out: dict[int, dict] = {}
+    for p in data.get("players") or []:
+        pid = _safe_int(p.get("id"))
+        if pid > 0:
+            out[pid] = p
+    return out
+
+
+@st.cache_data(ttl=180)
+def load_fixtures_model() -> pd.DataFrame:
+    try:
+        return pd.read_parquet(f"{API_BASE}/fpl_fixtures_model")
+    except Exception:
+        local_p = os.path.join(LOCAL_STREAMLIT_DIR, "fpl_fixtures_model.parquet")
+        if os.path.exists(local_p):
+            return pd.read_parquet(local_p)
+        return pd.DataFrame()
+
+
+@st.cache_data(ttl=120)
+def load_my_team(entry_id: int) -> tuple[dict | None, str | None]:
+    try:
+        r = requests.get(f"{API_BASE}/fpl_my_team/{entry_id}", timeout=12)
+        if r.ok:
+            data = r.json() or {}
+            return {
+                "entry_id": int(data.get("entry_id") or entry_id),
+                "team_name": _safe_str(data.get("team_name")),
+                "picks_gw": _safe_int(data.get("picks_gw")),
+                "picks": data.get("picks") or [],
+            }, None
+        try:
+            detail = r.json().get("detail") or f"HTTP {r.status_code}"
+        except Exception:
+            detail = f"HTTP {r.status_code}"
+        return None, detail
+    except Exception as e:
+        return None, str(e)
+
+
+def build_bundle(
+    df: pd.DataFrame,
+    pstats_by_id: dict[int, dict],
+    fx_df: pd.DataFrame,
+    teams_meta: dict[str, dict],
+    meta: dict,
+    my_team_data: dict | None,
+    my_team_err: str | None,
+    active_team_id: str,
+) -> dict:
+    cur_gw = _safe_int(meta.get("current_gameweek"), 15)
+    next_gw = _safe_int(meta.get("next_gameweek"), cur_gw + 1)
+
+    # 1) Next-GW fixtures & 6-GW fixture runs per club
+    gw_fixtures: list[dict] = []
+    next_team_map: dict[str, dict] = {}
+    club_runs: dict[str, list[dict]] = {c: [] for c in PL_FOTMOB_IDS}
+
+    if not fx_df.empty and "event" in fx_df.columns:
+        fx = fx_df.copy()
+        fx["event_num"] = pd.to_numeric(fx["event"], errors="coerce")
+        nxt_df = fx[fx["event_num"] == next_gw].sort_values("kickoff_time")
+        for _, r in nxt_df.iterrows():
+            hs = _safe_str(r.get("team_h_short"))
+            as_ = _safe_str(r.get("team_a_short"))
+            h_xg = round(_safe_float(r.get("home_xg")), 2)
+            a_xg = round(_safe_float(r.get("away_xg")), 2)
+            h_cs = round(_safe_float(r.get("home_cs")), 1)
+            a_cs = round(_safe_float(r.get("away_cs")), 1)
+            ko_raw = _safe_str(r.get("kickoff_time"))
+            ko_str = ""
+            if ko_raw:
                 try:
-                    df_own = pd.read_csv(op)
-                    if 'fpl_id' in df_own.columns and 'id' in df.columns:
-                        d10 = dict(zip(df_own['fpl_id'], df_own['top_10k']))
-                        d100 = dict(zip(df_own['fpl_id'], df_own['top_100k']))
-                        df['top_10k'] = df['id'].map(d10).fillna(0.0)
-                        df['top_100k'] = df['id'].map(d100).fillna(0.0)
+                    ko_str = pd.to_datetime(ko_raw).strftime("%a %H:%M")
                 except Exception:
-                    pass
-                break
+                    ko_str = ko_raw[:16]
+            gw_fixtures.append({
+                "h": hs, "a": as_, "h_xg": h_xg, "a_xg": a_xg,
+                "h_cs": h_cs, "a_cs": a_cs, "ko": ko_str,
+            })
+            next_team_map[hs] = {"opp": f"{as_} (H)", "xg": h_xg, "cs": h_cs}
+            next_team_map[as_] = {"opp": f"{hs} (A)", "xg": a_xg, "cs": a_cs}
 
-    if 'top_10k' in df.columns:
-        df['top_10k'] = pd.to_numeric(df['top_10k'], errors='coerce').fillna(0.0)
-    else:
-        df['top_10k'] = 0.0
+        run_df = fx[(fx["event_num"] >= next_gw) & (fx["event_num"] <= next_gw + 5)].sort_values(["event_num", "kickoff_time"])
+        for _, r in run_df.iterrows():
+            ev = int(r["event_num"])
+            hs = _safe_str(r.get("team_h_short"))
+            as_ = _safe_str(r.get("team_a_short"))
+            h_xg = round(_safe_float(r.get("home_xg")), 2)
+            a_xg = round(_safe_float(r.get("away_xg")), 2)
+            h_cs = round(_safe_float(r.get("home_cs")), 1)
+            a_cs = round(_safe_float(r.get("away_cs")), 1)
+            if hs in club_runs:
+                club_runs[hs].append({"gw": ev, "opp": as_, "home": 1, "xg": h_xg, "cs": h_cs})
+            if as_ in club_runs:
+                club_runs[as_].append({"gw": ev, "opp": hs, "home": 0, "xg": a_xg, "cs": a_cs})
 
-    if 'top_100k' in df.columns:
-        df['top_100k'] = pd.to_numeric(df['top_100k'], errors='coerce').fillna(0.0)
-    else:
-        df['top_100k'] = 0.0
+    swings_list = []
+    club_avg_xg: dict[str, float] = {}
+    for code, fx_list in club_runs.items():
+        if not fx_list:
+            continue
+        avg_xg = sum(x["xg"] for x in fx_list) / len(fx_list)
+        avg_cs = sum(x["cs"] for x in fx_list) / len(fx_list)
+        club_avg_xg[code] = avg_xg
+        swings_list.append({
+            "team": code,
+            "avg_xg": round(avg_xg, 2),
+            "avg_cs": round(avg_cs, 1),
+            "fx": fx_list[:6],
+        })
 
-    for c in ['injury_name', 'expected_return']:
-        if c in df.columns:
-            df[c] = df[c].fillna("").astype(str).replace({'None': '', 'nan': '', 'NaN': ''})
-    if 'av_rating' in df.columns:
-        df['av_rating'] = pd.to_numeric(df['av_rating'], errors='coerce').fillna(0.0)
-    sort_cols = [c for c in ['now_cost', 'M Price'] if c in df.columns]
-    if sort_cols:
-        df = df.sort_values(by=sort_cols, ascending=[False] * len(sort_cols))
-    import numpy as np
+    swings_att = sorted(swings_list, key=lambda x: x["avg_xg"], reverse=True)[:6]
+    swings_def = sorted(swings_list, key=lambda x: x["avg_cs"], reverse=True)[:6]
 
+    # 2) Players aggregation (Captaincy, Differentials, Price Watch, Transfers, Flagged, Set Pieces)
+    cap_cands: list[dict] = []
+    diff_cands: list[dict] = []
+    price_rows: list[dict] = []
+    tx_rows: list[dict] = []
+    flagged_all: list[dict] = []
+    players_lite: dict[str, dict] = {}
 
-    if 'transfers_in_24' in df.columns and 'transfers_out_24' in df.columns:
-        df['transfer_activity'] = df['transfers_in_24'] + df['transfers_out_24']
-
-        log_act = np.log1p(df['transfer_activity'])
-        max_log = log_act.max()
-        if max_log > 0:
-            df['transfer_activity_pct'] = (log_act / max_log) * 100.0
-        else:
-            df['transfer_activity_pct'] = 0.0
-    else:
-        df['transfer_activity_pct'] = 0.0
-
-    return df
-try:
-    df = load_data()
-except Exception as e:
-    st.error(f"Помилка завантаження: {e}")
-    st.stop()
-
-display_columns = [
-    "full_name", "Age", "element_type", "Play Pos", "team_short_name", "now_cost",
-    "M Price", "Foot", "selected_by_percent", "top_10k", "top_100k", "min_played",
-    "matches_played", "matches_started", "avg_mins", "60_min", "goals_scored",
-    "assists", "av_rating", "points_per_game", "transfers_in_event",
-    "transfers_out_event", "transfers_in_24", "transfers_out_24", "injury_name", "expected_return"
-]
-
-
-all_teams = sorted(df['team_short_name'].unique().tolist())
-pos_order = ['GK', 'DEF', 'MID', 'FW']
-actual_pos = df['element_type'].unique().tolist()
-sorted_positions = [p for p in pos_order if p in actual_pos] + sorted([p for p in actual_pos if p not in pos_order])
-
-pl_lines = [['GK'], ['RB', 'CB', 'LB'], ['RM', 'DM', 'CM', 'LM'], ['RW', 'AM', 'LW'], ['SS', 'CF']]
-defined_pl_pos = [p for line in pl_lines for p in line]
-actual_pl_pos = df['Play Pos'].dropna().unique().tolist()
-others = sorted([p for p in actual_pl_pos if p not in defined_pl_pos])
-if others: pl_lines.append(others)
-all_pl_pos = [p for line in pl_lines for p in line if p in actual_pl_pos]
-
-rating_series = df['av_rating'].dropna()
-r_min = 0.0
-r_max = float(rating_series.max()) if not rating_series.empty and rating_series.max() > 0 else 10.0
-
-def _slider_bounds(min_val, max_val, default_span=1.0):
-    mn = float(min_val)
-    mx = float(max_val)
-    if mn >= mx:
-        mx = mn + default_span
-    return (mn, mx)
-
-
-GB = {
-    'f_cost':     _slider_bounds(df['now_cost'].min(),            df['now_cost'].max(), 1.0),
-    'f_matches':  (int(df['matches_played'].min()),        max(int(df['matches_played'].max()), int(df['matches_played'].min()) + 1)),
-    'f_rating':   _slider_bounds(r_min,                           r_max, 1.0),
-    'f_avg_mins': _slider_bounds(df['avg_mins'].min(),            df['avg_mins'].max(), 1.0),
-    'f_60min':    _slider_bounds(df['60_min'].min(),              df['60_min'].max(), 1.0),
-    'f_selected': _slider_bounds(df['selected_by_percent'].min(), df['selected_by_percent'].max(), 1.0),
-    'f_activity': _slider_bounds(df['transfer_activity_pct'].min(), df['transfer_activity_pct'].max(), 100.0),
-}
-
-DEFAULTS = {
-    'f_cost':     GB['f_cost'],
-    'f_matches':  GB['f_matches'],
-    'f_rating':   GB['f_rating'],
-    'f_avg_mins': GB['f_avg_mins'],
-    'f_60min':    GB['f_60min'],
-    'f_selected': GB['f_selected'],
-    'f_activity': GB['f_activity'],
-}
-
-
-if 'pills_teams'  not in st.session_state: st.session_state.pills_teams  = all_teams
-if 'pills_pos'    not in st.session_state: st.session_state.pills_pos    = sorted_positions
-if 'pills_pl_pos' not in st.session_state: st.session_state.pills_pl_pos = all_pl_pos
-
-
-def _pills_snapshot():
-    """Знімок стану pills-фільтрів та search для виявлення змін.
-    Слайдери в snapshot не включаємо - вони завжди перераховуються при будь-якій зміні pills."""
-    snap = {
-        'pos':    tuple(sorted(st.session_state.get('pills_pos',   sorted_positions) or [])),
-        'teams':  tuple(sorted(st.session_state.get('pills_teams', all_teams) or [])),
-        'search': st.session_state.get('search_name', ''),
+    set_pieces: dict[str, dict] = {
+        c: {"team": c, "pk": [], "ck": [], "fk": []} for c in sorted(PL_FOTMOB_IDS)
     }
-    for i, line in enumerate(pl_lines):
-        avail = [p for p in line if p in actual_pl_pos]
-        snap[f'pl_{i}'] = tuple(sorted(st.session_state.get(f'pills_pl_line_{i}', avail)))
-    return snap
-
-
-def _safe_range(key, default):
-    """Безпечне читання діапазону зі session_state. Якщо значення не tuple/list або min >= max — повертає default."""
-    val = st.session_state.get(key, default)
-    if isinstance(val, (tuple, list)) and len(val) == 2:
-        if val[0] < val[1]:
-            return val
-    return default
-
-
-def get_available(exclude_key=None):
-    """Повертає підмножину df за всіма фільтрами, крім exclude_key."""
-    cv_pos      = st.session_state.get('pills_pos',   sorted_positions) or []
-    cv_teams    = st.session_state.get('pills_teams', all_teams) or []
-    cv_matches  = _safe_range('f_matches',  DEFAULTS['f_matches'])
-    cv_60min    = _safe_range('f_60min',    DEFAULTS['f_60min'])
-    cv_cost     = _safe_range('f_cost',     DEFAULTS['f_cost'])
-    cv_avg_mins = _safe_range('f_avg_mins', DEFAULTS['f_avg_mins'])
-    cv_selected = _safe_range('f_selected', DEFAULTS['f_selected'])
-    cv_activity = _safe_range('f_activity', DEFAULTS['f_activity'])
-    cv_rating   = _safe_range('f_rating',   DEFAULTS['f_rating'])
-    cv_search   = st.session_state.get('search_name', '')
-
-    cv_pl_pos = []
-    for i, line in enumerate(pl_lines):
-        avail = [p for p in line if p in actual_pl_pos]
-        cv_pl_pos.extend(st.session_state.get(f'pills_pl_line_{i}', avail))
-
-    mask = pd.Series([True] * len(df), index=df.index)
-    if exclude_key != 'pills_pos':   mask &= df['element_type'].isin(cv_pos)
-    if exclude_key != 'pills_teams': mask &= df['team_short_name'].isin(cv_teams)
-    if exclude_key != 'pills_pl':
-        if cv_pl_pos:
-            if len(cv_pl_pos) == len(all_pl_pos):
-                mask &= (df['Play Pos'].isin(cv_pl_pos) | df['Play Pos'].isna())
-            else:
-                mask &= df['Play Pos'].isin(cv_pl_pos)
-    if exclude_key != 'f_matches':
-        mask &= (df['matches_played'] >= cv_matches[0]) & (df['matches_played'] <= cv_matches[1])
-    if exclude_key != 'f_60min':
-        mask &= (df['60_min'] >= cv_60min[0]) & (df['60_min'] <= cv_60min[1])
-    if exclude_key != 'f_cost':
-        mask &= (df['now_cost'] >= cv_cost[0]) & (df['now_cost'] <= cv_cost[1])
-    if exclude_key != 'f_avg_mins':
-        mask &= (df['avg_mins'] >= cv_avg_mins[0]) & (df['avg_mins'] <= cv_avg_mins[1])
-    if exclude_key != 'f_selected':
-        mask &= (df['selected_by_percent'] >= cv_selected[0]) & (df['selected_by_percent'] <= cv_selected[1])
-    if exclude_key != 'f_activity':
-        mask &= (df['transfer_activity_pct'] >= cv_activity[0]) & (df['transfer_activity_pct'] <= cv_activity[1])
-    if exclude_key != 'f_rating':
-        mask &= (df['av_rating'] >= cv_rating[0]) & (df['av_rating'] <= cv_rating[1])
-    if exclude_key != 'search':
-        mask &= df['full_name'].str.contains(cv_search, case=False, na=False)
-    return df[mask]
-
-
-def get_base_df(exclude_key=None):
-    """Базовий набір даних для розрахунку діапазонів слайдерів."""
-    cv_pos    = st.session_state.get('pills_pos',   sorted_positions) or []
-    cv_teams  = st.session_state.get('pills_teams', all_teams) or []
-    cv_search = st.session_state.get('search_name', '')
-
-    cv_pl_pos = []
-    for i, line in enumerate(pl_lines):
-        avail = [p for p in line if p in actual_pl_pos]
-        cv_pl_pos.extend(st.session_state.get(f'pills_pl_line_{i}', avail))
-
-    mask = (
-        df['element_type'].isin(cv_pos) &
-        df['team_short_name'].isin(cv_teams) &
-        df['full_name'].str.contains(cv_search, case=False, na=False)
-    )
-    if cv_pl_pos:
-        if len(cv_pl_pos) == len(all_pl_pos):
-            mask &= (df['Play Pos'].isin(cv_pl_pos) | df['Play Pos'].isna())
-        else:
-            mask &= df['Play Pos'].isin(cv_pl_pos)
-
-    return df[mask]
-
-def auto_update_slider(key, col, cast=float, only_positive=False):
-    """
-    Оновлює session_state[key] при зміні pills/search.
-    Діапазон рахується ЛИШЕ на основі pills — без міжслайдерних залежностей.
-    """
-    hash_key = f'_hash_{key}'
-    current_hash = str(_pills_snapshot())
-    prev_hash = st.session_state.get(hash_key)
-
-    if prev_hash == current_hash and key in st.session_state:
-        return
-
-    series = get_base_df(key)[col].dropna()
-    if only_positive:
-        series = series[series > 0]
-
-    if series.empty:
-        st.session_state[hash_key] = current_hash
-        if key not in st.session_state:
-            st.session_state[key] = DEFAULTS[key]
-        return
-
-    avail_min = cast(series.min())
-    avail_max = cast(series.max())
-    def_lower = cast(DEFAULTS[key][0])
-    gb_upper  = cast(GB[key][1])
-
-    new_lower = max(def_lower, avail_min)
-    new_upper = min(gb_upper, avail_max)
-
-    if new_lower > new_upper:
-        new_lower = def_lower
-        new_upper = gb_upper
-
-    st.session_state[key] = (new_lower, new_upper)
-    st.session_state[hash_key] = current_hash
-
-
-def filter_header(label, options, key_prefix):
-    cols = st.sidebar.columns([1.4, 0.8, 0.8])
-    cols[0].markdown(f"<p style='font-size:0.875rem;margin-bottom:0'>{label}</p>", unsafe_allow_html=True)
-    if cols[1].button("All", key=f"btn_all_{key_prefix}", width="stretch"):
-        st.session_state[f"pills_{key_prefix}"] = options
-        if key_prefix == "pl_pos":
-            for i, line in enumerate(pl_lines):
-                st.session_state[f"pills_pl_line_{i}"] = [p for p in options if p in line]
-        st.rerun()
-    if cols[2].button("None", key=f"btn_none_{key_prefix}", width="stretch"):
-        st.session_state[f"pills_{key_prefix}"] = []
-        if key_prefix == "pl_pos":
-            for i, line in enumerate(pl_lines):
-                st.session_state[f"pills_pl_line_{i}"] = []
-        st.rerun()
-
-
-def inject_sidebar_layout(inactive_all: list):
-    """
-    100% надійний JS, який використовує геометрію екрану та обхід DOM замість CSS-класів.
-    1. Центрує всі кнопки, розтягуючи їхніх батьків.
-    2. Зменшує розмір ТІЛЬКИ тих кнопок, що знаходяться візуально нижче тексту "Playing Position".
-    3. Затемнює неактивні пігулки.
-    """
-    js = f"""
-    <script>
-    (function() {{
-        var inactiveList = {json.dumps(inactive_all)};
-
-        function forceLayout() {{
-            try {{
-                var doc = window.parent.document;
-                var sidebar = doc.querySelector('[data-testid="stSidebar"]');
-                if (!sidebar) return;
-
-                var btns = sidebar.querySelectorAll('button');
-
-                // 1. Знаходимо заголовок Playing Position для орієнтації
-                var plHeader = null;
-                var ps = sidebar.querySelectorAll('p');
-                ps.forEach(function(p) {{
-                    if (p.innerText.trim() === 'Playing Position') {{  plHeader = p; }}
-                }} );
-                var headerBottom = plHeader ? plHeader.getBoundingClientRect().bottom : 99999;
-
-                btns.forEach(function(b) {{
-                    var txt = b.innerText.trim();
-                    if (!txt) return;
-
-                    // Ігноруємо базові кнопки
-                    if (txt === "Reset All Filters" || txt === "All" || txt === "None") return;
-
-                    // --- Відцентровуємо контейнери ---
-                    // Піднімаємось на 3 рівні вгору і робим всі обгортки flex + center
-                    var p = b.parentElement;
-                    for (var i = 0; i < 3; i++) {{
-                        if (p && p.tagName === 'DIV') {{
-                            p.style.setProperty('display', 'flex', 'important');
-                            p.style.setProperty('justify-content', 'center', 'important');
-                            p.style.setProperty('flex-wrap', 'wrap', 'important');
-                            p.style.setProperty('width', '100%', 'important');
-                            p = p.parentElement;
-                        }}
-                    }}
-
-                    // --- Зменшуємо розмір Playing Position ---
-                    if (b.getBoundingClientRect().top > headerBottom) {{
-                        b.style.setProperty('width', '48px', 'important');
-                        b.style.setProperty('min-width', '48px', 'important');
-                        b.style.setProperty('max-width', '48px', 'important');
-
-                        // Додаємо стабільний клас для батьківського контейнера, щоб уникнути мерехтіння
-                        var stPills = b.closest('[data-testid="stPills"]');
-                        if (stPills) {{
-                            var wrapper = stPills.closest('.stElementContainer') || stPills.closest('[data-testid="stElementContainer"]');
-                            if (wrapper && !wrapper.classList.contains('playing-pos-wrapper')) {{
-                                wrapper.classList.add('playing-pos-wrapper');
-                            }}
-                        }}
-                    }}  else {{
-                        // Гарантуємо 60px для інших
-                        b.style.setProperty('width', '60px', 'important');
-                        b.style.setProperty('min-width', '60px', 'important');
-                        b.style.setProperty('max-width', '60px', 'important');
-                    }}
-
-                    // --- Затемнення ---
-                    var expectedOpacity = inactiveList.includes(txt) ? '0.3' : '';
-                    if (b.style.opacity !== expectedOpacity) {{
-                        b.style.opacity = expectedOpacity;
-                    }}
-                }} );
-            }}  catch(e) {{ }}
-        }}
-
-        // Використовуємо setInterval для постійного насаджування стилів, перебиваючи React
-        setInterval(forceLayout, 300);
-    }} )();
-    </script>
-    """
-    st.html(js, unsafe_allow_javascript=True)
-
-
-auto_update_slider('f_cost',     'now_cost',            float)
-auto_update_slider('f_matches',  'matches_played',      int)
-auto_update_slider('f_rating',   'av_rating',           float)
-auto_update_slider('f_avg_mins', 'avg_mins',            float)
-auto_update_slider('f_60min',    '60_min',              float)
-auto_update_slider('f_selected', 'selected_by_percent', float)
-auto_update_slider('f_activity', 'transfer_activity_pct', float)
-
-
-if st.sidebar.button("Reset All Filters", width="stretch", type="primary"):
-    for key in list(st.session_state.keys()):
-        del st.session_state[key]
-    st.rerun()
-
-search_name = st.sidebar.text_input("Search Player", placeholder="Enter name...", key="search_name")
-
-
-avail_pos = set(get_available('pills_pos')['element_type'].unique())
-filter_header("FPL Position", sorted_positions, "pos")
-selected_positions = st.sidebar.pills(
-    "FPL Position", options=sorted_positions, key="pills_pos",
-    selection_mode="multi", label_visibility="collapsed"
-)
-
-
-f_cost = st.sidebar.slider(
-    "FPL Price", GB['f_cost'][0], GB['f_cost'][1], step=0.1, format="%.1f", key="f_cost"
-)
-
-
-avail_teams = set(get_available('pills_teams')['team_short_name'].unique())
-filter_header("Team", all_teams, "teams")
-selected_teams = st.sidebar.pills(
-    "Team", options=all_teams, key="pills_teams",
-    selection_mode="multi", label_visibility="collapsed"
-)
-
-
-avail_pl = set(get_available('pills_pl')['Play Pos'].dropna().unique())
-filter_header("Playing Position", all_pl_pos, "pl_pos")
-selected_pl_pos = []
-
-for idx, line in enumerate(pl_lines):
-    available_in_line = [p for p in line if p in actual_pl_pos]
-    if not available_in_line:
-        continue
-    line_key = f"pills_pl_line_{idx}"
-    if line_key not in st.session_state:
-        st.session_state[line_key] = [p for p in st.session_state.pills_pl_pos if p in available_in_line]
-
-    line_res = st.sidebar.pills(
-        label=f"pl_line_{idx}", options=available_in_line, key=line_key,
-        selection_mode="multi", label_visibility="collapsed"
-    )
-    if line_res:
-        selected_pl_pos.extend(line_res)
-
-
-all_inactive = []
-all_inactive.extend([p for p in sorted_positions if p not in avail_pos])
-all_inactive.extend([t for t in all_teams if t not in avail_teams])
-all_inactive.extend([p for p in all_pl_pos if p not in avail_pl])
-
-inject_sidebar_layout(all_inactive)
-
-
-with st.sidebar.expander("Performance Stats", expanded=False):
-    f_matches  = st.slider("Matches",      GB['f_matches'][0],  GB['f_matches'][1],  step=1,    key="f_matches")
-    f_rating   = st.slider("Rating",       GB['f_rating'][0],   GB['f_rating'][1],   step=0.05, format="%.2f", key="f_rating")
-    f_avg_mins = st.slider("Average Mins", GB['f_avg_mins'][0], GB['f_avg_mins'][1], step=1.0,  key="f_avg_mins")
-    f_60min    = st.slider("60 Min %",     GB['f_60min'][0],    GB['f_60min'][1],    step=0.5,  key="f_60min")
-
-
-with st.sidebar.expander("Market & Popularity", expanded=False):
-    f_selected = st.slider("Selected %",  GB['f_selected'][0], GB['f_selected'][1], step=0.1, key="f_selected")
-    f_activity = st.slider("Transfer Activity", GB['f_activity'][0], GB['f_activity'][1], step=1.0, format="%d%%", key="f_activity")
-
-
-if selected_pl_pos and len(selected_pl_pos) == len(all_pl_pos):
-    play_pos_mask = df['Play Pos'].isin(selected_pl_pos) | df['Play Pos'].isna()
-else:
-    play_pos_mask = df['Play Pos'].isin(selected_pl_pos if selected_pl_pos else [])
-
-mask = (
-    df['element_type'].isin(selected_positions if selected_positions else []) &
-    df['team_short_name'].isin(selected_teams  if selected_teams  else []) &
-    play_pos_mask &
-    (df['av_rating']           >= f_rating[0])   & (df['av_rating']           <= f_rating[1]) &
-    (df['matches_played']      >= f_matches[0])  & (df['matches_played']      <= f_matches[1]) &
-    (df['60_min']              >= f_60min[0])    & (df['60_min']              <= f_60min[1]) &
-    (df['now_cost']            >= f_cost[0])     & (df['now_cost']            <= f_cost[1]) &
-    (df['selected_by_percent'] >= f_selected[0]) & (df['selected_by_percent'] <= f_selected[1]) &
-    (df['transfer_activity_pct'] >= f_activity[0]) & (df['transfer_activity_pct'] <= f_activity[1]) &
-    (df['avg_mins']            >= f_avg_mins[0]) & (df['avg_mins']            <= f_avg_mins[1]) &
-    (df['full_name'].str.contains(search_name, case=False, na=False))
-)
-filtered_df = df[mask].copy()
-sort_cols = [c for c in ['now_cost', 'M Price'] if c in filtered_df.columns]
-if sort_cols:
-    filtered_df = filtered_df.sort_values(by=sort_cols, ascending=[False] * len(sort_cols))
-
-
-st.subheader(f"Players filtered: {len(filtered_df)}", anchor=False)
-existing_display_cols = [c for c in display_columns if c in filtered_df.columns]
-
-format_map = {
-    "full_name":           ("TextColumn", None, "Player"),
-    "Age":                 ("NumberColumn", "%d", "Age"),
-    "element_type":        ("TextColumn", None, "Pos"),
-    "Play Pos":            ("TextColumn", None, "Pl Pos"),
-    "team_short_name":     ("TextColumn", None, "Team"),
-    "now_cost":            ("NumberColumn", "%.1f", "Price"),
-    "M Price":             ("NumberColumn", "%.1f", "TM Price"),
-    "Foot":                ("TextColumn", None, "Foot"),
-    "selected_by_percent": ("NumberColumn", "%.1f%%", "Sel %"),
-    "top_10k":             ("NumberColumn", "%.1f%%", "Top10K"),
-    "top_100k":            ("NumberColumn", "%.1f%%", "Top100K"),
-    "min_played":          ("NumberColumn", None, "Mins"),
-    "matches_played":      ("NumberColumn", None, "MP"),
-    "matches_started":     ("NumberColumn", None, "GS"),
-    "avg_mins":            ("NumberColumn", "%d", "AvMins"),
-    "60_min":              ("NumberColumn", "%.1f", "60m %"),
-    "goals_scored":        ("NumberColumn", None, "G"),
-    "assists":             ("NumberColumn", None, "A"),
-    "av_rating":           ("NumberColumn", "%.2f", "Rat"),
-    "points_per_game":     ("NumberColumn", "%.1f", "PPM"),
-    "transfers_in_event":  ("NumberColumn", None, "In"),
-    "transfers_out_event": ("NumberColumn", None, "Out"),
-    "transfers_in_24":     ("NumberColumn", None, "In 24"),
-    "transfers_out_24":    ("NumberColumn", None, "Out 24"),
-    "injury_name":         ("TextColumn", None, "Injury"),
-    "expected_return":     ("TextColumn", None, "Expected Return"),
-}
-
-base_widths = {}
-for col in existing_display_cols:
-    col_label = format_map.get(col, ("", "", col))[2]
-    if not filtered_df.empty and col in filtered_df.columns:
-        val_series = filtered_df[col].dropna().astype(str)
-        val_nonzero = val_series[val_series.str.strip() != '']
-        max_val_len = int(val_nonzero.str.len().max()) if not val_nonzero.empty else len(col_label)
-        max_val_len = max(max_val_len, len(col_label))
-    else:
-        max_val_len = len(col_label)
-
-    bw = max_val_len * 7
-    if col == "full_name":
-        bw = min(bw, 140)
-    elif col == "injury_name":
-        bw = min(bw, 130)
-    elif col == "expected_return":
-        bw = min(bw, 110)
-    elif col in ["top_10k", "top_100k"]:
-        bw = max(bw, 54)
-    else:
-        bw = min(bw, 48)
-    base_widths[col] = max(bw, 12)
-
-inv_weights = {col: 1.0 / (w ** 0.5) for col, w in base_widths.items()}
-sum_inv_weights = sum(inv_weights.values())
-TOTAL_PADDING_BUDGET = 650
-
-smart_column_config = {}
-
-for col in existing_display_cols:
-    col_type, col_fmt, col_label = format_map.get(col, ("Column", None, col))
-
-    bw = base_widths[col]
-    bonus = (inv_weights[col] / sum_inv_weights) * TOTAL_PADDING_BUDGET
-    calc_w = int(round(bw + bonus))
-
-    if col == "full_name":
-        calc_w = max(calc_w, 140)
-    elif col == "injury_name":
-        calc_w = max(calc_w, 135)
-    elif col == "expected_return":
-        calc_w = max(calc_w, 120)
-    elif col in ["top_10k", "top_100k"]:
-        calc_w = max(calc_w, 54)
-    else:
-        calc_w = max(calc_w, 48)
-
-    kwargs = {"label": col_label, "width": calc_w}
-    if col == "full_name":
-        kwargs["pinned"] = True
-    if col_fmt:
-        kwargs["format"] = col_fmt
-
-    if col_type == "NumberColumn":
-        smart_column_config[col] = st.column_config.NumberColumn(**kwargs)
-    elif col_type == "TextColumn":
-        smart_column_config[col] = st.column_config.TextColumn(**kwargs)
-    else:
-        smart_column_config[col] = st.column_config.Column(**kwargs)
-
-st.dataframe(
-    filtered_df[existing_display_cols],
-    width="stretch", hide_index=True, height=800,
-    column_config=smart_column_config
-)
+
+    rising_cnt = 0
+    falling_cnt = 0
+
+    for _, r in df.iterrows():
+        pid = _safe_int(r.get("id"))
+        if pid <= 0:
+            continue
+        name = _safe_str(r.get("web_name"), _safe_str(r.get("full_name"), str(pid)))
+        full = _safe_str(r.get("full_name"), name)
+        team = _safe_str(r.get("team_short_name"))
+        pos = _safe_str(r.get("element_type"), "MID")
+        if team not in PL_FOTMOB_IDS:
+            continue
+
+        pm = pstats_by_id.get(pid, {})
+        cost = round(_safe_float(r.get("now_cost")), 1)
+        t100k = round(_safe_float(r.get("top_100k")), 1)
+        sel = round(_safe_float(r.get("selected_by_percent")), 1)
+        xgi90 = round(_safe_float(r.get("xGI_90")), 2)
+        dc90 = round(_safe_float(r.get("DC_90")), 2)
+        mins = _safe_int(r.get("min_played"))
+        avg_m = _safe_float(r.get("avg_mins"))
+        pts = _safe_int(pm.get("pts", r.get("total_points")))
+        form = round(_safe_float(pm.get("form", 0.0)), 1)
+
+        pct = round(_safe_float(r.get("price_change_percent")), 1)
+        rate = round(_safe_float(r.get("price_change_hourly_rate")), 2)
+        pp1 = round(_safe_float(r.get("pp1")), 1)
+
+        t_in = _safe_int(r.get("transfers_in_24"))
+        t_out = _safe_int(r.get("transfers_out_24"))
+        t_net = t_in - t_out
+
+        pk = _safe_int(pm.get("pk"), 0)
+        ck = _safe_int(pm.get("ck"), 0)
+        fk = _safe_int(pm.get("fk"), 0)
+        status = _safe_str(pm.get("status"), "a")
+        chance = _safe_int(pm.get("chance"), 100)
+        news = _safe_str(r.get("news"))
+        inj = _safe_str(r.get("injury_name"))
+        exp_ret = _safe_str(r.get("expected_return"))
+
+        players_lite[str(pid)] = {
+            "id": pid, "name": name, "team": team, "pos": pos, "cost": cost,
+            "t100k": t100k, "sel": sel, "pct": pct, "rate": rate, "pp1": pp1,
+            "status": status, "chance": chance, "inj": inj, "exp_ret": exp_ret, "news": news,
+        }
+
+        if pct >= 95.0:
+            rising_cnt += 1
+        elif pct <= -95.0:
+            falling_cnt += 1
+
+        if abs(pct) >= 20.0 or t100k >= 5.0:
+            price_rows.append({
+                "id": pid, "name": name, "team": team, "pos": pos,
+                "cost": cost, "pct": pct, "rate": rate, "pp1": pp1, "t100k": t100k,
+            })
+
+        if t_in > 0 or t_out > 0:
+            tx_rows.append({
+                "id": pid, "name": name, "team": team, "pos": pos,
+                "cost": cost, "in24": t_in, "out24": t_out, "net24": t_net, "t100k": t100k,
+            })
+
+        # Set pieces per club
+        if pk == 1:
+            set_pieces[team]["pk"].insert(0, name)
+        elif pk == 2:
+            set_pieces[team]["pk"].append(name + "*")
+        if ck == 1:
+            set_pieces[team]["ck"].append(name)
+        if fk == 1:
+            set_pieces[team]["fk"].append(name)
+
+        # Injury / Flag watchlist
+        is_flagged = (status != "a") or (chance < 100) or bool(inj) or bool(news)
+        if is_flagged:
+            flagged_all.append({
+                "id": pid, "name": name, "full": full, "team": team, "pos": pos, "cost": cost,
+                "t100k": t100k, "sel": sel, "status": status, "chance": chance,
+                "inj": inj, "exp_ret": exp_ret, "news": news,
+            })
+
+        # Captaincy & Differential shortlists (available regular starters, outfield)
+        if pos != "GK" and mins >= 360 and avg_m >= 55.0 and status == "a" and chance >= 75:
+            nxt = next_team_map.get(team)
+            if nxt and xgi90 > 0:
+                pk_mult = 1.12 if pk == 1 else 1.0
+                cap_score = xgi90 * nxt["xg"] * pk_mult
+                cap_cands.append({
+                    "id": pid, "name": name, "team": team, "pos": pos, "cost": cost,
+                    "xgi": xgi90, "opp": nxt["opp"], "team_xg": nxt["xg"], "pk": pk,
+                    "t100k": t100k, "pts": pts, "form": form, "score": round(cap_score, 3),
+                })
+            avg6_xg = club_avg_xg.get(team, 0.0)
+            if t100k < 10.0 and avg6_xg > 0 and xgi90 > 0:
+                diff_score = xgi90 * avg6_xg
+                diff_cands.append({
+                    "id": pid, "name": name, "team": team, "pos": pos, "cost": cost,
+                    "xgi": xgi90, "dc": dc90, "avg_xg": round(avg6_xg, 2), "pk": pk,
+                    "t100k": t100k, "form": form, "score": round(diff_score, 3),
+                })
+
+    cap_cands.sort(key=lambda x: x["score"], reverse=True)
+    diff_cands.sort(key=lambda x: x["score"], reverse=True)
+    price_risers = sorted([x for x in price_rows if x["pct"] > 0], key=lambda x: (x["pct"], x["rate"]), reverse=True)[:6]
+    price_fallers = sorted([x for x in price_rows if x["pct"] < 0], key=lambda x: (x["pct"], x["rate"]))[:6]
+    tx_in = sorted(tx_rows, key=lambda x: (x["net24"], x["in24"]), reverse=True)[:6]
+    tx_out = sorted(tx_rows, key=lambda x: (x["net24"], -x["out24"]))[:6]
+    flagged_all.sort(key=lambda x: (x["t100k"], x["sel"]), reverse=True)
+
+    raw_upd = meta.get("last_updated_players") or meta.get("scraped_at") or meta.get("last_updated")
+    return {
+        "updated_at": _format_updated_ts(raw_upd),
+        "pl_icon": PL_ICON_URI,
+        "cur_gw": cur_gw,
+        "next_gw": next_gw,
+        "next_deadline_utc": _safe_str(meta.get("next_deadline_utc")),
+        "next_deadline_kyiv": _safe_str(meta.get("next_deadline_kyiv")),
+        "teams": teams_meta,
+        "gw_fixtures": gw_fixtures,
+        "swings_att": swings_att,
+        "swings_def": swings_def,
+        "captaincy": cap_cands[:6],
+        "differentials": diff_cands[:6],
+        "price_risers": price_risers,
+        "price_fallers": price_fallers,
+        "rising_cnt": rising_cnt,
+        "falling_cnt": falling_cnt,
+        "tx_in": tx_in,
+        "tx_out": tx_out,
+        "flagged": flagged_all,
+        "set_pieces": list(set_pieces.values()),
+        "players_lite": players_lite,
+        "my_team": my_team_data,
+        "my_team_err": my_team_err,
+        "active_team_id": active_team_id,
+    }
+
+
+HTML_TEMPLATE = r"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+<style>
+  :root {
+    --bg: #ffffff;
+    --card: #ffffff;
+    --card-2: #f8fafc;
+    --text: #0f172a;
+    --muted: #64748b;
+    --border: rgba(15, 23, 42, 0.11);
+    --primary: #0284c7;
+    --primary-fg: #ffffff;
+    --primary-soft: rgba(2, 132, 199, 0.12);
+    --green: #059669;
+    --green-soft: rgba(5, 150, 105, 0.13);
+    --amber: #d97706;
+    --amber-soft: rgba(217, 119, 6, 0.13);
+    --red: #dc2626;
+    --red-soft: rgba(220, 38, 38, 0.12);
+    --shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .ov-root {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-bottom: 14px;
+  }
+  .tabular { font-variant-numeric: tabular-nums; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+  }
+
+  /* Nav Bar */
+  .nav-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    padding: 8px 14px;
+  }
+  .nav-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .pl-emblem {
+    width: 24px;
+    height: 24px;
+    display: inline-block;
+    background-color: var(--text);
+    -webkit-mask-size: contain;
+    mask-size: contain;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-position: center;
+    mask-position: center;
+    flex-shrink: 0;
+  }
+  .nav-title {
+    font-size: 16.5px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--text);
+  }
+  .nav-pill {
+    font-size: 11px;
+    font-weight: 800;
+    padding: 2.5px 8px;
+    border-radius: 999px;
+    background: var(--primary-soft);
+    color: var(--primary);
+  }
+  .nav-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .upd-meta { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+  .upd-meta b { color: var(--text); font-weight: 700; }
+
+  .tid-inline {
+    display: inline-flex;
+    align-items: center;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 2px;
+    gap: 2px;
+    height: 28px;
+  }
+  .tid-inline:focus-within { border-color: var(--primary); }
+  .tid-inline input {
+    border: none;
+    background: transparent;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 700;
+    width: 72px;
+    padding: 0 6px;
+    outline: none;
+    font-variant-numeric: tabular-nums;
+  }
+  .tid-inline input::placeholder { color: var(--muted); opacity: 0.8; font-weight: 600; }
+  .tid-btn {
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 6px;
+    cursor: pointer;
+    height: 22px;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .tid-btn:hover { border-color: var(--primary); color: var(--primary); }
+
+  /* Hero KPIs */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .kpi-card {
+    padding: 11px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .kpi-lbl {
+    font-size: 10.4px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+  .kpi-val {
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--text);
+    line-height: 1.15;
+  }
+  .kpi-sub {
+    font-size: 11.2px;
+    font-weight: 600;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  /* Alert Strip */
+  .alert-strip {
+    padding: 8px 13px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    background: var(--amber-soft);
+    border: 1px solid rgba(217, 119, 6, 0.35);
+    border-radius: 11px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .alert-chips {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .alert-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    font-size: 11.2px;
+    font-weight: 700;
+  }
+
+  /* Two-col Grids & Section Headers */
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .sec-card { overflow: hidden; display: flex; flex-direction: column; }
+  .sec-hdr {
+    padding: 8px 12px;
+    font-size: 11.2px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+    background: var(--card-2);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .seg {
+    display: inline-flex;
+    align-items: stretch;
+    height: 25px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 7.5px;
+    padding: 2px;
+    gap: 2px;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .seg button {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 0 9px;
+    border-radius: 5.5px;
+    cursor: pointer;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .seg button:hover { color: var(--text); }
+  .seg button.active { background: var(--primary); color: var(--primary-fg); }
+
+  /* Compact Lists / Mini Tables */
+  table.mini-tbl { width: 100%; border-collapse: collapse; font-size: 12px; }
+  table.mini-tbl th {
+    padding: 6px 8px;
+    text-align: right;
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--muted);
+    background: var(--card-2);
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  table.mini-tbl th.l { text-align: left; padding-left: 12px; }
+  table.mini-tbl td {
+    padding: 6.5px 8px;
+    text-align: right;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+    vertical-align: middle;
+  }
+  table.mini-tbl tbody tr:last-child td { border-bottom: none; }
+  table.mini-tbl td.l { text-align: left; padding-left: 12px; }
+  table.mini-tbl td:last-child, table.mini-tbl th:last-child { padding-right: 12px; }
+  table.mini-tbl tbody tr.is-you { background: var(--primary-soft); }
+
+  .p-cell { display: flex; align-items: center; gap: 7px; }
+  .crest-ico { position: relative; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .crest-img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .team-dot { width: 8px; height: 8px; border-radius: 999px; display: inline-block; }
+  .p-name { font-weight: 700; font-size: 12.2px; color: var(--text); }
+  .p-sub { font-size: 10.2px; color: var(--muted); font-weight: 600; }
+
+  .tag {
+    font-size: 9.4px;
+    font-weight: 800;
+    padding: 1px 5px;
+    border-radius: 4.5px;
+    line-height: 1.3;
+    display: inline-block;
+  }
+  .tag-pk { background: var(--green-soft); color: var(--green); }
+  .tag-you { background: var(--primary); color: var(--primary-fg); }
+  .tag-up { background: var(--green-soft); color: var(--green); }
+  .tag-dn { background: var(--red-soft); color: var(--red); }
+  .tag-warn { background: var(--amber-soft); color: var(--amber); }
+
+  /* Progress Mini Bar */
+  .prog-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    justify-content: flex-end;
+  }
+  .prog-bar {
+    width: 48px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--border);
+    overflow: hidden;
+  }
+  .prog-fill { height: 100%; border-radius: 999px; }
+
+  /* Next GW Fixtures Grid */
+  .fx-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+    padding: 10px 12px;
+  }
+  .fx-card {
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 7px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .fx-ko {
+    font-size: 9.8px;
+    font-weight: 700;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+  }
+  .fx-tm {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.6px;
+    font-weight: 700;
+  }
+  .fx-tm-l { display: inline-flex; align-items: center; gap: 5px; }
+  .fx-tm-r { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; }
+  .cs-chip {
+    font-size: 9.6px;
+    font-weight: 800;
+    padding: 0.5px 4px;
+    border-radius: 4px;
+  }
+
+  /* 6-GW Run Pills */
+  .run-pills { display: inline-flex; align-items: center; gap: 3px; }
+  .run-pill {
+    font-size: 9.6px;
+    font-weight: 800;
+    padding: 2px 4.5px;
+    border-radius: 4.5px;
+    text-align: center;
+    min-width: 31px;
+  }
+
+  /* Set Piece Chips */
+  .sp-wrap { display: flex; flex-wrap: wrap; gap: 4px; }
+  .sp-chip {
+    font-size: 10.6px;
+    font-weight: 700;
+    padding: 1.5px 6px;
+    border-radius: 5px;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+
+  .c-primary { color: var(--primary); }
+  .c-green { color: var(--green); }
+  .c-amber { color: var(--amber); }
+  .c-red { color: var(--red); }
+  .c-muted { color: var(--muted); }
+  .empty-box { padding: 20px 12px; text-align: center; color: var(--muted); font-size: 12.2px; }
+
+  @media (max-width: 960px) {
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid-2 { grid-template-columns: 1fr; }
+    .fx-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 640px) {
+    .hide-sm { display: none !important; }
+    .nav-bar { padding: 7px 10px; gap: 6px; }
+    .nav-title { font-size: 14.5px; }
+    .pl-emblem { width: 20px; height: 20px; }
+    .kpi-grid { gap: 7px; }
+    .kpi-card { padding: 9px 10px; }
+    .kpi-val { font-size: 16.5px; }
+    .fx-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 8px; }
+    table.mini-tbl th, table.mini-tbl td { padding: 5px 5px; font-size: 11px; }
+    table.mini-tbl th.l, table.mini-tbl td.l { padding-left: 8px; }
+    .run-pill { min-width: 26px; font-size: 8.8px; padding: 1.5px 3px; }
+  }
+</style>
+</head>
+<body>
+  <div id="app" class="ov-root"></div>
+  <script>
+    const DATA = __BUNDLE_JSON__;
+    const TEAMS = DATA.teams || {};
+    const PLAYERS_LITE = DATA.players_lite || {};
+    const MY_TEAM = DATA.my_team || null;
+
+    function buildMyTeamSet() {
+      const s = new Set();
+      if (!MY_TEAM || !Array.isArray(MY_TEAM.picks)) return s;
+      const suffix = `${MY_TEAM.entry_id}_gw${MY_TEAM.picks_gw}`;
+      let savedSwaps = {};
+      try {
+        const raw = window.localStorage.getItem(`tr_swaps_v1_${suffix}`);
+        if (raw) savedSwaps = JSON.parse(raw) || {};
+      } catch (_) {}
+      MY_TEAM.picks.forEach(p => {
+        const origId = Number(p.id);
+        const effId = savedSwaps[String(origId)] ? Number(savedSwaps[String(origId)]) : origId;
+        if (effId > 0) s.add(effId);
+      });
+      return s;
+    }
+    const MY_TEAM_SET = buildMyTeamSet();
+
+    const ui = {
+      isLight: true,
+      themeSig: "",
+      priceTab: "up",    // up | dn
+      txTab: "in",       // in | out
+      bottomTab: "inj",  // inj | sp
+      injScope: "rel",   // rel | you
+    };
+
+    function esc(s) {
+      return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+    function fmtK(n) {
+      const v = Number(n || 0);
+      const sign = v > 0 ? "+" : (v < 0 ? "−" : "");
+      const abs = Math.abs(v);
+      return abs >= 1000 ? (sign + (abs / 1000).toFixed(1) + "k") : (sign + Math.round(abs));
+    }
+    function parseRgba(str) {
+      const m = String(str || "").match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+      return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+    }
+    function syncParentTheme(forceRender) {
+      try {
+        const doc = window.parent.document;
+        const stApp = doc.querySelector(".stApp") || doc.body;
+        const cs = window.parent.getComputedStyle(stApp);
+        const bg = cs.backgroundColor || "rgb(255,255,255)";
+        const text = cs.color || "rgb(15,23,42)";
+        const rgb = parseRgba(bg);
+        const isLight = rgb ? ((rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114) > 135) : true;
+        const sig = `${isLight}|${bg}|${text}`;
+        if (sig === ui.themeSig) return;
+        ui.themeSig = sig;
+        ui.isLight = isLight;
+        const root = document.documentElement;
+        if (isLight) {
+          root.style.setProperty("--bg", "#ffffff");
+          root.style.setProperty("--card", "#ffffff");
+          root.style.setProperty("--card-2", "#f8fafc");
+          root.style.setProperty("--text", "#0f172a");
+          root.style.setProperty("--muted", "#64748b");
+          root.style.setProperty("--border", "rgba(15, 23, 42, 0.11)");
+          root.style.setProperty("--primary", "#0284c7");
+          root.style.setProperty("--primary-soft", "rgba(2, 132, 199, 0.12)");
+          root.style.setProperty("--green", "#059669");
+          root.style.setProperty("--green-soft", "rgba(5, 150, 105, 0.13)");
+          root.style.setProperty("--amber", "#d97706");
+          root.style.setProperty("--amber-soft", "rgba(217, 119, 6, 0.13)");
+          root.style.setProperty("--red", "#dc2626");
+          root.style.setProperty("--red-soft", "rgba(220, 38, 38, 0.12)");
+        } else {
+          root.style.setProperty("--bg", "#0e1117");
+          root.style.setProperty("--card", "#161b26");
+          root.style.setProperty("--card-2", "#1e2536");
+          root.style.setProperty("--text", "#f1f5f9");
+          root.style.setProperty("--muted", "#94a3b8");
+          root.style.setProperty("--border", "rgba(255, 255, 255, 0.11)");
+          root.style.setProperty("--primary", "#38bdf8");
+          root.style.setProperty("--primary-soft", "rgba(56, 189, 248, 0.14)");
+          root.style.setProperty("--green", "#34d399");
+          root.style.setProperty("--green-soft", "rgba(52, 211, 153, 0.15)");
+          root.style.setProperty("--amber", "#fbbf24");
+          root.style.setProperty("--amber-soft", "rgba(251, 191, 36, 0.14)");
+          root.style.setProperty("--red", "#f87171");
+          root.style.setProperty("--red-soft", "rgba(248, 113, 113, 0.14)");
+        }
+        if (forceRender) render();
+      } catch (_) {}
+    }
+
+    function updateFrameHeight() {
+      try {
+        const frame = window.frameElement;
+        if (!frame) return;
+        const app = document.getElementById("app");
+        const h = Math.max(540, (app ? app.scrollHeight : document.body.scrollHeight) + 12);
+        frame.style.height = h + "px";
+        frame.style.minHeight = h + "px";
+      } catch (_) {}
+    }
+
+    function crestHTML(code, size = 18) {
+      const t = TEAMS[code];
+      if (!t || !t.logo) return `<span class="team-dot" style="background:var(--primary);"></span>`;
+      const col = ui.isLight ? t.color_light : t.color_dark;
+      return `<span class="crest-ico" style="width:${size}px;height:${size}px;"><img class="crest-img" src="${t.logo}" alt="${esc(code)}" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-block';" /><span class="team-dot" style="display:none;background:${col};"></span></span>`;
+    }
+
+    function fmtCountdown(ms) {
+      if (!Number.isFinite(ms) || ms <= 0) return "Passed";
+      const s = Math.floor(ms / 1000);
+      const d = Math.floor(s / 86400);
+      const h = Math.floor((s % 86400) / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const sec = s % 60;
+      if (d > 0) return `${d}d ${String(h).padStart(2, "0")}h ${String(m).padStart(2, "0")}m`;
+      return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
+    }
+
+    function getKyivTimeParts() {
+      try {
+        const parts = new Intl.DateTimeFormat("en-GB", {
+          timeZone: "Europe/Kyiv", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
+        }).formatToParts(new Date());
+        const m = {};
+        parts.forEach(p => { m[p.type] = Number(p.value); });
+        return { h: m.hour % 24, m: m.minute, s: m.second };
+      } catch (_) {
+        const d = new Date();
+        return { h: (d.getUTCHours() + 2) % 24, m: d.getUTCMinutes(), s: d.getUTCSeconds() };
+      }
+    }
+
+    function tickCountdowns() {
+      const dlEl = document.getElementById("cd-deadline");
+      if (dlEl && DATA.next_deadline_utc) {
+        const ms = Date.parse(DATA.next_deadline_utc) - Date.now();
+        dlEl.textContent = fmtCountdown(ms);
+      }
+      const pcEl = document.getElementById("cd-price");
+      if (pcEl) {
+        const { h, m, s } = getKyivTimeParts();
+        let secs = ((2 - h + 24) % 24) * 3600 - m * 60 - s;
+        if (secs <= 0) secs += 86400;
+        const hh = Math.floor(secs / 3600);
+        const mm = Math.floor((secs % 3600) / 60);
+        const ss = secs % 60;
+        pcEl.textContent = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}`;
+      }
+    }
+
+    function runPillStyle(val, isAtt) {
+      if (isAtt) {
+        if (val >= 1.85) return "background:var(--green-soft);color:var(--green);";
+        if (val <= 1.10) return "background:var(--red-soft);color:var(--red);";
+      } else {
+        if (val >= 35.0) return "background:var(--green-soft);color:var(--green);";
+        if (val <= 18.0) return "background:var(--red-soft);color:var(--red);";
+      }
+      return "background:var(--card-2);border:1px solid var(--border);color:var(--text);";
+    }
+
+    function render() {
+      const app = document.getElementById("app");
+      if (!app) return;
+
+      // Evaluate Squad Alerts dynamically from PLAYERS_LITE + localStorage swaps
+      const squadFlagged = [];
+      const squadPriceRisk = [];
+      MY_TEAM_SET.forEach(pid => {
+        const pl = PLAYERS_LITE[String(pid)];
+        if (!pl) return;
+        if (pl.status !== "a" || pl.chance < 100 || pl.inj) squadFlagged.push(pl);
+        if (Math.abs(pl.pct) >= 85.0) squadPriceRisk.push(pl);
+      });
+      squadPriceRisk.sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct));
+
+      const bestAttFx = [...(DATA.gw_fixtures || [])].flatMap(f => [
+        { team: f.h, opp: `${f.a} (H)`, xg: f.h_xg, cs: f.h_cs },
+        { team: f.a, opp: `${f.h} (A)`, xg: f.a_xg, cs: f.a_cs },
+      ]);
+      const topAtt = [...bestAttFx].sort((a, b) => b.xg - a.xg)[0];
+      const topCs = [...bestAttFx].sort((a, b) => b.cs - a.cs)[0];
+
+      // Captaincy table rows
+      const capHtml = (DATA.captaincy || []).map(p => {
+        const isYou = MY_TEAM_SET.has(p.id);
+        return `
+          <tr class="${isYou ? "is-you" : ""}">
+            <td class="l"><div class="p-cell">${crestHTML(p.team, 17)}<div><div class="p-name">${esc(p.name)} ${p.pk === 1 ? '<span class="tag tag-pk">PK</span>' : ""} ${isYou ? '<span class="tag tag-you">YOU</span>' : ""}</div><div class="p-sub">${esc(p.team)} · ${esc(p.pos)} · £${p.cost.toFixed(1)}m</div></div></div></td>
+            <td class="tabular">${esc(p.opp)}</td>
+            <td class="tabular c-muted">${p.team_xg.toFixed(2)}</td>
+            <td class="tabular c-primary" style="font-weight:800;">${p.xgi.toFixed(2)}</td>
+            <td class="tabular">${p.t100k.toFixed(1)}%</td>
+          </tr>
+        `;
+      }).join("");
+
+      // Differentials table rows
+      const diffHtml = (DATA.differentials || []).map(p => {
+        const isYou = MY_TEAM_SET.has(p.id);
+        return `
+          <tr class="${isYou ? "is-you" : ""}">
+            <td class="l"><div class="p-cell">${crestHTML(p.team, 17)}<div><div class="p-name">${esc(p.name)} ${p.pk === 1 ? '<span class="tag tag-pk">PK</span>' : ""} ${isYou ? '<span class="tag tag-you">YOU</span>' : ""}</div><div class="p-sub">${esc(p.team)} · ${esc(p.pos)} · £${p.cost.toFixed(1)}m</div></div></div></td>
+            <td class="tabular c-primary" style="font-weight:800;">${p.xgi.toFixed(2)}</td>
+            <td class="tabular">${p.avg_xg.toFixed(2)}</td>
+            <td class="tabular">${p.form.toFixed(1)}</td>
+            <td class="tabular c-green" style="font-weight:700;">${p.t100k.toFixed(1)}%</td>
+          </tr>
+        `;
+      }).join("");
+
+      // Price Watch rows
+      const pRows = ui.priceTab === "up" ? (DATA.price_risers || []) : (DATA.price_fallers || []);
+      const priceHtml = pRows.map(p => {
+        const isYou = MY_TEAM_SET.has(p.id);
+        const up = p.pct >= 0;
+        const barW = Math.min(100, Math.abs(p.pct));
+        const col = up ? "var(--green)" : "var(--red)";
+        return `
+          <tr class="${isYou ? "is-you" : ""}">
+            <td class="l"><div class="p-cell">${crestHTML(p.team, 17)}<div><div class="p-name">${esc(p.name)} ${isYou ? '<span class="tag tag-you">YOU</span>' : ""}</div><div class="p-sub">${esc(p.team)} · ${esc(p.pos)} · £${p.cost.toFixed(1)}m</div></div></div></td>
+            <td class="tabular">
+              <div class="prog-wrap">
+                <div class="prog-bar"><div class="prog-fill" style="width:${barW.toFixed(0)}%;background:${col};"></div></div>
+                <span style="font-weight:800;color:${col};min-width:44px;">${p.pct > 0 ? "+" : ""}${p.pct.toFixed(1)}%</span>
+              </div>
+            </td>
+            <td class="tabular hide-sm">${p.rate > 0 ? "+" : ""}${p.rate.toFixed(2)}/h</td>
+            <td class="tabular" style="font-weight:700;">${p.pp1 > 0 ? "+" : ""}${p.pp1.toFixed(0)}%</td>
+          </tr>
+        `;
+      }).join("");
+
+      // 24h Transfer Movers rows
+      const tRows = ui.txTab === "in" ? (DATA.tx_in || []) : (DATA.tx_out || []);
+      const txHtml = tRows.map(p => {
+        const isYou = MY_TEAM_SET.has(p.id);
+        const posNet = p.net24 >= 0;
+        return `
+          <tr class="${isYou ? "is-you" : ""}">
+            <td class="l"><div class="p-cell">${crestHTML(p.team, 17)}<div><div class="p-name">${esc(p.name)} ${isYou ? '<span class="tag tag-you">YOU</span>' : ""}</div><div class="p-sub">${esc(p.team)} · ${esc(p.pos)} · £${p.cost.toFixed(1)}m</div></div></div></td>
+            <td class="tabular c-green hide-sm">${fmtK(p.in24).replace(/^[+−]/, "")}</td>
+            <td class="tabular c-red hide-sm">${fmtK(p.out24).replace(/^[+−]/, "")}</td>
+            <td class="tabular" style="font-weight:800;color:${posNet ? "var(--green)" : "var(--red)"};">${fmtK(p.net24)}</td>
+            <td class="tabular">${p.t100k.toFixed(1)}%</td>
+          </tr>
+        `;
+      }).join("");
+
+      // GW Fixtures cards
+      const fxHtml = (DATA.gw_fixtures || []).map(f => {
+        const hCol = f.h_cs >= 38 ? "background:var(--green-soft);color:var(--green);" : (f.h_cs <= 15 ? "background:var(--red-soft);color:var(--red);" : "color:var(--muted);");
+        const aCol = f.a_cs >= 38 ? "background:var(--green-soft);color:var(--green);" : (f.a_cs <= 15 ? "background:var(--red-soft);color:var(--red);" : "color:var(--muted);");
+        return `
+          <div class="fx-card">
+            <div class="fx-ko"><span>GW${DATA.next_gw}</span><span>${esc(f.ko)}</span></div>
+            <div class="fx-tm">
+              <span class="fx-tm-l">${crestHTML(f.h, 16)} ${esc(f.h)}</span>
+              <span class="fx-tm-r tabular"><b class="${f.h_xg >= 2.0 ? "c-green" : ""}">${f.h_xg.toFixed(2)}</b><span class="cs-chip" style="${hCol}">${f.h_cs.toFixed(0)}%</span></span>
+            </div>
+            <div class="fx-tm">
+              <span class="fx-tm-l">${crestHTML(f.a, 16)} ${esc(f.a)}</span>
+              <span class="fx-tm-r tabular"><b class="${f.a_xg >= 2.0 ? "c-green" : ""}">${f.a_xg.toFixed(2)}</b><span class="cs-chip" style="${aCol}">${f.a_cs.toFixed(0)}%</span></span>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      // 6-GW Swings
+      const renderRuns = (list, isAtt) => list.map(row => `
+        <tr>
+          <td class="l"><div class="p-cell">${crestHTML(row.team, 17)}<span class="p-name">${esc(TEAMS[row.team]?.name || row.team)}</span></div></td>
+          <td class="tabular" style="font-weight:800;color:var(--primary);">${isAtt ? row.avg_xg.toFixed(2) : row.avg_cs.toFixed(0) + "%"}</td>
+          <td>
+            <div class="run-pills">
+              ${row.fx.map(fx => `<span class="run-pill" style="${runPillStyle(isAtt ? fx.xg : fx.cs, isAtt)}" title="GW${fx.gw}: ${fx.opp} (${fx.home ? "H" : "A"}) · ${fx.xg.toFixed(2)} xG / ${fx.cs.toFixed(0)}% CS">${fx.home ? fx.opp.toUpperCase() : fx.opp.toLowerCase()}</span>`).join("")}
+            </div>
+          </td>
+        </tr>
+      `).join("");
+
+      // Bottom Card: Injuries or Set Pieces
+      let bottomBodyHtml = "";
+      if (ui.bottomTab === "inj") {
+        const injList = (DATA.flagged || []).filter(p => {
+          const isYou = MY_TEAM_SET.has(p.id);
+          if (ui.injScope === "you") return isYou;
+          return isYou || p.t100k >= 1.0 || p.sel >= 3.0;
+        }).slice(0, 24);
+        bottomBodyHtml = injList.length ? `
+          <div style="overflow-x:auto;">
+            <table class="mini-tbl">
+              <thead><tr>
+                <th class="l">Player</th>
+                <th>Chance</th>
+                <th class="l">Injury / Return</th>
+                <th class="l hide-sm">FPL News</th>
+                <th>100K%</th>
+              </tr></thead>
+              <tbody>
+                ${injList.map(p => {
+                  const isYou = MY_TEAM_SET.has(p.id);
+                  const chCls = p.chance === 0 ? "tag-dn" : (p.chance < 75 ? "tag-warn" : "tag-up");
+                  return `
+                    <tr class="${isYou ? "is-you" : ""}">
+                      <td class="l"><div class="p-cell">${crestHTML(p.team, 17)}<div><div class="p-name">${esc(p.name)} ${isYou ? '<span class="tag tag-you">YOU</span>' : ""}</div><div class="p-sub">${esc(p.team)} · ${esc(p.pos)} · £${p.cost.toFixed(1)}m</div></div></div></td>
+                      <td class="tabular"><span class="tag ${chCls}">${p.chance}%</span></td>
+                      <td class="l">${esc(p.inj || "Flagged")}${p.exp_ret ? ` <span class="c-muted">(${esc(p.exp_ret)})</span>` : ""}</td>
+                      <td class="l hide-sm c-muted" style="max-width:340px;white-space:normal;">${esc(p.news || "—")}</td>
+                      <td class="tabular">${p.t100k.toFixed(1)}%</td>
+                    </tr>
+                  `;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        ` : `<div class="empty-box">${ui.injScope === "you" ? (MY_TEAM ? "No flagged players in your squad!" : "Enter your Team ID above to check squad injuries.") : "No relevant flagged players."}</div>`;
+      } else {
+        bottomBodyHtml = `
+          <div style="overflow-x:auto;">
+            <table class="mini-tbl">
+              <thead><tr>
+                <th class="l">Club</th>
+                <th class="l">Penalties (#1 / *Backup)</th>
+                <th class="l">Corners</th>
+                <th class="l">Direct Free Kicks</th>
+              </tr></thead>
+              <tbody>
+                ${(DATA.set_pieces || []).map(sp => `
+                  <tr>
+                    <td class="l"><div class="p-cell">${crestHTML(sp.team, 17)}<span class="p-name">${esc(TEAMS[sp.team]?.name || sp.team)}</span></div></td>
+                    <td class="l"><div class="sp-wrap">${sp.pk.length ? sp.pk.map(n => `<span class="sp-chip">${esc(n)}</span>`).join("") : '<span class="c-muted">—</span>'}</div></td>
+                    <td class="l"><div class="sp-wrap">${sp.ck.length ? sp.ck.map(n => `<span class="sp-chip">${esc(n)}</span>`).join("") : '<span class="c-muted">—</span>'}</div></td>
+                    <td class="l"><div class="sp-wrap">${sp.fk.length ? sp.fk.map(n => `<span class="sp-chip">${esc(n)}</span>`).join("") : '<span class="c-muted">—</span>'}</div></td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+        `;
+      }
+
+      const showSquadStrip = MY_TEAM && (squadFlagged.length > 0 || squadPriceRisk.length > 0);
+
+      app.innerHTML = `
+        <section class="card nav-bar">
+          <div class="nav-left">
+            <span class="pl-emblem" style="-webkit-mask-image:url('${DATA.pl_icon}');mask-image:url('${DATA.pl_icon}');"></span>
+            <span class="nav-title">FPL Overview</span>
+            <span class="nav-pill tabular">GW${DATA.next_gw} Hub</span>
+          </div>
+          <div class="nav-right">
+            <div class="tid-inline" title="Synced FPL Manager ID across all FPL pages">
+              <input type="text" inputmode="numeric" id="inp-tid" placeholder="Team ID" value="${esc(DATA.active_team_id || "")}" />
+              <button type="button" class="tid-btn" id="btn-tid-load">Load</button>
+              ${DATA.active_team_id ? `<button type="button" class="tid-btn" id="btn-tid-clear" title="Clear Team ID">✕</button>` : ""}
+            </div>
+            <div class="upd-meta">Updated: <b>${esc(DATA.updated_at)}</b></div>
+          </div>
+        </section>
+
+        <section class="kpi-grid">
+          <div class="card kpi-card">
+            <span class="kpi-lbl">GW${DATA.next_gw} Deadline</span>
+            <span class="kpi-val tabular c-primary" id="cd-deadline">—</span>
+            <span class="kpi-sub">${esc(DATA.next_deadline_kyiv || "Upcoming")}</span>
+          </div>
+          <div class="card kpi-card">
+            <span class="kpi-lbl">Next Price Change (02:00 Kyiv)</span>
+            <span class="kpi-val tabular" id="cd-price">—</span>
+            <span class="kpi-sub"><span class="tag tag-up">↑ ${DATA.rising_cnt} near rise</span><span class="tag tag-dn">↓ ${DATA.falling_cnt} near drop</span></span>
+          </div>
+          <div class="card kpi-card">
+            <span class="kpi-lbl">GW${DATA.next_gw} Model Leaders</span>
+            <span class="kpi-val tabular">${topAtt ? `${esc(topAtt.team)} ${topAtt.xg.toFixed(2)} xG` : "—"}</span>
+            <span class="kpi-sub">${topAtt ? `vs ${esc(topAtt.opp)}` : ""}${topCs ? ` · Top CS: <b>${esc(topCs.team)} ${topCs.cs.toFixed(0)}%</b>` : ""}</span>
+          </div>
+          <div class="card kpi-card">
+            <span class="kpi-lbl">${MY_TEAM ? esc(MY_TEAM.team_name || "Your Squad") : "Your Squad Pulse"}</span>
+            ${MY_TEAM ? `
+              <span class="kpi-val tabular">${MY_TEAM_SET.size} players</span>
+              <span class="kpi-sub">
+                <span class="tag ${squadFlagged.length ? "tag-warn" : "tag-up"}">${squadFlagged.length} flagged</span>
+                <span class="tag ${squadPriceRisk.length ? "tag-dn" : "tag-up"}">${squadPriceRisk.length} price risk</span>
+              </span>
+            ` : `
+              <span class="kpi-val" style="font-size:15px;color:var(--muted);">No ID loaded</span>
+              <span class="kpi-sub">Enter Manager ID above for squad alerts</span>
+            `}
+          </div>
+        </section>
+
+        ${showSquadStrip ? `
+          <div class="alert-strip">
+            <span><b>Squad Alerts (${esc(MY_TEAM.team_name || "Your Team")}):</b></span>
+            <div class="alert-chips">
+              ${squadFlagged.map(p => `<span class="alert-chip">${crestHTML(p.team, 14)} ${esc(p.name)} <span class="c-amber">${p.chance}%</span></span>`).join("")}
+              ${squadPriceRisk.map(p => `<span class="alert-chip">${crestHTML(p.team, 14)} ${esc(p.name)} <span style="color:${p.pct >= 0 ? "var(--green)" : "var(--red)"};">${p.pct > 0 ? "+" : ""}${p.pct.toFixed(0)}%</span></span>`).join("")}
+            </div>
+          </div>
+        ` : ""}
+
+        <div class="grid-2">
+          <section class="card sec-card">
+            <div class="sec-hdr">
+              <span>GW${DATA.next_gw} Captaincy Shortlist</span>
+              <span class="c-muted">xGI/90 × Team xG</span>
+            </div>
+            <table class="mini-tbl">
+              <thead><tr><th class="l">Player</th><th>Fixture</th><th>Tm xG</th><th>xGI/90</th><th>100K%</th></tr></thead>
+              <tbody>${capHtml}</tbody>
+            </table>
+          </section>
+
+          <section class="card sec-card">
+            <div class="sec-hdr">
+              <span>Top Differentials (&lt;10% Top 100K)</span>
+              <span class="c-muted">6-GW xG + Form</span>
+            </div>
+            <table class="mini-tbl">
+              <thead><tr><th class="l">Player</th><th>xGI/90</th><th>6GW xG</th><th>Form</th><th>100K%</th></tr></thead>
+              <tbody>${diffHtml}</tbody>
+            </table>
+          </section>
+        </div>
+
+        <div class="grid-2">
+          <section class="card sec-card">
+            <div class="sec-hdr">
+              <span>Tonight's Price Watch</span>
+              <div class="seg">
+                <button type="button" class="${ui.priceTab === "up" ? "active" : ""}" data-ptab="up">Risers</button>
+                <button type="button" class="${ui.priceTab === "dn" ? "active" : ""}" data-ptab="dn">Fallers</button>
+              </div>
+            </div>
+            <table class="mini-tbl">
+              <thead><tr><th class="l">Player</th><th>Progress</th><th class="hide-sm">Rate</th><th>Day 1</th></tr></thead>
+              <tbody>${priceHtml}</tbody>
+            </table>
+          </section>
+
+          <section class="card sec-card">
+            <div class="sec-hdr">
+              <span>24h Transfer Movers</span>
+              <div class="seg">
+                <button type="button" class="${ui.txTab === "in" ? "active" : ""}" data-ttab="in">Most Bought</button>
+                <button type="button" class="${ui.txTab === "out" ? "active" : ""}" data-ttab="out">Most Sold</button>
+              </div>
+            </div>
+            <table class="mini-tbl">
+              <thead><tr><th class="l">Player</th><th class="hide-sm">In 24h</th><th class="hide-sm">Out 24h</th><th>Net 24h</th><th>100K%</th></tr></thead>
+              <tbody>${txHtml}</tbody>
+            </table>
+          </section>
+        </div>
+
+        <section class="card sec-card">
+          <div class="sec-hdr">
+            <span>GW${DATA.next_gw} Fixtures Preview · Model xG &amp; Clean Sheet %</span>
+            <span class="c-muted hide-sm">${(DATA.gw_fixtures || []).length} matches</span>
+          </div>
+          <div class="fx-grid">${fxHtml}</div>
+        </section>
+
+        <div class="grid-2">
+          <section class="card sec-card">
+            <div class="sec-hdr">
+              <span>Best Attacking Runs · GW${DATA.next_gw}–GW${DATA.next_gw + 5}</span>
+              <span class="c-muted">Avg xG/GW</span>
+            </div>
+            <table class="mini-tbl">
+              <thead><tr><th class="l">Club</th><th>xG/GW</th><th>Next 6 Opponents</th></tr></thead>
+              <tbody>${renderRuns(DATA.swings_att || [], true)}</tbody>
+            </table>
+          </section>
+
+          <section class="card sec-card">
+            <div class="sec-hdr">
+              <span>Best Defensive Runs · GW${DATA.next_gw}–GW${DATA.next_gw + 5}</span>
+              <span class="c-muted">Avg CS%</span>
+            </div>
+            <table class="mini-tbl">
+              <thead><tr><th class="l">Club</th><th>CS%</th><th>Next 6 Opponents</th></tr></thead>
+              <tbody>${renderRuns(DATA.swings_def || [], false)}</tbody>
+            </table>
+          </section>
+        </div>
+
+        <section class="card sec-card">
+          <div class="sec-hdr">
+            <div style="display:inline-flex;align-items:center;gap:8px;">
+              <div class="seg">
+                <button type="button" class="${ui.bottomTab === "inj" ? "active" : ""}" data-btab="inj">Injuries &amp; Flags</button>
+                <button type="button" class="${ui.bottomTab === "sp" ? "active" : ""}" data-btab="sp">Set-Piece Takers (20 Clubs)</button>
+              </div>
+            </div>
+            ${ui.bottomTab === "inj" ? `
+              <div class="seg">
+                <button type="button" class="${ui.injScope === "rel" ? "active" : ""}" data-isc="rel">Relevant</button>
+                <button type="button" class="${ui.injScope === "you" ? "active" : ""}" data-isc="you">My Squad (${squadFlagged.length})</button>
+              </div>
+            ` : `<span class="c-muted hide-sm">Official FPL API Order</span>`}
+          </div>
+          ${bottomBodyHtml}
+        </section>
+      `;
+
+      tickCountdowns();
+      bindEvents();
+      updateFrameHeight();
+    }
+
+    function bindEvents() {
+      document.querySelectorAll("[data-ptab]").forEach(b => b.addEventListener("click", () => { ui.priceTab = b.dataset.ptab; render(); }));
+      document.querySelectorAll("[data-ttab]").forEach(b => b.addEventListener("click", () => { ui.txTab = b.dataset.ttab; render(); }));
+      document.querySelectorAll("[data-btab]").forEach(b => b.addEventListener("click", () => { ui.bottomTab = b.dataset.btab; render(); }));
+      document.querySelectorAll("[data-isc]").forEach(b => b.addEventListener("click", () => { ui.injScope = b.dataset.isc; render(); }));
+
+      const tidInp = document.getElementById("inp-tid");
+      const tidLoad = document.getElementById("btn-tid-load");
+      const tidClr = document.getElementById("btn-tid-clear");
+      const applyTid = (clearFlag = false) => {
+        const raw = clearFlag ? "" : (tidInp ? tidInp.value.trim() : "");
+        if (!clearFlag && raw && !/^\d+$/.test(raw)) { if (tidInp) tidInp.focus(); return; }
+        try {
+          const url = new URL(window.parent.location.href);
+          url.searchParams.set("team_id", raw ? String(parseInt(raw, 10)) : "clear");
+          window.parent.location.href = url.toString();
+        } catch (_) {}
+      };
+      if (tidLoad) tidLoad.addEventListener("click", () => applyTid(false));
+      if (tidClr) tidClr.addEventListener("click", () => applyTid(true));
+      if (tidInp) tidInp.addEventListener("keydown", ev => { if (ev.key === "Enter") { ev.preventDefault(); applyTid(false); } });
+    }
+
+    syncParentTheme(false);
+    try {
+      new ResizeObserver(() => updateFrameHeight()).observe(document.getElementById("app"));
+      const pObs = new MutationObserver(() => syncParentTheme(true));
+      pObs.observe(window.parent.document.documentElement, { attributes: true, attributeFilter: ["class", "style"] });
+      pObs.observe(window.parent.document.body, { attributes: true, attributeFilter: ["class", "style"] });
+    } catch (_) {}
+    setInterval(tickCountdowns, 1000);
+    render();
+  </script>
+</body>
+</html>
+"""
+
+
+def main() -> None:
+    _inject_page_chrome_css()
+
+    qp_tid = str(st.query_params.get("team_id", "") or "").strip()
+    if qp_tid == "clear":
+        st.session_state["tr_team_id"] = ""
+        st.session_state["oa_team_id_input"] = ""
+        st.session_state["tr_team_id_input"] = ""
+        try:
+            if "team_id" in st.query_params:
+                del st.query_params["team_id"]
+        except Exception:
+            pass
+    elif qp_tid.isdigit() and int(qp_tid) > 0:
+        st.session_state["tr_team_id"] = str(int(qp_tid))
+        st.session_state["oa_team_id_input"] = st.session_state["tr_team_id"]
+        st.session_state["tr_team_id_input"] = st.session_state["tr_team_id"]
+    elif "tr_team_id" not in st.session_state:
+        st.session_state["tr_team_id"] = ""
+
+    active_tid = _safe_str(st.session_state.get("tr_team_id", ""))
+    my_team_data = None
+    my_team_err = None
+    if active_tid.isdigit() and int(active_tid) > 0:
+        my_team_data, my_team_err = load_my_team(int(active_tid))
+
+    meta = load_fpl_metadata()
+    df = load_players_df()
+    pstats = load_player_stats_meta()
+    fx_df = load_fixtures_model()
+    teams_meta = load_team_meta()
+
+    bundle = build_bundle(df, pstats, fx_df, teams_meta, meta, my_team_data, my_team_err, active_tid)
+    bundle_json = json.dumps(bundle, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
+    html_str = HTML_TEMPLATE.replace("__BUNDLE_JSON__", bundle_json)
+    components.html(html_str, height=1850, scrolling=False)
+
+
+if __name__ == "__main__":
+    main()
