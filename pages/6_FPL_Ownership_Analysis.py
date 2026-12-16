@@ -1506,14 +1506,18 @@ HTML_TEMPLATE = r"""<!doctype html>
   }
 
   /* ── Fixture Exposure tab styles ─────────────────────────────── */
-  .fix-ctrl-stack { display: flex; flex-direction: column; gap: 7px; }
+  .fix-ctrl-stack { width: 100%; display: flex; flex-direction: column; gap: 7px; }
+  .fix-lbl {
+    font-size: 10.5px; font-weight: 800; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap;
+  }
   .fix-top-row {
-    display: flex; align-items: center; justify-content: space-between;
-    gap: 6px; flex-wrap: wrap;
+    display: flex; align-items: center; justify-content: flex-start;
+    gap: 6px 14px; flex-wrap: wrap;
   }
   .fix-horizon-row {
-    display: flex; align-items: center; justify-content: space-between;
-    gap: 6px 10px; flex-wrap: wrap;
+    display: flex; align-items: center; justify-content: flex-start;
+    gap: 6px 14px; flex-wrap: wrap;
     padding-top: 7px; border-top: 1px solid var(--border);
   }
   .fix-range-wrap {
@@ -1528,7 +1532,6 @@ HTML_TEMPLATE = r"""<!doctype html>
   }
   .fix-step:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
   .fix-step:disabled { opacity: 0.35; cursor: default; }
-  .fix-range-lbl { font-size: 11px; font-weight: 700; color: var(--muted); white-space: nowrap; }
   .fix-range-box {
     position: relative; width: 165px; height: 20px;
     display: flex; align-items: center; touch-action: none;
@@ -1574,10 +1577,6 @@ HTML_TEMPLATE = r"""<!doctype html>
     display: flex; flex-wrap: wrap; gap: 4px; align-items: center;
     padding-top: 6px; border-top: 1px dashed var(--border);
   }
-  .fix-ex-lbl {
-    font-size: 10.5px; font-weight: 700; color: var(--muted);
-    text-transform: uppercase; letter-spacing: 0.03em; margin-right: 2px;
-  }
   .fix-gw-chip {
     display: inline-flex; align-items: center; gap: 2px;
     border: 1px solid var(--border); background: var(--card-2); color: var(--text);
@@ -1594,6 +1593,16 @@ HTML_TEMPLATE = r"""<!doctype html>
   }
   .fix-reset-btn:hover { background: var(--primary-soft); }
 
+  .fix-main-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.75fr) minmax(310px, 390px);
+    gap: 10px;
+    align-items: start;
+  }
+  @media (max-width: 1023px) {
+    .fix-main-grid { grid-template-columns: 1fr; }
+  }
+
   .fix-chart-body { padding: 10px 12px; }
   .fix-quad-wrap { position: relative; width: 100%; overflow: visible; }
   .fix-quad-svg { width: 100%; height: 100%; display: block; overflow: visible; }
@@ -1609,6 +1618,12 @@ HTML_TEMPLATE = r"""<!doctype html>
   }
   .fix-insp-club { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 800; }
   .fix-insp-stats { display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 11.5px; font-weight: 700; }
+  .fix-insp-close {
+    width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--card); color: var(--muted); cursor: pointer; font-size: 14px;
+    line-height: 1; display: inline-flex; align-items: center; justify-content: center;
+  }
+  .fix-insp-close:hover { color: var(--text); border-color: var(--primary); }
   .fix-run-pills { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 7px; }
   .fix-run-pill {
     display: inline-flex; align-items: center; gap: 4px;
@@ -1618,66 +1633,37 @@ HTML_TEMPLATE = r"""<!doctype html>
   .fix-run-pill.ease-hi { border-color: rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.10); color: var(--green); }
   .fix-run-pill.ease-lo { border-color: rgba(244, 63, 94, 0.40); background: rgba(244, 63, 94, 0.08); color: var(--red); }
 
-  .fix-bars-list { display: flex; flex-direction: column; gap: 5px; }
-  .fix-bar-item {
-    border: 1px solid var(--border); border-radius: 9px; background: var(--card-2);
-    padding: 7px 10px; cursor: pointer; transition: border-color 0.14s ease;
-  }
-  .fix-bar-item:hover, .fix-bar-item.active { border-color: var(--primary); }
-  .fix-bar-main {
-    display: grid;
-    grid-template-columns: 26px 86px 80px minmax(110px, 1fr) minmax(130px, 1.3fr) 64px;
-    align-items: center;
-    gap: 8px;
-  }
-  .fix-rank { font-size: 11px; font-weight: 800; color: var(--muted); text-align: center; }
-  .fix-club-id { display: flex; align-items: center; gap: 6px; min-width: 0; font-weight: 800; font-size: 12px; }
   .fix-cal-pill {
     display: inline-flex; align-items: center; justify-content: center;
-    padding: 2.5px 6px; border-radius: 6px; font-size: 11px; font-weight: 800;
+    padding: 2px 6px; border-radius: 6px; font-size: 11px; font-weight: 800;
     background: var(--card); border: 1px solid var(--border); white-space: nowrap;
   }
   .fix-cal-pill.ease-hi { background: rgba(16, 185, 129, 0.13); border-color: rgba(16, 185, 129, 0.35); color: var(--green); }
   .fix-cal-pill.ease-lo { background: rgba(244, 63, 94, 0.11); border-color: rgba(244, 63, 94, 0.32); color: var(--red); }
-  .fix-mini-run { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; min-width: 0; }
-  .fix-mini-tag {
-    font-size: 10px; font-weight: 700; padding: 1.5px 5px; border-radius: 5px;
-    background: var(--card); border: 1px solid var(--border); color: var(--muted); white-space: nowrap;
-  }
-  .fix-mini-tag.ease-hi { color: var(--green); border-color: rgba(16, 185, 129, 0.35); }
-  .fix-mini-tag.ease-lo { color: var(--red); border-color: rgba(244, 63, 94, 0.35); }
-  .fix-dual-bars { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-  .fix-bline { display: flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 700; }
-  .fix-blbl { width: 30px; color: var(--muted); font-size: 9.8px; text-align: right; flex-shrink: 0; }
-  .fix-btrack { flex: 1; height: 6.5px; border-radius: 99px; background: var(--card); border: 1px solid var(--border); overflow: hidden; min-width: 36px; }
-  .fix-bfill-you { height: 100%; border-radius: 99px; background: var(--primary); }
-  .fix-bfill-bench { height: 100%; border-radius: 99px; background: var(--muted); opacity: 0.68; }
-  .fix-bval { width: 32px; text-align: right; font-size: 10.8px; flex-shrink: 0; }
-  .fix-bar-det { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--border); }
+
+  table.fix-tbl { table-layout: auto; }
+  table.fix-tbl th, table.fix-tbl td { padding: 5px 6px; font-size: 11.5px; }
+  table.fix-tbl th:first-child, table.fix-tbl td:first-child { padding-left: 9px; white-space: nowrap; }
+  table.fix-tbl th:last-child, table.fix-tbl td:last-child { padding-right: 9px; }
+  table.fix-tbl .p-cell { min-width: 0; gap: 5px; }
+  table.fix-tbl .p-name { font-size: 11.5px; white-space: nowrap; }
 
   @media (max-width: 640px) {
     .fix-chart-body { padding: 8px 8px; }
-    .fix-top-row .ctrl-label { display: none; }
+    .fix-top-row .fix-lbl { display: none; }
     .fix-top-row .seg button { padding: 3px 7px; font-size: 10.3px; }
     .fix-range-wrap { width: 100%; justify-content: space-between; padding: 3px 7px; }
-    .fix-range-lbl { display: none; }
+    .fix-range-wrap .fix-lbl { display: none; }
     .fix-range-box { flex: 1; width: auto; min-width: 110px; }
     .fix-range-val { min-width: 68px; font-size: 10.5px; }
     .fix-insp-card { padding: 7px 8px; }
     .fix-insp-club { font-size: 12px; }
     .fix-insp-stats { font-size: 10.8px; gap: 5px; }
     .fix-run-pill { font-size: 10px; padding: 2px 5px; }
-    .fix-bar-item { padding: 6px 8px; }
-    .fix-bar-main {
-      grid-template-columns: 20px 64px 70px minmax(0, 1fr) 54px;
-      gap: 5px;
-    }
-    .fix-mini-run { display: none; }
-    .fix-club-id { font-size: 11px; gap: 4px; }
     .fix-cal-pill { font-size: 10.2px; padding: 2px 5px; }
-    .fix-blbl { width: 24px; font-size: 9.2px; }
-    .fix-bval { width: 27px; font-size: 10px; }
     .fix-gw-chip { padding: 2px 5.5px; font-size: 10px; }
+    table.fix-tbl th, table.fix-tbl td { padding: 4px 3px; font-size: 10.8px; }
+    table.fix-tbl .p-name { font-size: 10.8px; }
   }
 </style>
 </head>
@@ -1732,7 +1718,6 @@ HTML_TEMPLATE = r"""<!doctype html>
       lastMlKey: MINILEAGUE ? `${MINILEAGUE.league_id}:${MINILEAGUE.gw}` : "",
       fixGroup: "atk",     // atk | def
       fixMetric: "abs",    // abs | fdr
-      fixView: (typeof window !== "undefined" && window.innerWidth <= 640) ? "bars" : "quad",
       fixStartGw: DEF_FIX_START,
       fixEndGw: Math.min(DEF_FIX_MAX, DEF_FIX_START + 5),
       fixExcludedGws: [],
@@ -1760,11 +1745,10 @@ HTML_TEMPLATE = r"""<!doctype html>
         if (typeof s.clubSortAsc === "boolean") ui.clubSortAsc = s.clubSortAsc;
         if (s.fixGroup === "atk" || s.fixGroup === "def") ui.fixGroup = s.fixGroup;
         if (s.fixMetric === "abs" || s.fixMetric === "fdr") ui.fixMetric = s.fixMetric;
-        if (s.fixView === "quad" || s.fixView === "bars") ui.fixView = s.fixView;
-        if (Number.isInteger(s.fixStartGw)) ui.fixStartGw = Math.max(1, Math.min(DEF_FIX_MAX, s.fixStartGw));
+        if (Number.isInteger(s.fixStartGw)) ui.fixStartGw = Math.max(DEF_FIX_START, Math.min(DEF_FIX_MAX, s.fixStartGw));
         if (Number.isInteger(s.fixEndGw)) ui.fixEndGw = Math.max(ui.fixStartGw, Math.min(DEF_FIX_MAX, s.fixEndGw));
         if (Array.isArray(s.fixExcludedGws)) {
-          ui.fixExcludedGws = s.fixExcludedGws.map(n => parseInt(n, 10)).filter(n => Number.isInteger(n) && n >= 1 && n <= DEF_FIX_MAX);
+          ui.fixExcludedGws = s.fixExcludedGws.map(n => parseInt(n, 10)).filter(n => Number.isInteger(n) && n >= DEF_FIX_START && n <= DEF_FIX_MAX);
         }
         if (s.fixSortCol) ui.fixSortCol = s.fixSortCol;
         if (typeof s.fixSortAsc === "boolean") ui.fixSortAsc = s.fixSortAsc;
@@ -1792,7 +1776,6 @@ HTML_TEMPLATE = r"""<!doctype html>
           lastMlKey: ui.lastMlKey,
           fixGroup: ui.fixGroup,
           fixMetric: ui.fixMetric,
-          fixView: ui.fixView,
           fixStartGw: ui.fixStartGw,
           fixEndGw: ui.fixEndGw,
           fixExcludedGws: ui.fixExcludedGws,
@@ -2720,9 +2703,9 @@ HTML_TEMPLATE = r"""<!doctype html>
 
     function buildFixturesTabData(meta) {
       const { effectiveMode, rows: clubRows } = computeClubRows(meta);
-      const minGw = 1;
-      const maxGw = Math.max(minGw, Number(FIX_CAL.max_gw || 38));
-      const startGw = Math.max(minGw, Math.min(maxGw, Number(ui.fixStartGw || FIX_CAL.next_gw || 16)));
+      const minGw = DEF_FIX_START;
+      const maxGw = DEF_FIX_MAX;
+      const startGw = Math.max(minGw, Math.min(maxGw, Number(ui.fixStartGw || minGw)));
       const endGw = Math.max(startGw, Math.min(maxGw, Number(ui.fixEndGw || startGw + 5)));
       const excludedSet = new Set(
         (ui.fixExcludedGws || []).filter(g => g >= startGw && g <= endGw)
@@ -2899,10 +2882,19 @@ HTML_TEMPLATE = r"""<!doctype html>
 
     function renderFixtureQuadSVG(ctx, meta, selectedCode) {
       const rows = ctx.rows;
-      const isMob = (window.innerWidth || 390) <= 640;
-      const winW = window.innerWidth || 390;
-      const W = isMob ? Math.max(330, Math.round(winW - 26)) : 880;
-      const H = isMob ? 420 : 540;
+      const winW = window.innerWidth || 1200;
+      const isMob = winW <= 640;
+      const isWide = winW >= 1024;
+      const W = isMob
+        ? Math.max(330, Math.round(winW - 24))
+        : (isWide
+            ? Math.max(620, Math.min(980, Math.round(winW * 0.64)))
+            : Math.max(580, Math.round(winW - 36)));
+      const H = isMob
+        ? Math.max(430, Math.min(540, Math.round(W * 1.12)))
+        : (isWide
+            ? Math.max(540, Math.min(640, Math.round(W * 0.72)))
+            : Math.max(480, Math.min(580, Math.round(W * 0.68))));
       const PL = isMob ? 34 : 52;
       const PR = isMob ? 8 : 20;
       const PT = isMob ? 10 : 18;
@@ -2954,9 +2946,9 @@ HTML_TEMPLATE = r"""<!doctype html>
       }
 
       // Iterative collision avoidance matching league_dashboard.py #quad-svg
-      const crestSize = isMob ? 24 : 27;
+      const crestSize = isMob ? 24 : 29;
       const half = crestSize / 2;
-      const minDist = isMob ? 24 : 28;
+      const minDist = isMob ? 24 : 30;
       const nodes = [...rows]
         .sort((a, b) => (a.code === selectedCode ? 1 : (b.code === selectedCode ? -1 : a.calScore - b.calScore)))
         .map(r => {
@@ -3049,75 +3041,16 @@ HTML_TEMPLATE = r"""<!doctype html>
       `;
     }
 
-    function renderFixtureRankedBars(ctx, meta) {
-      const itemsHtml = ctx.calSorted.map((r, idx) => {
-        const rank = idx + 1;
-        const isOpen = (ui.fixExpandedClub === r.code);
-        const eCls = calEaseClass(r.calScore, ctx.avgCal);
-        const youW = hasTeam ? Math.min(100, (r.you / ctx.maxBarVal) * 100) : 0;
-        const benchW = Math.min(100, (r.bench / ctx.maxBarVal) * 100);
-        const miniRun = r.winFix.slice(0, 6).map(f => {
-          const v = fixSingleMetricVal(f, ctx.isAtk, ctx.isFdr);
-          const fc = calEaseClass(v, ctx.avgCal);
-          return `<span class="fix-mini-tag ${fc}">${f.ha === "H" ? "v" : "@"}${esc(f.opp)}</span>`;
-        }).join("");
-
-        return `
-          <div class="fix-bar-item ${isOpen ? "active" : ""}" data-fbar="${esc(r.code)}">
-            <div class="fix-bar-main">
-              <div class="fix-rank tabular">#${rank}</div>
-              <div class="fix-club-id">
-                ${crestHTML(r.code, 18)}
-                <span>${esc(r.code)}</span>
-              </div>
-              <div class="fix-cal-pill tabular ${eCls}">
-                ${fmtCalVal(r.calScore, ctx.isAtk, ctx.isFdr)} ${ctx.isFdr ? "FDR" : (ctx.isAtk ? "xG" : "CS")}
-              </div>
-              <div class="fix-mini-run">${miniRun}</div>
-              <div class="fix-dual-bars">
-                ${hasTeam ? `
-                  <div class="fix-bline">
-                    <span class="fix-blbl">You</span>
-                    <div class="fix-btrack"><div class="fix-bfill-you" style="width:${youW.toFixed(1)}%;"></div></div>
-                    <span class="fix-bval tabular c-primary">${ctx.effectiveMode === "eo" ? r.you.toFixed(2) : Math.round(r.you)}</span>
-                  </div>
-                ` : ""}
-                <div class="fix-bline">
-                  <span class="fix-blbl">${esc(meta.short)}</span>
-                  <div class="fix-btrack"><div class="fix-bfill-bench" style="width:${benchW.toFixed(1)}%;"></div></div>
-                  <span class="fix-bval tabular">${r.bench.toFixed(2)}</span>
-                </div>
-              </div>
-              <div class="rgt">
-                ${hasTeam ? `<span class="diff-pill ${r.delta > 0.05 ? "pos" : (r.delta < -0.05 ? "neg" : "neu")} tabular">${fmtSignedDec(r.delta, 2)}</span>` : `<span class="c-muted tabular" style="font-size:11px;">${r.games}G</span>`}
-              </div>
-            </div>
-            ${isOpen ? `
-              <div class="fix-bar-det">
-                <div class="fix-run-pills">${renderFixtureRunPills(r, ctx)}</div>
-                ${renderFixtureClubPlayersHtml(r, meta)}
-              </div>
-            ` : ""}
-          </div>
-        `;
-      }).join("");
-
-      return `<div class="fix-bars-list">${itemsHtml}</div>`;
-    }
-
     function renderFixturesTab() {
       const meta = benchMeta();
       const ctx = buildFixturesTabData(meta);
       const unitLbl = calUnitShort(ctx.isAtk, ctx.isFdr);
-      const groupTitle = ctx.isAtk ? "Attack (MID + FWD)" : "Defense (DEF + GK)";
 
-      // Pick inspected club for Quadrant detail strip (default easiest calendar club)
       const selectedCode = (ui.fixSelectedClub && ctx.rows.some(r => r.code === ui.fixSelectedClub))
         ? ui.fixSelectedClub
-        : (ctx.calSorted[0] ? ctx.calSorted[0].code : null);
-      const selRow = ctx.rows.find(r => r.code === selectedCode) || null;
+        : null;
+      const selRow = selectedCode ? (ctx.rows.find(r => r.code === selectedCode) || null) : null;
 
-      // Preset match checks
       const span = ctx.endGw - ctx.startGw + 1;
       const isP4 = (span === 4);
       const isP6 = (span === 6);
@@ -3138,12 +3071,11 @@ HTML_TEMPLATE = r"""<!doctype html>
         ? `<button type="button" class="fix-reset-btn" id="btn-fex-reset">Reset (${ctx.excludedSet.size})</button>`
         : "";
 
-      // Inspected club strip for Quadrant view
-      const inspHtml = (ui.fixView === "quad" && selRow) ? `
+      const inspHtml = selRow ? `
         <div class="fix-insp-card">
           <div class="fix-insp-top">
             <div class="fix-insp-club">
-              ${crestHTML(selRow.code, 22)}
+              ${crestHTML(selRow.code, 20)}
               <span>${esc(selRow.name)}</span>
               <span class="badge b-bench">#${ctx.easeRankMap[selRow.code] || "—"} Cal</span>
             </div>
@@ -3152,6 +3084,7 @@ HTML_TEMPLATE = r"""<!doctype html>
               ${hasTeam ? `<span>You: <strong>${ctx.effectiveMode === "eo" ? selRow.you.toFixed(2) : Math.round(selRow.you)}</strong></span>` : ""}
               <span>${esc(meta.short)}: <strong>${selRow.bench.toFixed(2)}</strong></span>
               ${hasTeam ? `<span class="diff-pill ${selRow.delta > 0.05 ? "pos" : (selRow.delta < -0.05 ? "neg" : "neu")}">${fmtSignedDec(selRow.delta, 2)}</span>` : ""}
+              <button type="button" class="fix-insp-close" id="btn-finsp-close" title="Close details">×</button>
             </div>
           </div>
           <div class="fix-run-pills">${renderFixtureRunPills(selRow, ctx)}</div>
@@ -3159,12 +3092,10 @@ HTML_TEMPLATE = r"""<!doctype html>
         </div>
       ` : "";
 
-      // Summary table sorted separately by ui.fixSortCol
       const tblRows = [...ctx.rows].sort((a, b) => {
         let va, vb;
         switch (ui.fixSortCol) {
           case "name": va = a.name; vb = b.name; break;
-          case "games": va = a.games; vb = b.games; break;
           case "you": va = a.you; vb = b.you; break;
           case "bench": va = a.bench; vb = b.bench; break;
           case "delta": va = a.delta; vb = b.delta; break;
@@ -3189,12 +3120,11 @@ HTML_TEMPLATE = r"""<!doctype html>
           <tr class="p-row" data-fclub="${esc(r.code)}">
             <td>
               <div class="p-cell">
-                ${crestHTML(r.code, 18)}
+                ${crestHTML(r.code, 16)}
                 <span class="p-name">${esc(r.name)}</span>
               </div>
             </td>
             <td class="ctr tabular"><span class="fix-cal-pill ${eCls}">${fmtCalVal(r.calScore, ctx.isAtk, ctx.isFdr)}</span></td>
-            <td class="ctr tabular c-muted">${r.games}</td>
             <td class="ctr tabular" style="font-weight:800;">${fmtYouVal(r.you)}</td>
             <td class="ctr tabular">${r.bench.toFixed(2)}</td>
             <td class="ctr tabular" style="${clubHeatStyle(r.delta)}">${hasTeam ? fmtSignedDec(r.delta, 2) : "—"}</td>
@@ -3203,7 +3133,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         if (isOpen) {
           html += `
             <tr class="det-row">
-              <td colspan="6">
+              <td colspan="5">
                 <div class="fix-run-pills">${renderFixtureRunPills(r, ctx)}</div>
                 ${renderFixtureClubPlayersHtml(r, meta)}
               </td>
@@ -3214,7 +3144,6 @@ HTML_TEMPLATE = r"""<!doctype html>
       }).join("");
 
       const hdrTitle = `${ctx.isAtk ? "Attack" : "Defense"} · GW${ctx.startGw}–GW${ctx.endGw} (${ctx.activeGws.length} GWs)`;
-      const hdrSub = ui.fixView === "quad" ? "Click crest to inspect" : "Easiest → Hardest · Click to expand";
 
       return `
         ${renderToolbarHtml(meta)}
@@ -3222,7 +3151,7 @@ HTML_TEMPLATE = r"""<!doctype html>
           <div class="fix-ctrl-stack">
             <div class="fix-top-row">
               <div class="ctrl-group">
-                <span class="ctrl-label">Group</span>
+                <span class="fix-lbl">Group</span>
                 <div class="seg">
                   <button type="button" class="${ctx.isAtk ? "active" : ""}" data-fgrp="atk">Attack (MID+FWD)</button>
                   <button type="button" class="${!ctx.isAtk ? "active" : ""}" data-fgrp="def">Defense (DEF+GK)</button>
@@ -3233,16 +3162,12 @@ HTML_TEMPLATE = r"""<!doctype html>
                   <button type="button" class="${!ctx.isFdr ? "active" : ""}" data-fmet="abs">Abs (${ctx.isAtk ? "xG" : "CS%"})</button>
                   <button type="button" class="${ctx.isFdr ? "active" : ""}" data-fmet="fdr">Pure FDR</button>
                 </div>
-                <div class="seg">
-                  <button type="button" class="${ui.fixView === "quad" ? "active" : ""}" data-fview="quad">Quadrant</button>
-                  <button type="button" class="${ui.fixView === "bars" ? "active" : ""}" data-fview="bars">Ranked Bars</button>
-                </div>
               </div>
             </div>
 
             <div class="fix-horizon-row">
               <div class="ctrl-group">
-                <span class="ctrl-label">Horizon</span>
+                <span class="fix-lbl">Horizon</span>
                 <div class="seg">
                   <button type="button" class="${isP4 ? "active" : ""}" data-fpreset="4">4</button>
                   <button type="button" class="${isP6 ? "active" : ""}" data-fpreset="6">6</button>
@@ -3251,7 +3176,7 @@ HTML_TEMPLATE = r"""<!doctype html>
                 </div>
               </div>
               <div class="fix-range-wrap" id="fix-range-wrap" data-min="${ctx.minGw}" data-max="${ctx.maxGw}">
-                <span class="fix-range-lbl">Gameweeks</span>
+                <span class="fix-lbl">Gameweeks</span>
                 <button type="button" class="fix-step" data-fshift="-1" ${ctx.startGw <= ctx.minGw ? "disabled" : ""} title="Shift window 1 GW earlier">◀</button>
                 <div class="fix-range-box">
                   <div class="fix-range-rail"></div>
@@ -3265,43 +3190,44 @@ HTML_TEMPLATE = r"""<!doctype html>
             </div>
 
             <div class="fix-gw-chips">
-              <span class="fix-ex-lbl">Exclude:</span>
+              <span class="fix-lbl">Exclude:</span>
               ${gwChipsHtml}
               ${resetExHtml}
             </div>
           </div>
         </div>
 
-        <div class="card tbl-card">
-          <div class="section-hdr">
-            <span>${esc(hdrTitle)}</span>
-            <span class="tabular">${esc(hdrSub)}</span>
+        <div class="fix-main-grid">
+          <div class="card tbl-card">
+            <div class="section-hdr">
+              <span>${esc(hdrTitle)}</span>
+              <span class="tabular">Click crest to inspect / toggle</span>
+            </div>
+            <div class="fix-chart-body">
+              ${renderFixtureQuadSVG(ctx, meta, selectedCode)}
+              ${inspHtml}
+            </div>
           </div>
-          <div class="fix-chart-body">
-            ${ui.fixView === "quad" ? renderFixtureQuadSVG(ctx, meta, selectedCode) : renderFixtureRankedBars(ctx, meta)}
-            ${inspHtml}
-          </div>
-        </div>
 
-        <div class="card tbl-card">
-          <div class="section-hdr">
-            <span>Fixture Exposure · ${esc(ctx.isAtk ? "Attack" : "Defense")}</span>
-            <span class="tabular">${esc(unitLbl)} · Click club to expand</span>
-          </div>
-          <div class="tbl-wrap">
-            <table class="tr-tbl club-tbl">
-              <thead>
-                <tr>
-                  ${fth("name", "Club")}
-                  ${fth("cal", unitLbl, "ctr")}
-                  ${fth("games", "G", "ctr")}
-                  ${fth("you", "You", "ctr")}
-                  ${fth("bench", meta.short, "ctr")}
-                  ${fth("delta", "Δ", "ctr")}
-                </tr>
-              </thead>
-              <tbody>${tblBodyHtml}</tbody>
-            </table>
+          <div class="card tbl-card">
+            <div class="section-hdr">
+              <span>Fixture Exposure · ${esc(ctx.isAtk ? "Atk" : "Def")}</span>
+              <span class="tabular">${esc(unitLbl)}</span>
+            </div>
+            <div class="tbl-wrap">
+              <table class="tr-tbl fix-tbl">
+                <thead>
+                  <tr>
+                    ${fth("name", "Club")}
+                    ${fth("cal", unitLbl, "ctr")}
+                    ${fth("you", "You", "ctr")}
+                    ${fth("bench", meta.short, "ctr")}
+                    ${fth("delta", "Δ", "ctr")}
+                  </tr>
+                </thead>
+                <tbody>${tblBodyHtml}</tbody>
+              </table>
+            </div>
           </div>
         </div>
       `;
@@ -3456,22 +3382,14 @@ HTML_TEMPLATE = r"""<!doctype html>
           render();
         });
       });
-      document.querySelectorAll("[data-fview]").forEach(btn => {
-        btn.addEventListener("click", () => {
-          ui.fixView = btn.dataset.fview;
-          saveUi();
-          render();
-        });
-      });
       document.querySelectorAll("[data-fpreset]").forEach(btn => {
         btn.addEventListener("click", () => {
           const p = btn.dataset.fpreset;
-          const maxGw = Math.max(1, Number(FIX_CAL.max_gw || 38));
           if (p === "rest") {
-            ui.fixEndGw = maxGw;
+            ui.fixEndGw = DEF_FIX_MAX;
           } else {
             const len = parseInt(p, 10) || 6;
-            ui.fixEndGw = Math.min(maxGw, ui.fixStartGw + len - 1);
+            ui.fixEndGw = Math.min(DEF_FIX_MAX, ui.fixStartGw + len - 1);
           }
           saveUi();
           render();
@@ -3480,12 +3398,13 @@ HTML_TEMPLATE = r"""<!doctype html>
       document.querySelectorAll("[data-fshift]").forEach(btn => {
         btn.addEventListener("click", () => {
           const delta = parseInt(btn.dataset.fshift, 10) || 0;
-          const maxGw = Math.max(1, Number(FIX_CAL.max_gw || 38));
+          const minGw = DEF_FIX_START;
+          const maxGw = DEF_FIX_MAX;
           const span = Math.max(0, ui.fixEndGw - ui.fixStartGw);
           let ns = ui.fixStartGw + delta;
           let ne = ui.fixEndGw + delta;
-          if (ns < 1) { ns = 1; ne = Math.min(maxGw, ns + span); }
-          if (ne > maxGw) { ne = maxGw; ns = Math.max(1, ne - span); }
+          if (ns < minGw) { ns = minGw; ne = Math.min(maxGw, ns + span); }
+          if (ne > maxGw) { ne = maxGw; ns = Math.max(minGw, ne - span); }
           ui.fixStartGw = ns;
           ui.fixEndGw = ne;
           saveUi();
@@ -3496,13 +3415,13 @@ HTML_TEMPLATE = r"""<!doctype html>
       const rngEnd = document.getElementById("rng-fix-end");
       const rngWrap = document.getElementById("fix-range-wrap");
       if (rngStart && rngEnd && rngWrap) {
-        const minG = parseInt(rngWrap.dataset.min, 10) || 1;
-        const maxG = parseInt(rngWrap.dataset.max, 10) || 38;
+        const minG = parseInt(rngWrap.dataset.min, 10) || DEF_FIX_START;
+        const maxG = parseInt(rngWrap.dataset.max, 10) || DEF_FIX_MAX;
         const fillEl = document.getElementById("fix-range-fill");
         const valEl = document.getElementById("fix-range-val");
         const syncSlider = (changedStart) => {
-          let sv = parseInt(rngStart.value, 10) || minG;
-          let ev = parseInt(rngEnd.value, 10) || maxG;
+          let sv = Math.max(minG, parseInt(rngStart.value, 10) || minG);
+          let ev = Math.min(maxG, Math.max(sv, parseInt(rngEnd.value, 10) || maxG));
           if (sv > ev) {
             if (changedStart) { ev = sv; rngEnd.value = String(ev); }
             else { sv = ev; rngStart.value = String(sv); }
@@ -3560,17 +3479,18 @@ HTML_TEMPLATE = r"""<!doctype html>
       }
       document.querySelectorAll("[data-fqclub]").forEach(el => {
         el.addEventListener("click", () => {
-          ui.fixSelectedClub = el.dataset.fqclub;
+          const code = el.dataset.fqclub;
+          ui.fixSelectedClub = (ui.fixSelectedClub === code) ? null : code;
           render();
         });
       });
-      document.querySelectorAll("[data-fbar]").forEach(el => {
-        el.addEventListener("click", () => {
-          const code = el.dataset.fbar;
-          ui.fixExpandedClub = (ui.fixExpandedClub === code) ? null : code;
+      const closeInspBtn = document.getElementById("btn-finsp-close");
+      if (closeInspBtn) {
+        closeInspBtn.addEventListener("click", () => {
+          ui.fixSelectedClub = null;
           render();
         });
-      });
+      }
       document.querySelectorAll("th[data-fsort]").forEach(th => {
         th.addEventListener("click", () => {
           const col = th.dataset.fsort;
@@ -3721,7 +3641,7 @@ HTML_TEMPLATE = r"""<!doctype html>
     let _resizeTid = null;
     window.addEventListener("resize", () => {
       updateFrameHeight();
-      if (TAB === "fixtures" && ui.fixView === "quad") {
+      if (TAB === "fixtures") {
         const w = window.innerWidth || 0;
         if (Math.abs(w - _lastWinW) > 20) {
           _lastWinW = w;
