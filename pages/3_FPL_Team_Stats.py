@@ -765,7 +765,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       const winW = window.innerWidth || 1200;
       const isMob = winW <= 640;
       const W = isMob ? Math.max(330, Math.round(winW - 22)) : Math.max(760, Math.min(1480, Math.round(winW - 56)));
-      const H = isMob ? Math.max(400, Math.min(480, Math.round(W * 1.18))) : Math.max(480, Math.min(600, Math.round(W * 0.43)));
+      const H = isMob ? Math.max(460, Math.min(550, Math.round(W * 1.34))) : Math.max(600, Math.min(760, Math.round(W * 0.54)));
       const PL = isMob ? 36 : 52;
       const PR = isMob ? 14 : 24;
       const PT = isMob ? 18 : 22;
@@ -820,7 +820,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         <text x="${(PL + 6).toFixed(1)}" y="${(PT + PH - 6).toFixed(1)}" text-anchor="start" font-size="${isMob ? 8.8 : 10}" font-weight="700" fill="var(--red)" fill-opacity="0.65">WEAK ATT + DEF</text>
       `;
 
-      const icoSz = isMob ? 23 : 30;
+      const icoSz = isMob ? 26 : 34;
       const half = icoSz / 2;
       const nodesHtml = rows.map((d, idx) => {
         const cx = px(d.att_pm);
@@ -1271,7 +1271,7 @@ def main() -> None:
     }
     bundle_json = json.dumps(bundle, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
     html_str = HTML_TEMPLATE.replace("__BUNDLE_JSON__", bundle_json)
-    components.html(html_str, height=1520, scrolling=False)
+    components.html(html_str, height=1720, scrolling=False)
 
 
 if __name__ == "__main__":
