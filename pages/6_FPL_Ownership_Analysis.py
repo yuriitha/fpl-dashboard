@@ -165,17 +165,29 @@ def _inject_page_chrome_css() -> None:
             min-width: 0 !important;
         }
         .st-key-oa_tabs_row button {
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
             border-radius: 8px !important;
             padding: 0 14px !important;
             min-height: 34px !important;
             height: 34px !important;
-            line-height: 1.35 !important;
+            line-height: 1 !important;
             font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
             font-size: 13px !important;
             font-weight: 700 !important;
             white-space: nowrap !important;
             transition: all 0.15s ease !important;
             box-shadow: none !important;
+        }
+        .st-key-oa_tabs_row button > div,
+        .st-key-oa_tabs_row button [data-testid="stMarkdownContainer"] {
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            line-height: 1 !important;
         }
         .st-key-oa_tabs_row button[kind="secondary"],
         .st-key-oa_tabs_row [data-testid="stBaseButton-secondary"] {
@@ -206,7 +218,11 @@ def _inject_page_chrome_css() -> None:
             font-size: 13px !important;
             font-weight: 700 !important;
             margin: 0 !important;
-            line-height: 1.35 !important;
+            padding: 0 !important;
+            line-height: 1 !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
         }
         .st-key-oa_nav_bar [data-testid="stElementContainer"] {
             margin: 0 !important;
@@ -353,18 +369,28 @@ def _inject_page_chrome_css() -> None:
             color: var(--tr-text) !important;
             border-color: var(--tr-primary) !important;
         }
+        .st-key-oa_ctrl_bar button > div,
+        .st-key-oa_ctrl_bar button [data-testid="stMarkdownContainer"] {
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            line-height: 1 !important;
+        }
         .st-key-oa_ctrl_bar button p {
             font-size: 13px !important;
             font-weight: 700 !important;
             margin: 0 !important;
+            padding: 0 !important;
             line-height: 1 !important;
-            display: inline-flex !important;
+            display: flex !important;
             align-items: center !important;
             justify-content: center !important;
         }
         @media (max-width: 640px) {
             .st-key-oa_nav_bar {
-                padding: 6px 8px !important;
+                padding: 5px 7px !important;
                 margin-bottom: 3px !important;
             }
             .st-key-oa_tabs_row [data-testid="stHorizontalBlock"] {
@@ -390,6 +416,7 @@ def _inject_page_chrome_css() -> None:
                 min-height: 28px !important;
                 height: 28px !important;
                 font-size: 11px !important;
+                line-height: 1 !important;
             }
             .st-key-oa_tabs_row button p {
                 font-size: 11px !important;
@@ -406,16 +433,19 @@ def _inject_page_chrome_css() -> None:
                 font-size: 9.8px !important;
             }
             .st-key-oa_ctrl_bar {
-                padding: 7px 8px !important;
+                padding: 6px 7px !important;
                 margin-bottom: 3px !important;
             }
             .st-key-oa_ctrl_bar [data-testid="stVerticalBlock"] {
-                gap: 5px !important;
+                gap: 4px !important;
+            }
+            .st-key-oa_ctrl_bar [data-testid="stElementContainer"] {
+                margin: 0 !important;
             }
             .st-key-oa_ctrl_bar [data-testid="stForm"] [data-testid="stHorizontalBlock"] {
                 display: grid !important;
                 grid-template-columns: minmax(0, 1fr) auto auto !important;
-                gap: 5px !important;
+                gap: 4px !important;
                 align-items: center !important;
             }
             .st-key-oa_ctrl_bar [data-testid="stForm"] [data-testid="stColumn"] {
@@ -427,9 +457,20 @@ def _inject_page_chrome_css() -> None:
                 width: 100% !important;
             }
             .st-key-oa_ctrl_bar [data-testid="stTextInputRootElement"],
+            .st-key-oa_ctrl_bar [data-baseweb="select"],
             .st-key-oa_ctrl_bar [data-baseweb="select"] > div {
-                min-height: 32px !important;
-                height: 32px !important;
+                min-height: 30px !important;
+                height: 30px !important;
+            }
+            .st-key-oa_ctrl_bar [data-baseweb="select"] > div {
+                padding: 0 8px !important;
+            }
+            .st-key-oa_ctrl_bar [data-baseweb="select"] > div > div {
+                min-height: 0 !important;
+                height: 100% !important;
+                padding: 0 !important;
+                display: flex !important;
+                align-items: center !important;
             }
             .st-key-oa_ctrl_bar [data-testid="stTextInputRootElement"] > div,
             .st-key-oa_ctrl_bar [data-baseweb="input"],
@@ -439,25 +480,26 @@ def _inject_page_chrome_css() -> None:
             }
             .st-key-oa_ctrl_bar input,
             .st-key-oa_ctrl_bar [data-baseweb="select"] span {
-                font-size: 11.5px !important;
+                font-size: 11.2px !important;
                 padding-top: 0 !important;
                 padding-bottom: 0 !important;
+                line-height: 1.2 !important;
             }
             .st-key-oa_ctrl_bar [data-testid="stFormSubmitButton"] button,
             .st-key-oa_ctrl_bar [data-testid="stButton"] button {
                 display: inline-flex !important;
                 align-items: center !important;
                 justify-content: center !important;
-                min-height: 32px !important;
-                height: 32px !important;
+                min-height: 30px !important;
+                height: 30px !important;
                 padding: 0 9px !important;
                 width: auto !important;
                 white-space: nowrap !important;
-                font-size: 11.2px !important;
+                font-size: 11px !important;
                 line-height: 1 !important;
             }
             .st-key-oa_ctrl_bar button p {
-                font-size: 11.2px !important;
+                font-size: 11px !important;
                 line-height: 1 !important;
                 white-space: nowrap !important;
             }
@@ -1274,15 +1316,23 @@ HTML_TEMPLATE = r"""<!doctype html>
     .club-search-row { width: 100%; }
     .club-search-row .inp-search { flex: 1 1 0; width: auto; min-width: 0; }
     .inp-search { width: 100%; min-width: 0; }
-    .p-cell { min-width: 112px; gap: 6px; }
-    .own-wrap { min-width: 66px; }
-    .own-track { width: 64px; }
-    table.tr-tbl th, table.tr-tbl td { padding: 6px 5px; font-size: 11.6px; }
+    .p-cell { min-width: 0; gap: 5px; }
+    .crest-ico { width: 17px !important; height: 17px !important; }
+    .p-name { font-size: 11.4px; gap: 3px; flex-wrap: wrap; }
+    .p-sub { font-size: 9.8px; }
+    .badge { padding: 0 4px; font-size: 8.6px; }
+    .own-wrap { min-width: 50px; gap: 2px; }
+    .own-val { font-size: 11px; }
+    .own-track { width: 48px; height: 4.5px; }
+    .diff-pill { min-width: 46px; padding: 2px 5px; font-size: 10.4px; }
+    table.tr-tbl th, table.tr-tbl td { padding: 5px 3px; font-size: 11px; }
+    table.tr-tbl th:first-child, table.tr-tbl td:first-child { padding-left: 6px; white-space: normal; }
+    table.tr-tbl th:last-child, table.tr-tbl td:last-child { padding-right: 6px; }
     table.club-tbl { table-layout: auto; }
-    table.club-tbl th:first-child, table.club-tbl td:first-child { width: auto; }
+    table.club-tbl th:first-child, table.club-tbl td:first-child { width: auto; white-space: nowrap; }
     table.club-tbl th, table.club-tbl td { padding: 5px 6px; font-size: 11.8px; }
     table.club-tbl .p-cell { min-width: 70px; gap: 6px; }
-    .swap-btn { opacity: 0.9; font-size: 9.5px; padding: 1px 5px; }
+    .swap-btn { opacity: 0.9; font-size: 8.8px; padding: 0 4px; line-height: 1.35; }
     .club-det-cols { grid-template-columns: 1fr; }
     .mob-grid-4 {
       display: grid !important;
@@ -1972,9 +2022,9 @@ HTML_TEMPLATE = r"""<!doctype html>
               <thead>
                 <tr>
                   ${thSort("name", "Player")}
-                  ${thSort("my", effectiveMode === "eo" ? "My EO" : "My Team", "ctr")}
+                  ${thSort("my", effectiveMode === "eo" ? 'My<span class="hide-sm"> EO</span>' : 'My<span class="hide-sm"> Team</span>', "ctr")}
                   ${thSort("bench", meta.short + (effectiveMode === "eo" ? " EO%" : " %"), "ctr")}
-                  ${thSort("diff", "Diff (Δ)", "ctr")}
+                  ${thSort("diff", 'Diff<span class="hide-sm"> (Δ)</span>', "ctr")}
                   ${thSort("t10k", effectiveMode === "eo" && HAS_GLOBAL_EO ? "10k EO" : "Top 10k", "num hide-sm")}
                   ${thSort("t100k", effectiveMode === "eo" && HAS_GLOBAL_EO ? "100k EO" : "Top 100k", "num hide-md")}
                   ${thSort("all", "All%", "num hide-md")}
