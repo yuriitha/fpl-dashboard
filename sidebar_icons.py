@@ -254,6 +254,7 @@ _PAGE_ICONS = [
     ("Serie_A", "ita"),
     ("Serie_B", "ita"),
     ("Bundesliga", "ger"),
+    ("2._Bundesliga", "ger"),
     ("Bundesliga_2", "ger"),
 ]
 
