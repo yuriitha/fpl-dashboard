@@ -554,8 +554,7 @@ def load_ucl_player_series(player_id: str) -> dict | None:
     return None
 
 
-@st.cache_data(ttl=300)
-def load_ucl_my_team(guid_or_url: str, _nonce: int = 0) -> dict:
+def load_ucl_my_team(guid_or_url: str) -> dict:
     try:
         from urllib.parse import quote
         r = requests.get(f"{API_BASE}/ucl_my_team/{quote(guid_or_url, safe='')}", timeout=28)
@@ -970,8 +969,27 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     letter-spacing: 0.02em;
   }
   .b-xi { background: rgba(16, 185, 129, 0.14); color: var(--green); }
+  .b-cap { background: var(--primary); color: var(--primary-fg); font-weight: 800; }
+  .b-bench { background: var(--card-2); color: var(--muted); border: 1px solid var(--border); }
   .b-inj { background: var(--red-soft); color: var(--red); }
   .b-warn { background: var(--amber-soft); color: var(--amber); }
+
+  /* Manager Info Card */
+  .mgr-card {
+    padding: 12px 15px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 18px;
+  }
+  .mgr-main { display: flex; flex-direction: column; gap: 2px; }
+  .mgr-name { font-size: 15.5px; font-weight: 800; letter-spacing: -0.015em; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .mgr-sub { font-size: 11.6px; color: var(--muted); font-weight: 600; }
+  .mgr-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+  .mgr-stat { display: flex; flex-direction: column; gap: 1px; }
+  .mgr-stat-k { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+  .mgr-stat-v { font-size: 14px; font-weight: 800; color: var(--text); }
 
   /* Forecast Pill */
   .fc-pill {
@@ -1215,6 +1233,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       showAll: false,
       expandedId: null,
       // My team builder
+      builderOpen: false,
       pickSearch: "",
       pickPos: "ALL",
       pickTeam: "ALL",
@@ -1275,6 +1294,26 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       } catch (_) {}
     }
     let mySquadIds = loadSavedSquad();
+
+    function hasLoadedGuidTeam() {
+      const mt = DATA.my_team;
+      return Boolean(mt && mt.ok && Array.isArray(mt.player_ids) && mt.player_ids.length > 0);
+    }
+    function activeSquadIds() {
+      if (hasLoadedGuidTeam()) {
+        return DATA.my_team.player_ids.map(String).filter(id => Boolean(PMAP[id]));
+      }
+      return mySquadIds;
+    }
+    function pickMetaMap() {
+      const map = {};
+      if (hasLoadedGuidTeam() && Array.isArray(DATA.my_team.picks)) {
+        DATA.my_team.picks.forEach(pk => {
+          if (pk && pk.id) map[String(pk.id)] = pk;
+        });
+      }
+      return map;
+    }
 
     // Auto-pick top transferred players for Transfer Activity defaults
     const topActIds = (ACT.top_ids || []).map(String).filter(id => Boolean(PMAP[id]));
@@ -1441,10 +1480,17 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return `<span class="fc-pill tabular">Stable</span>`;
     }
 
-    function statusBadgesHTML(p, ownedSet) {
+    function statusBadgesHTML(p, ownedSet, pickMap = null) {
       const parts = [];
-      if (ownedSet && ownedSet.has(String(p.id))) {
-        parts.push(`<span class="badge b-xi">MY</span>`);
+      const pid = String(p.id);
+      if (ownedSet && ownedSet.has(pid)) {
+        const pk = pickMap ? pickMap[pid] : null;
+        if (pk) {
+          if (pk.is_captain) parts.push(`<span class="badge b-cap" title="Captain">C</span>`);
+          parts.push(pk.is_bench ? `<span class="badge b-bench" title="Bench">B</span>` : `<span class="badge b-xi" title="Starting XI">XI</span>`);
+        } else {
+          parts.push(`<span class="badge b-xi">MY</span>`);
+        }
       }
       const fl = String(p.status_flag || "").toUpperCase();
       if (p.injury || fl === "I" || fl === "S" || fl === "U") {
@@ -1457,7 +1503,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     function renderKpiBar() {
-      const ownedSet = new Set(mySquadIds.map(String));
+      const mt = hasLoadedGuidTeam() ? DATA.my_team : null;
+      const actIds = activeSquadIds();
       const risesCount = Number(FC_SUMMARY.likely_rise_02 || 0) + Number(FC_SUMMARY.likely_rise_01 || 0);
       const nearCount = Number(FC_SUMMARY.near_rise || 0);
       const fallsCount = Number(FC_SUMMARY.likely_fall || 0);
@@ -1465,10 +1512,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const topIn = [...PLAYERS].sort((a, b) => b.tnet - a.tnet)[0];
       const topOut = [...PLAYERS].sort((a, b) => a.tnet - b.tnet)[0];
 
-      const sqPlayers = mySquadIds.map(id => PMAP[String(id)]).filter(Boolean);
-      const sqVal = sqPlayers.reduce((s, p) => s + Number(p.price || 0), 0);
+      const sqPlayers = actIds.map(id => PMAP[String(id)]).filter(Boolean);
+      const calcVal = sqPlayers.reduce((s, p) => s + Number(p.price || 0), 0);
+      const sqVal = (mt && Number(mt.team_value) > 0) ? Number(mt.team_value) : calcVal;
       const sqRise = sqPlayers.filter(p => p.pred_delta > 0 && p.fc_status !== "Near Rise").length;
       const sqFall = sqPlayers.filter(p => p.pred_delta < 0).length;
+      const sqLabel = mt && mt.team_name ? `${mt.team_name} · ` : "";
 
       return `
         <div class="kpi-grid">
@@ -1496,10 +1545,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             </div>
           </div>
           <div class="card kpi-card">
-            <div class="kpi-lbl"><span>MY UCL SQUAD</span></div>
+            <div class="kpi-lbl"><span>MY UCL SQUAD</span>${mt ? `<span style="font-size:9.5px;color:var(--green);">MD${mt.md} LIVE</span>` : ""}</div>
             <div class="kpi-val tabular">${sqPlayers.length}/15 <span style="font-size:14px;font-weight:700;color:var(--muted);">· €${sqVal.toFixed(1)}m</span></div>
             <div class="kpi-sub">
-              ${sqPlayers.length ? `<span class="c-green">▲ ${sqRise} rise</span> · <span class="c-red">▼ ${sqFall} fall</span> alerts` : `Build or load squad in My Team tab`}
+              ${sqPlayers.length ? `${esc(sqLabel)}<span class="c-green">▲ ${sqRise} rise</span> · <span class="c-red">▼ ${sqFall} fall</span>` : `Build or load squad in My Team tab`}
             </div>
           </div>
         </div>
@@ -1511,8 +1560,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return `<th class="sortable ${cls}" data-sort="${col}" data-sort-target="${sortKey}" data-asc-target="${ascKey}">${label}${arrow}</th>`;
     }
 
-    function renderForecastRows(list, ownedSet, limit = 0) {
+    function renderForecastRows(list, ownedSet, limit = 0, pickMap = null) {
       const show = limit > 0 ? list.slice(0, limit) : list;
+      const pMap = pickMap || pickMetaMap();
       let html = "";
       show.forEach(p => {
         const isOwned = ownedSet.has(String(p.id));
@@ -1529,7 +1579,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               <div class="p-cell">
                 ${crestHTML(p.team, p.tId, 22)}
                 <div class="p-meta">
-                  <div class="p-name">${esc(p.name)} ${statusBadgesHTML(p, ownedSet)}</div>
+                  <div class="p-name">${esc(p.name)} ${statusBadgesHTML(p, ownedSet, pMap)}</div>
                   <div class="p-sub">${esc(p.team)} · ${esc(p.pos)} · ${p.mins}' played</div>
                 </div>
               </div>
@@ -1567,7 +1617,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     function renderPriceForecastTab() {
-      const ownedSet = new Set(mySquadIds.map(String));
+      const actIds = activeSquadIds();
+      const ownedSet = new Set(actIds.map(String));
       const teamOpts = Object.keys(TEAMS).sort().map(c =>
         `<option value="${esc(c)}" ${ui.team === c ? "selected" : ""}>${esc(c)}</option>`
       ).join("");
@@ -1636,7 +1687,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             <button type="button" class="pill-btn amber ${ui.dir === "near" ? "active" : ""}" data-dir="near">Near Rise</button>
             <button type="button" class="pill-btn red ${ui.dir === "falls" ? "active" : ""}" data-dir="falls">Likely Falls ▼</button>
             <button type="button" class="pill-btn ${ui.dir === "risk" ? "active" : ""}" data-dir="risk">Fall Risk</button>
-            <button type="button" class="pill-btn ${ui.dir === "squad" ? "active" : ""}" data-dir="squad">My Squad (${mySquadIds.length})</button>
+            <button type="button" class="pill-btn ${ui.dir === "squad" ? "active" : ""}" data-dir="squad">My Squad (${actIds.length})</button>
           </div>
           <div class="ctrl-group">
             <div class="ctrl-group mob-grid-5">
@@ -1696,25 +1747,55 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     function renderMyTeamTab() {
       const mt = DATA.my_team;
       const err = DATA.my_team_error;
-      const ownedSet = new Set(mySquadIds.map(String));
+      const hasGuid = hasLoadedGuidTeam();
+      const pMap = pickMetaMap();
+      const actIds = activeSquadIds();
+      const ownedSet = new Set(actIds.map(String));
 
       let apiStatusBanner = "";
       if (err) {
         apiStatusBanner = `<div class="banner banner-warn">UEFA GUID lookup note: ${esc(err)}</div>`;
-      } else if (mt && mt.ok) {
+      } else if (hasGuid) {
         const fetchedIds = (mt.player_ids || []).map(String).filter(id => Boolean(PMAP[id]));
         apiStatusBanner = `
-          <div class="banner banner-ok" style="justify-content:space-between;flex-wrap:wrap;">
-            <span>Loaded <b>${fetchedIds.length}</b> players from UEFA MD${mt.md} for GUID <code>${esc(mt.guid)}</code>.</span>
-            <button type="button" class="pill-btn green active" id="btn-import-guid">Save into My Squad (${fetchedIds.length})</button>
+          <div class="card mgr-card">
+            <div class="mgr-main">
+              <div class="mgr-name">
+                <span>${esc(mt.team_name || "My UEFA Squad")}</span>
+                <span class="badge b-xi">MD${mt.md} Live</span>
+              </div>
+              <div class="mgr-sub">${mt.username ? `@${esc(mt.username)} · ` : ""}GUID: <code>${esc(mt.guid)}</code></div>
+            </div>
+            <div class="mgr-stats">
+              <div class="mgr-stat"><span class="mgr-stat-k">Overall Rank</span><span class="mgr-stat-v tabular">${fmtNum(mt.ov_rank)}</span></div>
+              <div class="mgr-stat"><span class="mgr-stat-k">Total Pts</span><span class="mgr-stat-v tabular">${fmtNum(mt.ov_points)}</span></div>
+              <div class="mgr-stat"><span class="mgr-stat-k">MD${mt.md} Pts</span><span class="mgr-stat-v tabular">${fmtNum(mt.gd_points)}</span></div>
+              <div class="mgr-stat"><span class="mgr-stat-k">Team Value</span><span class="mgr-stat-v tabular">€${Number(mt.team_value || 0).toFixed(1)}m</span></div>
+              <div class="mgr-stat"><span class="mgr-stat-k">ITB</span><span class="mgr-stat-v tabular c-green">€${Number(mt.team_balance || 0).toFixed(1)}m</span></div>
+              <button type="button" class="pill-btn" id="btn-import-guid" title="Also save copy into browser local builder">Save Locally (${fetchedIds.length})</button>
+            </div>
           </div>
         `;
       }
 
-      const sqPlayers = mySquadIds.map(id => PMAP[String(id)]).filter(Boolean);
+      const sqPlayers = actIds.map(id => PMAP[String(id)]).filter(Boolean);
+      const sqSorted = [...sqPlayers].sort((a, b) => {
+        const pa = pMap[String(a.id)];
+        const pb = pMap[String(b.id)];
+        if (pa && pb) {
+          if (Boolean(pa.is_bench) !== Boolean(pb.is_bench)) return pa.is_bench ? 1 : -1;
+          if ((pa.order || 99) !== (pb.order || 99)) return (pa.order || 99) - (pb.order || 99);
+        }
+        const ord = { GK: 1, DEF: 2, MID: 3, FWD: 4 };
+        return (ord[a.pos] || 9) - (ord[b.pos] || 9) || b.price - a.price;
+      });
+      const sqRowsHtml = renderForecastRows(sqSorted, ownedSet, 0, pMap);
+
+      const builderPlayers = mySquadIds.map(id => PMAP[String(id)]).filter(Boolean);
+      const builderSet = new Set(mySquadIds.map(String));
       const qCounts = { GK: 0, DEF: 0, MID: 0, FWD: 0 };
       const qMax = { GK: 2, DEF: 5, MID: 5, FWD: 3 };
-      sqPlayers.forEach(p => { if (p.pos in qCounts) qCounts[p.pos]++; });
+      builderPlayers.forEach(p => { if (p.pos in qCounts) qCounts[p.pos]++; });
 
       const teamOpts = Object.keys(TEAMS).sort().map(c =>
         `<option value="${esc(c)}" ${ui.pickTeam === c ? "selected" : ""}>${esc(c)}</option>`
@@ -1730,66 +1811,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         return true;
       }).sort((a, b) => (b.sel - a.sel) || (b.sum2 - a.sum2)).slice(0, 60);
 
-      const sqSorted = [...sqPlayers].sort((a, b) => {
-        const ord = { GK: 1, DEF: 2, MID: 3, FWD: 4 };
-        return (ord[a.pos] || 9) - (ord[b.pos] || 9) || b.price - a.price;
-      });
+      const showBuilder = !hasGuid || ui.builderOpen;
 
-      const sqRowsHtml = renderForecastRows(sqSorted, ownedSet, 0);
-
-      return `
-        ${renderKpiBar()}
-        ${apiStatusBanner}
-
-        <div class="card builder-card">
-          <div class="builder-top">
-            <div>
-              <div style="font-size:13.5px;font-weight:800;">Instant 15-Man UCL Squad Builder <span style="font-size:11px;font-weight:600;color:var(--muted);">· Saved automatically in browser</span></div>
-              <div style="font-size:11.4px;color:var(--muted);">Pick your 15 UCL players below (or paste your UEFA GUID above). Selected players are highlighted across every tab.</div>
-            </div>
-            <div class="quota-row">
-              ${["GK", "DEF", "MID", "FWD"].map(pos => `
-                <span class="quota-pill ${qCounts[pos] === qMax[pos] ? "full" : ""}">${pos} ${qCounts[pos]}/${qMax[pos]}</span>
-              `).join("")}
-              <button type="button" class="pill-btn red" id="btn-clear-squad">Clear Squad</button>
-            </div>
-          </div>
-
-          <div class="ctrl-group">
-            <div class="ctrl-group mob-grid-5">
-              ${["ALL", "GK", "DEF", "MID", "FWD"].map(pos => `<button type="button" class="pill-btn ${ui.pickPos === pos ? "active" : ""}" data-ppos="${pos}">${pos === "ALL" ? "All" : pos}</button>`).join("")}
-            </div>
-            <div class="mob-flex-row">
-              <select class="sel" id="pick-team-sel">
-                <option value="ALL">All Clubs</option>
-                ${teamOpts}
-              </select>
-              <input type="text" class="inp inp-search" id="pick-search" placeholder="Add player to squad..." value="${esc(ui.pickSearch)}" />
-            </div>
-          </div>
-
-          <div class="picker-grid">
-            ${pool.map(p => {
-              const inSq = ownedSet.has(String(p.id));
-              const fullSquad = mySquadIds.length >= 15;
-              const fullPos = (qCounts[p.pos] || 0) >= (qMax[p.pos] || 5);
-              const disabled = !inSq && (fullSquad || fullPos);
-              return `
-                <div class="pick-item ${inSq ? "picked" : ""}">
-                  <div style="display:flex;align-items:center;gap:7px;min-width:0;">
-                    ${crestHTML(p.team, p.tId, 18)}
-                    <div style="min-width:0;">
-                      <div style="font-weight:700;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(p.name)}</div>
-                      <div style="font-size:10.6px;color:var(--muted);font-weight:600;">${esc(p.team)} · ${esc(p.pos)} · €${p.price.toFixed(1)}m · ${p.sum2}pts</div>
-                    </div>
-                  </div>
-                  <button type="button" class="pick-btn ${inSq ? "rem" : ""}" data-toggle-sq="${esc(p.id)}" ${disabled ? "disabled" : ""}>${inSq ? "Remove" : "+ Add"}</button>
-                </div>
-              `;
-            }).join("")}
-          </div>
-        </div>
-
+      const squadTableCard = `
         <div class="card tbl-card">
           ${sqRowsHtml ? `
             <div class="tbl-wrap">
@@ -1812,14 +1836,79 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               </table>
             </div>
           ` : `
-            <div class="empty-box">No players in your UCL squad yet — click <b>+ Add</b> above to build your 15-man squad.</div>
+            <div class="empty-box">No players in your UCL squad yet — paste your UEFA GUID above or click <b>+ Add</b> below.</div>
           `}
         </div>
+      `;
+
+      const builderCard = `
+        <div class="card builder-card">
+          <div class="builder-top" ${hasGuid ? `id="toggle-builder" style="cursor:pointer;"` : ""}>
+            <div>
+              <div style="font-size:13.5px;font-weight:800;">
+                ${hasGuid ? "Manual 15-Man Squad Builder (Fallback / Sandbox)" : "Instant 15-Man UCL Squad Builder"}
+                <span style="font-size:11px;font-weight:600;color:var(--muted);">· Saved in browser</span>
+              </div>
+              <div style="font-size:11.4px;color:var(--muted);">
+                ${hasGuid ? (ui.builderOpen ? "Hide manual squad picker ▲" : "Click to edit local fallback squad ▼") : "Pick your 15 UCL players below (or paste your UEFA GUID above). Selected players are highlighted across every tab."}
+              </div>
+            </div>
+            <div class="quota-row">
+              ${["GK", "DEF", "MID", "FWD"].map(pos => `
+                <span class="quota-pill ${qCounts[pos] === qMax[pos] ? "full" : ""}">${pos} ${qCounts[pos]}/${qMax[pos]}</span>
+              `).join("")}
+              ${showBuilder ? `<button type="button" class="pill-btn red" id="btn-clear-squad">Clear Squad</button>` : ""}
+            </div>
+          </div>
+
+          ${showBuilder ? `
+            <div class="ctrl-group">
+              <div class="ctrl-group mob-grid-5">
+                ${["ALL", "GK", "DEF", "MID", "FWD"].map(pos => `<button type="button" class="pill-btn ${ui.pickPos === pos ? "active" : ""}" data-ppos="${pos}">${pos === "ALL" ? "All" : pos}</button>`).join("")}
+              </div>
+              <div class="mob-flex-row">
+                <select class="sel" id="pick-team-sel">
+                  <option value="ALL">All Clubs</option>
+                  ${teamOpts}
+                </select>
+                <input type="text" class="inp inp-search" id="pick-search" placeholder="Add player to squad..." value="${esc(ui.pickSearch)}" />
+              </div>
+            </div>
+
+            <div class="picker-grid">
+              ${pool.map(p => {
+                const inSq = builderSet.has(String(p.id));
+                const fullSquad = mySquadIds.length >= 15;
+                const fullPos = (qCounts[p.pos] || 0) >= (qMax[p.pos] || 5);
+                const disabled = !inSq && (fullSquad || fullPos);
+                return `
+                  <div class="pick-item ${inSq ? "picked" : ""}">
+                    <div style="display:flex;align-items:center;gap:7px;min-width:0;">
+                      ${crestHTML(p.team, p.tId, 18)}
+                      <div style="min-width:0;">
+                        <div style="font-weight:700;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(p.name)}</div>
+                        <div style="font-size:10.6px;color:var(--muted);font-weight:600;">${esc(p.team)} · ${esc(p.pos)} · €${p.price.toFixed(1)}m · ${p.sum2}pts</div>
+                      </div>
+                    </div>
+                    <button type="button" class="pick-btn ${inSq ? "rem" : ""}" data-toggle-sq="${esc(p.id)}" ${disabled ? "disabled" : ""}>${inSq ? "Remove" : "+ Add"}</button>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+          ` : ""}
+        </div>
+      `;
+
+      return `
+        ${renderKpiBar()}
+        ${apiStatusBanner}
+        ${hasGuid ? `${squadTableCard}${builderCard}` : `${builderCard}${squadTableCard}`}
       `;
     }
 
     function renderPriceHistoryTab() {
-      const ownedSet = new Set(mySquadIds.map(String));
+      const ownedSet = new Set(activeSquadIds().map(String));
+      const pMap = pickMetaMap();
       const allEvents = [];
       TRANSITIONS.forEach(tr => {
         (tr.events || []).forEach(ev => {
@@ -1917,7 +2006,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                         <div class="p-cell">
                           ${crestHTML(e.team, e.tId, 20)}
                           <div class="p-meta">
-                            <div class="p-name">${esc(e.name)} ${isOwned ? `<span class="badge b-xi">MY</span>` : ""}</div>
+                            <div class="p-name">${esc(e.name)} ${isOwned ? `<span class="badge b-xi">${pMap[String(e.id)] ? (pMap[String(e.id)].is_bench ? "B" : "XI") : "MY"}</span>` : ""}</div>
                             <div class="p-sub">${esc(e.team)} · ${esc(e.pos)}</div>
                           </div>
                         </div>
@@ -2048,7 +2137,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     function renderTransferActivityTab() {
-      const ownedSet = new Set(mySquadIds.map(String));
+      const ownedSet = new Set(activeSquadIds().map(String));
+      const pMap = pickMetaMap();
       const p1 = PMAP[String(ui.actP1)] || PMAP[topActIds[0]] || PLAYERS[0];
       const p2 = ui.actP2 ? PMAP[String(ui.actP2)] : null;
 
@@ -2142,7 +2232,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                         <div class="p-cell">
                           ${crestHTML(p.team, p.tId, 20)}
                           <div class="p-meta">
-                            <div class="p-name">${esc(p.name)} ${isOwned ? `<span class="badge b-xi">MY</span>` : ""}</div>
+                            <div class="p-name">${esc(p.name)} ${isOwned ? `<span class="badge b-xi">${pMap[String(p.id)] ? (pMap[String(p.id)].is_bench ? "B" : "XI") : "MY"}</span>` : ""}</div>
                             <div class="p-sub">${esc(p.team)} · ${esc(p.pos)}</div>
                           </div>
                         </div>
@@ -2221,6 +2311,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       });
 
       // My Team tab bindings
+      const toggleBuilder = document.getElementById("toggle-builder");
+      if (toggleBuilder) {
+        toggleBuilder.onclick = ev => {
+          if (ev.target && ev.target.closest("#btn-clear-squad")) return;
+          ui.builderOpen = !ui.builderOpen;
+          render();
+        };
+      }
       const btnImport = document.getElementById("btn-import-guid");
       if (btnImport && DATA.my_team && Array.isArray(DATA.my_team.player_ids)) {
         btnImport.onclick = () => {
@@ -2554,14 +2652,24 @@ def main() -> None:
                 st.rerun()
 
         active_guid = _safe_str(st.session_state.get("utr_guid_val"))
-        if active_guid:
-            res = load_ucl_my_team(active_guid)
-            if res.get("ok"):
-                my_team_data = res
-                my_team_err = None
-            else:
-                my_team_data = None
-                my_team_err = res.get("error") or "Could not fetch UEFA squad."
+        if not active_guid:
+            my_team_data = None
+    else:
+        active_guid = _safe_str(st.session_state.get("utr_guid_val"))
+
+    if active_guid:
+        if st.query_params.get("guid") != active_guid:
+            st.query_params["guid"] = active_guid
+        res = load_ucl_my_team(active_guid)
+        if res.get("ok"):
+            my_team_data = res
+            my_team_err = None
+        elif active_tab == "myteam":
+            my_team_data = None
+            my_team_err = res.get("error") or "Could not fetch UEFA squad."
+        else:
+            my_team_data = None
+            my_team_err = None
 
     dl_display = _safe_str(meta.get("next_deadline_kyiv")).replace(" (Kyiv Time)", " Kyiv")
     bundle = {
