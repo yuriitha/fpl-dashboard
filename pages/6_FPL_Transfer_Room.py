@@ -714,24 +714,46 @@ def build_sparkline_map(fine_df: pd.DataFrame, hourly_df: pd.DataFrame) -> dict[
     src = fine_df if not fine_df.empty else hourly_df
     if src.empty or "pcp" not in src.columns:
         return {}
-    df = src[["id", "ts", "pcp"]].copy()
+    cols = ["id", "ts", "pcp"] + (["cost"] if "cost" in src.columns else [])
+    df = src[cols].copy()
     df["ts"] = pd.to_datetime(df["ts"], errors="coerce")
     df = df.dropna(subset=["ts", "id", "pcp"]).sort_values(["id", "ts"])
     if df.empty:
         return {}
     cutoff = df["ts"].max() - pd.Timedelta(hours=24)
     df = df[df["ts"] >= cutoff]
+    has_cost = "cost" in df.columns
     sparks: dict[int, list[list]] = {}
     for pid, grp in df.groupby("id"):
-        pts = [
-            [pd.Timestamp(t).strftime("%d %b %H:%M"), round(float(v), 1)]
-            for t, v in zip(grp["ts"].tolist(), grp["pcp"].tolist())
-            if pd.notna(v) and not math.isinf(float(v))
-        ]
+        ts_list = grp["ts"].tolist()
+        v_list = grp["pcp"].tolist()
+        c_list = grp["cost"].tolist() if has_cost else [None] * len(ts_list)
+
+        pts: list[list] = []
+        last_valid_cost: int | None = None
+        for t, v, c in zip(ts_list, v_list, c_list):
+            if pd.isna(v) or math.isinf(float(v)):
+                continue
+            pc = 0.0
+            if c is not None and pd.notna(c):
+                c_int = int(round(float(c)))
+                if c_int > 0:
+                    if last_valid_cost is not None and c_int != last_valid_cost:
+                        pc = round((c_int - last_valid_cost) / 10.0, 1)
+                    last_valid_cost = c_int
+            lbl = pd.Timestamp(t).strftime("%d %b %H:%M")
+            pts.append([lbl, round(float(v), 1), pc] if pc != 0.0 else [lbl, round(float(v), 1)])
+
         if len(pts) >= 2:
             if len(pts) > 24:
                 step = (len(pts) - 1) / 23.0
-                pts = [pts[int(round(i * step))] for i in range(24)]
+                keep = {int(round(i * step)) for i in range(24)}
+                for b_idx, pt in enumerate(pts):
+                    if len(pt) > 2 and pt[2] != 0:
+                        keep.add(b_idx)
+                        if b_idx > 0:
+                            keep.add(b_idx - 1)
+                pts = [pts[i] for i in sorted(keep)]
             sparks[int(pid)] = pts
     return sparks
 
@@ -1863,56 +1885,106 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return `<img src="https://flagcdn.com/w40/${slug}.png" srcset="https://flagcdn.com/w80/${slug}.png 2x" width="${w}" height="${h}" alt="${title}" title="${title}" style="object-fit:cover;vertical-align:-2px;border-radius:2px;box-shadow:0 0 0 1px rgba(15,23,42,0.12);margin-right:6px;flex-shrink:0;" onerror="this.style.display='none'" />`;
     }
 
+    function parseSparkPts(arr) {
+      return (arr || []).map(pt =>
+        Array.isArray(pt)
+          ? { t: pt[0] || "", v: Number(pt[1]), pc: Number(pt[2] || 0) }
+          : { t: "", v: Number(pt), pc: 0 }
+      );
+    }
+
+    function splitSparkSegments(pts) {
+      const segs = [];
+      let cur = [];
+      pts.forEach((pt, idx) => {
+        if (idx > 0 && pt.pc !== 0 && cur.length > 0) {
+          segs.push(cur);
+          cur = [];
+        }
+        cur.push({ ...pt, idx });
+      });
+      if (cur.length > 0) segs.push(cur);
+      return segs;
+    }
+
     function sparklineSVG(arr, pcp, pid) {
-      if (!arr || arr.length < 2) {
+      const pts = parseSparkPts(arr);
+      if (pts.length < 2) {
         return `<span style="color:var(--muted);font-size:11px;" title="24h trend builds from 10-minute snapshots">—</span>`;
       }
       const w = 48, h = 18, pad = 2;
-      const vals = arr.map(pt => Number(Array.isArray(pt) ? pt[1] : pt));
+      const vals = pts.map(x => x.v);
       const mn = Math.min(...vals), mx = Math.max(...vals);
       const span = mx - mn;
-      const pts = vals.map((v, i) => {
-        const x = pad + (i / (vals.length - 1)) * (w - 2 * pad);
-        const y = span < 0.05 ? h / 2 : (h - pad) - ((v - mn) / span) * (h - 2 * pad);
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-      }).join(" ");
-      const delta = vals[vals.length - 1] - vals[0];
-      const isPos = delta > 0.05 || (Math.abs(delta) <= 0.05 && pcp >= 0);
-      const col = isPos ? "var(--green)" : "var(--red)";
+      const denom = Math.max(1, pts.length - 1);
+      const xOf = idx => pad + (idx / denom) * (w - 2 * pad);
+      const yOf = v => span < 0.05 ? h / 2 : (h - pad) - ((v - mn) / span) * (h - 2 * pad);
+
+      const segs = splitSparkSegments(pts);
+      const shapes = segs.map((seg, sIdx) => {
+        const isLastSeg = sIdx === segs.length - 1;
+        const d = seg[seg.length - 1].v - seg[0].v;
+        const isPos = d > 0.05 || (Math.abs(d) <= 0.05 && (isLastSeg ? pcp >= 0 : seg[0].v >= 0));
+        const col = isPos ? "var(--green)" : "var(--red)";
+        const opAttr = isLastSeg ? "" : ` stroke-opacity="0.38"`;
+        if (seg.length === 1) {
+          const cx = xOf(seg[0].idx).toFixed(1), cy = yOf(seg[0].v).toFixed(1);
+          return `<circle cx="${cx}" cy="${cy}" r="1.6" fill="${col}"${isLastSeg ? "" : ` fill-opacity="0.38"`} />`;
+        }
+        const poly = seg.map(pt => `${xOf(pt.idx).toFixed(1)},${yOf(pt.v).toFixed(1)}`).join(" ");
+        return `<polyline fill="none" stroke="${col}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"${opAttr} points="${poly}" />`;
+      }).join("");
+
       return `<span class="spark-hit" data-spid="${pid}"><svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="display:block;">
-        <polyline fill="none" stroke="${col}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" points="${pts}" />
+        ${shapes}
       </svg></span>`;
     }
 
     function buildSparkPopoverHTML(p) {
-      const arr = p.spark || [];
-      if (arr.length < 2) return "";
-      const pts = arr.map(pt => Array.isArray(pt) ? { t: pt[0], v: Number(pt[1]) } : { t: "", v: Number(pt) });
-      const vals = pts.map(x => x.v);
-      const first = vals[0], last = vals[vals.length - 1];
+      const pts = parseSparkPts(p.spark || []);
+      if (pts.length < 2) return "";
+      let lastBreakIdx = -1;
+      for (let i = pts.length - 1; i > 0; i--) {
+        if (pts[i].pc !== 0) { lastBreakIdx = i; break; }
+      }
+      const hasBreak = lastBreakIdx > 0;
+      const activePts = hasBreak ? pts.slice(lastBreakIdx) : pts;
+      const activeVals = activePts.map(x => x.v);
+      const first = activeVals[0], last = activeVals[activeVals.length - 1];
       const delta = last - first;
-      const mn = Math.min(...vals), mx = Math.max(...vals);
+      const mn = Math.min(...activeVals), mx = Math.max(...activeVals);
       const col = (delta > 0.05 || (Math.abs(delta) <= 0.05 && p.pcp >= 0)) ? "var(--green)" : "var(--red)";
+
       const w = 172, h = 48, pad = 5;
       const span = mx - mn;
-      const coords = vals.map((v, i) => {
-        const x = pad + (i / (vals.length - 1)) * (w - 2 * pad);
+      const denom = Math.max(1, activePts.length - 1);
+      const coords = activeVals.map((v, i) => {
+        const x = activePts.length === 1 ? w / 2 : pad + (i / denom) * (w - 2 * pad);
         const y = span < 0.05 ? h / 2 : (h - pad) - ((v - mn) / span) * (h - 2 * pad);
         return [x, y];
       });
-      const poly = coords.map(c => `${c[0].toFixed(1)},${c[1].toFixed(1)}`).join(" ");
+      const polyHtml = coords.length >= 2
+        ? `<polyline fill="none" stroke="${col}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" points="${coords.map(c => `${c[0].toFixed(1)},${c[1].toFixed(1)}`).join(" ")}" />`
+        : "";
       const lastC = coords[coords.length - 1];
       const firstC = coords[0];
       const dCls = delta > 0.05 ? "c-green" : (delta < -0.05 ? "c-red" : "c-muted");
-      const timeRange = (pts[0].t && pts[pts.length - 1].t) ? `${esc(pts[0].t)} → ${esc(pts[pts.length - 1].t)}` : "";
+      const timeRange = (activePts[0].t && activePts[activePts.length - 1].t)
+        ? (activePts.length === 1 ? esc(activePts[0].t) : `${esc(activePts[0].t)} → ${esc(activePts[activePts.length - 1].t)}`)
+        : "";
+      const pcVal = hasBreak ? pts[lastBreakIdx].pc : 0;
+      const pcBadge = hasBreak
+        ? `<span class="badge ${pcVal > 0 ? "b-xi" : "b-inj"}" style="margin-left:4px;">${pcVal > 0 ? "+£" : "-£"}${Math.abs(pcVal).toFixed(1)}m</span>`
+        : "";
+
       return `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
-          <b>${esc(p.name)} (${esc(p.team)})</b>
+          <span><b>${esc(p.name)}</b> <span style="color:var(--muted);font-weight:600;">(${esc(p.team)})</span>${pcBadge}</span>
           <span class="tabular ${dCls}" style="font-weight:800;">${fmtSignedPct(delta, 1)}</span>
         </div>
-        ${timeRange ? `<div style="font-size:10.5px;color:var(--muted);margin-bottom:5px;">${timeRange}</div>` : ""}
+        ${timeRange ? `<div style="font-size:10.5px;color:var(--muted);margin-bottom:5px;">${hasBreak ? "Since price change: " : ""}${timeRange}</div>` : ""}
         <svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="display:block;margin-bottom:5px;background:var(--card-2);border-radius:6px;">
-          <polyline fill="none" stroke="${col}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" points="${poly}" />
+          ${polyHtml}
           <circle cx="${firstC[0].toFixed(1)}" cy="${firstC[1].toFixed(1)}" r="2.3" fill="var(--muted)" />
           <circle cx="${lastC[0].toFixed(1)}" cy="${lastC[1].toFixed(1)}" r="2.8" fill="${col}" />
         </svg>
