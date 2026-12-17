@@ -1631,8 +1631,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     const CMP_COLORS = [
-      "#0284c7", "#d97706", "#7c3aed", "#059669", "#e11d48",
-      "#0891b2", "#ca8a04", "#9333ea", "#16a34a", "#dc2626"
+      "#0284c7", "#ea580c", "#16a34a", "#dc2626", "#7c3aed",
+      "#db2777", "#0d9488", "#ca8a04", "#8b5a2b", "#64748b"
     ];
 
     let hasSavedActPlayers = false;
