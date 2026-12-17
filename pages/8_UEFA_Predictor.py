@@ -2120,7 +2120,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const pct = a.popDetails[scoreKey];
         return `<span class="badge badge-pop">👥 Popular${pct != null ? " " + pct + "%" : ""}</span>`;
       }
-      return `<span class="badge badge-underdog">✨ ${compact ? "Underdog" : "Underdog Bonus"}</span>`;
+      return `<span class="badge badge-underdog">Underdog</span>`;
     }
 
     const POP_ICON_SVG = `<svg width="9" height="9" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5.5 7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Zm5 1a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM1 13.5c0-2 2-3.5 4.5-3.5s4.5 1.5 4.5 3.5V14H1v-.5Zm10.2.5H15v-.5c0-1.5-1.4-2.7-3.3-2.9.6.7 1 1.6 1 2.9v.5Z"/></svg>`;
@@ -2655,7 +2655,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             </div>
             <div>
               <b style="color:var(--text);">All Possible Match Point Totals (UEFA Predictor):</b><br/>
-              • <b>+3</b> for correct result (1 / X / 2), <b>+2</b> for exact home goals, <b>+2</b> for exact away goals, <b>+3</b> for exact goal difference, <b>+5</b> Underdog Bonus for exact score outside Popular.<br/>
+              • <b>+3</b> for correct result (1 / X / 2), <b>+2</b> for exact home goals, <b>+2</b> for exact away goals, <b>+3</b> for exact goal difference, <b>+5</b> Underdog for exact score outside Popular.<br/>
               • Only possible totals: <b>0, 2, 3, 5, 6, 10, 15</b> (or doubled <b>0, 4, 6, 10, 12, 20, 30</b> with Booster 2×).
             </div>
           </div>
@@ -2733,7 +2733,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   ${crestHTML(am.home_logo, am.home_short, true)}
                   <div class="hero-center">
                     <div class="hero-title">${am.home_team} (${Number(am.xg_home).toFixed(2)}) vs ${am.away_team} (${Number(am.xg_away).toFixed(2)})</div>
-                    <div class="hero-sub"><span class="desk-inline">Kickoff: </span><b>${formatKyivTime(am)}<span class="desk-inline"> Kyiv</span></b> · <span class="desk-inline">Clean Sheet: </span><span class="mob-inline">CS: </span>${am.home_short} <b>${mp.cs_home}%</b> / ${am.away_short} <b>${mp.cs_away}%</b></div>
+                    <div class="hero-sub"><span class="desk-inline">Clean Sheet: </span><span class="mob-inline">CS: </span>${am.home_short} <b>${mp.cs_home}%</b> / ${am.away_short} <b>${mp.cs_away}%</b></div>
                   </div>
                   ${crestHTML(am.away_logo, am.away_short, true)}
                 </div>
@@ -2856,10 +2856,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             <!-- Extra Match Question / Bonus Prediction -->
             ${renderExtraPredictions(am, cellKey, multView)}
 
-            <!-- UEFA Popular Picks vs Underdog Bonus -->
+            <!-- UEFA Popular Picks vs Underdog -->
             <div class="card detail-box pop-box">
               <div class="pop-head">
-                <span class="pop-title">Popular Picks vs Underdog Bonus</span>
+                <span class="pop-title">Popular Picks vs Underdog</span>
                 <span class="pop-sub">
                   ${aa.pops.has(cellKey)
                     ? `<span class="desk-inline">Selected score </span><b>${cellKey}</b> in Popular → <b>10 pts</b> (no +5)`
