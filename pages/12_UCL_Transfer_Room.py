@@ -1647,7 +1647,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               ui.actPlayers = s.actPlayers.map(String).filter(id => Boolean(PMAP[id])).slice(0, 10);
               hasSavedActPlayers = ui.actPlayers.length > 0;
             } else if (k === "actMode") {
-              if (s.actMode === "hourly" || s.actMode === "cumulative" || (s.actMode === "fine15" && (actFine15.ts || []).length >= 2)) {
+              if (Number(s.actModeVer || 0) >= 2 && (s.actMode === "hourly" || s.actMode === "cumulative" || (s.actMode === "fine15" && (actFine15.ts || []).length >= 2))) {
                 ui.actMode = s.actMode;
               }
             } else if (k in s && k !== "isLight" && k !== "themeSig" && k !== "lastChartW" && s[k] !== undefined) {
@@ -1660,7 +1660,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     function saveUi() {
       try {
-        const copy = { ...ui };
+        const copy = { ...ui, actModeVer: 2 };
         delete copy.isLight;
         delete copy.themeSig;
         window.sessionStorage.setItem(UI_KEY, JSON.stringify(copy));
@@ -2716,7 +2716,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               <div class="act-ctrl-bar">
                 <div class="ctrl-group mob-grid-3">
                   <button type="button" class="pill-btn ${ui.actMode === "fine15" ? "active" : ""}" data-amode="fine15">15m Flow</button>
-                  <button type="button" class="pill-btn ${ui.actMode === "hourly" ? "active" : ""}" data-amode="hourly">Hourly Flow</button>
+                  <button type="button" class="pill-btn ${ui.actMode === "hourly" ? "active" : ""}" data-amode="hourly">1h Flow</button>
                   <button type="button" class="pill-btn ${ui.actMode === "cumulative" ? "active" : ""}" data-amode="cumulative">Cumulative<span class="hide-sm"> / Net</span></button>
                 </div>
                 <span class="act-spacer" style="width:2px;"></span>
