@@ -1518,7 +1518,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       histAsc: false,
       // Transfer activity (matching FPL Transfer Room)
       actPlayers: [],
-      actMode: (window.innerWidth > 640 && (actFine15.ts || []).length >= 2) ? "fine15" : "hourly",
+      actMode: (actFine15.ts || []).length >= 2 ? "fine15" : "hourly",
       actWindow: (actHourly.ts || []).length <= 30 ? 24 : 168,
       actWin15: 24,
       leadTab: "in24",

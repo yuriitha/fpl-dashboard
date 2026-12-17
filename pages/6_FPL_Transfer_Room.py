@@ -1630,7 +1630,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       histSearch: "",
       // Transfer activity
       actPlayers: [],
-      actMode: (window.innerWidth > 640 && (actFine15.ts || []).length >= 2) ? "fine15" : "hourly",
+      actMode: (actFine15.ts || []).length >= 2 ? "fine15" : "hourly",
       actWindow: (actHourly.ts || []).length <= 30 ? 24 : 168,
       actWin15: 24,        // 6 | 12 | 24 | 48 (hours)
       leadTab: "in24",     // in24 | out24 | netIn | netOut
