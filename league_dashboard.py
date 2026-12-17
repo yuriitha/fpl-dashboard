@@ -516,6 +516,8 @@ def build_bundle(
     df_hist_cal: pd.DataFrame | None = None,
 ) -> dict:
     df_pl = df_all[df_all["league"] == league_name].copy()
+    if "is_cross_tier" in df_pl.columns:
+        df_pl = df_pl[~df_pl["is_cross_tier"].fillna(False).astype(bool)].copy()
     df_pl["match_date"] = pd.to_datetime(df_pl["match_date"])
     seasons = sorted([s for s in df_pl["season"].dropna().unique() if str(s) != "2009/10"])
     current_season = seasons[-1] if seasons else None
