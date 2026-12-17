@@ -1,3 +1,4 @@
+import html as html_mod
 import importlib
 import json
 import math
@@ -381,6 +382,74 @@ def _inject_page_chrome_css() -> None:
             align-items: center !important;
             justify-content: center !important;
         }
+        .st-key-utr_search_results {
+            background: var(--tr-card) !important;
+            border: 1px solid var(--tr-border) !important;
+            border-radius: 12px !important;
+            padding: 10px 14px !important;
+            margin-top: -2px !important;
+            margin-bottom: 10px !important;
+            box-shadow: var(--tr-shadow) !important;
+        }
+        .st-key-utr_search_results [data-testid="stVerticalBlock"] {
+            gap: 0.32rem !important;
+        }
+        .st-key-utr_search_results [data-testid="stHorizontalBlock"] {
+            align-items: center !important;
+            gap: 0.5rem !important;
+            padding: 4px 6px !important;
+            border-radius: 8px !important;
+            background: var(--tr-card-2) !important;
+            border: 1px solid var(--tr-border) !important;
+        }
+        .utr-sr-hdr {
+            font-size: 11.8px;
+            font-weight: 700;
+            color: var(--tr-muted);
+            margin-bottom: 2px;
+        }
+        .utr-sr-row {
+            display: flex;
+            flex-direction: column;
+            gap: 1px;
+            line-height: 1.25;
+        }
+        .utr-sr-name {
+            font-size: 13px;
+            font-weight: 800;
+            color: var(--tr-text);
+        }
+        .utr-sr-meta {
+            font-size: 11.3px;
+            color: var(--tr-muted);
+        }
+        .st-key-utr_search_results button {
+            min-height: 30px !important;
+            height: 30px !important;
+            border-radius: 8px !important;
+            padding: 0 12px !important;
+            font-size: 12px !important;
+            font-weight: 700 !important;
+            box-shadow: none !important;
+            background: var(--tr-primary) !important;
+            color: var(--tr-primary-fg) !important;
+            border: 1px solid var(--tr-primary) !important;
+        }
+        .st-key-utr_search_results button p {
+            color: var(--tr-primary-fg) !important;
+            font-size: 12px !important;
+            font-weight: 700 !important;
+            margin: 0 !important;
+            line-height: 1.2 !important;
+        }
+        .st-key-utr_search_results button[kind="secondary"] {
+            background: var(--tr-card-2) !important;
+            color: var(--tr-muted) !important;
+            border: 1px solid var(--tr-border) !important;
+        }
+        .st-key-utr_search_results button[kind="secondary"] p {
+            color: var(--tr-muted) !important;
+        }
         @media (max-width: 640px) {
             .fpl-unified-nav {
                 padding: 7px 10px;
@@ -653,6 +722,25 @@ def load_ucl_my_team(guid_or_url: str) -> dict:
         return {"ok": False, "error": str(e)}
 
 
+def search_ucl_managers(query: str, limit: int = 12) -> dict:
+    q = str(query or "").strip()
+    if len(q) < 2:
+        return {"results": [], "total_indexed": 0, "error": "Enter at least 2 characters to search."}
+    try:
+        r = requests.get(
+            f"{API_BASE}/ucl_managers_search",
+            params={"q": q, "limit": int(limit)},
+            timeout=12,
+        )
+        if r.ok:
+            data = r.json()
+            if isinstance(data, dict):
+                return data
+        return {"results": [], "total_indexed": 0, "error": f"Search HTTP {r.status_code}"}
+    except Exception as e:
+        return {"results": [], "total_indexed": 0, "error": str(e)}
+
+
 def build_players_payload(df_players: pd.DataFrame, ph_data: dict) -> list[dict]:
     fc_root = (ph_data or {}).get("forecast_next_md") or {}
     fc_players = fc_root.get("players") or {}
@@ -717,7 +805,10 @@ def build_players_payload(df_players: pd.DataFrame, ph_data: dict) -> list[dict]
             "price_hist": fc.get("price_history") or [price],
             "sel": _safe_float(pq.get("Selected"), 0.0, 1),
             "t1k": _safe_float(pq.get("Top 1K"), 0.0, 1),
+            "t2_5k": _safe_float(pq.get("Top 2.5K"), 0.0, 1),
             "t5k": _safe_float(pq.get("Top 5K"), 0.0, 1),
+            "t10k": _safe_float(pq.get("Top 10K"), 0.0, 1),
+            "t50k": _safe_float(pq.get("Top 50K"), 0.0, 1),
             "cap": _safe_float(pq.get("Captain"), 0.0, 2),
             "mins": _safe_int(pq.get("Mins"), 0),
             "g": _safe_int(pq.get("G"), 0),
@@ -1497,6 +1588,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       pos: "ALL",
       team: "ALL",
       minSel: 0,
+      benchTier: "t5k", // t1k | t2_5k | t5k | t10k | t50k
       search: "",
       sortCol: "sum2",
       sortAsc: false,
@@ -1526,6 +1618,17 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       actTeam: "ALL",
       lastChartW: 0,
     };
+
+    const BENCH_TIERS = [
+      ["t1k", "Top 1K"],
+      ["t2_5k", "Top 2.5K"],
+      ["t5k", "Top 5K"],
+      ["t10k", "Top 10K"],
+      ["t50k", "Top 50K"],
+    ];
+    function benchTierMeta() {
+      return BENCH_TIERS.find(([k]) => k === ui.benchTier) || ["t5k", "Top 5K"];
+    }
 
     const CMP_COLORS = [
       "#0284c7", "#d97706", "#7c3aed", "#059669", "#e11d48",
@@ -1878,7 +1981,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             <td class="num tabular hide-md ${p.out24 > 0 ? "c-red" : "c-muted"}">${p.out24 > 0 ? "-" : ""}${fmtNum(p.out24)}</td>
             <td class="num tabular hide-md ${n24Cls}" style="font-weight:700;">${fmtSignedInt(p.net24)}</td>
             <td class="num tabular hide-md">${p.sel.toFixed(1)}%</td>
-            <td class="num tabular hide-md">${p.t5k.toFixed(1)}%</td>
+            <td class="num tabular hide-md">${Number(p[benchTierMeta()[0]] || 0).toFixed(1)}%</td>
           </tr>
         `;
         if (ui.expandedId === String(p.id)) {
@@ -1891,7 +1994,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   <div class="det-item"><span class="det-k">Matchday Points History</span><span class="det-v tabular">${mdHist || "—"}</span></div>
                   <div class="det-item"><span class="det-k">Stats (G / A / PPM)</span><span class="det-v tabular">${p.g}G / ${p.a}A · ${p.ppm.toFixed(1)} pts/MD</span></div>
                   <div class="det-item"><span class="det-k">MD${CUR_MD} Transfers (In / Out)</span><span class="det-v tabular">+${fmtNum(p.tin)} / -${fmtNum(p.tout)}</span></div>
-                  <div class="det-item"><span class="det-k">Ownership (All / T5k / T1k / C%)</span><span class="det-v tabular">${p.sel.toFixed(1)}% / ${p.t5k.toFixed(1)}% / ${p.t1k.toFixed(1)}% / ${p.cap.toFixed(2)}%</span></div>
+                  <div class="det-item"><span class="det-k">Ownership (All / 50K / 10K / 5K / 2.5K / 1K / C%)</span><span class="det-v tabular">${p.sel.toFixed(1)}% / ${p.t50k.toFixed(1)}% / ${p.t10k.toFixed(1)}% / ${p.t5k.toFixed(1)}% / ${p.t2_5k.toFixed(1)}% / ${p.t1k.toFixed(1)}% / ${p.cap.toFixed(2)}%</span></div>
                   ${p.injury ? `<div class="det-item"><span class="det-k">Injury / Status</span><span class="det-v c-red">${esc(p.injury)}${p.expected_ret ? " · " + esc(p.expected_ret) : ""}</span></div>` : ""}
                 </div>
               </td>
@@ -1990,6 +2093,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 <option value="5" ${ui.minSel === 5 ? "selected" : ""}>≥ 5% Own</option>
                 <option value="10" ${ui.minSel === 10 ? "selected" : ""}>≥ 10% Own</option>
               </select>
+              <select class="sel" id="bench-sel" title="Rank Benchmark Sample">
+                ${BENCH_TIERS.map(([k, lbl]) => `<option value="${k}" ${ui.benchTier === k ? "selected" : ""}>${lbl}</option>`).join("")}
+              </select>
               <input type="text" class="inp inp-search" id="pc-search" placeholder="Search player or club..." value="${esc(ui.search)}" />
             </div>
           </div>
@@ -2010,7 +2116,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   ${thSort("out24", "Out 24", "num hide-md")}
                   ${thSort("net24", "Net 24", "num hide-md")}
                   ${thSort("sel", "Sel %", "num hide-md")}
-                  ${thSort("t5k", "Top 5K", "num hide-md")}
+                  ${thSort(benchTierMeta()[0], benchTierMeta()[1], "num hide-md")}
                 </tr>
               </thead>
               <tbody>
@@ -2117,7 +2223,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                     <th class="num hide-md">Out 24</th>
                     <th class="num hide-md">Net 24</th>
                     <th class="num hide-md">Sel %</th>
-                    <th class="num hide-md">Top 5K</th>
+                    <th class="num hide-md">${benchTierMeta()[1]}</th>
                   </tr>
                 </thead>
                 <tbody>${sqRowsHtml}</tbody>
@@ -2192,17 +2298,17 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         <div class="card guid-help">
           <div class="guid-help-hdr" id="toggle-guid-help">
             <div style="font-size:12.2px;font-weight:700;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <span>How to find your UEFA Fantasy GUID / Team Link</span>
-              <span class="badge b-xi">World Leaderboard trick</span>
+              <span>How to find your UEFA Fantasy team (Search or GUID)</span>
+              <span class="badge b-xi">Team Search · Mobile Friendly</span>
             </div>
             <span style="font-size:11.4px;font-weight:700;color:var(--primary);">${showGuidHelp ? "Hide ▲" : "Show ▼"}</span>
           </div>
           ${showGuidHelp ? `
             <div class="guid-help-steps">
               <div style="display:flex;flex-direction:column;gap:4px;min-width:260px;flex:1;">
-                <div>1. Open <b>UEFA Fantasy → Leagues / World Leaderboard</b> and click your team name.</div>
-                <div>2. Copy the browser URL — it looks like: <code>.../uclfantasy/team/&lt;GUID&gt;/.../Worldleaderboard?typeId=...</code></div>
-                <div>3. Paste either the <b>full link</b> or just the <b>36-char GUID</b> into the box above and click <b>Load Squad</b> (GUID is extracted automatically).</div>
+                <div>1. <b>Easiest (Desktop &amp; Mobile):</b> Type your <b>Team Name</b> or <b>Account Name</b> into the search box above and click <b>Search / Load</b> — pick your squad from the indexed UEFA managers list.</div>
+                <div>2. <b>Or paste GUID / Link:</b> On desktop UEFA Fantasy → <b>Leagues / World Leaderboard</b>, click your team name and copy the URL (<code>.../uclfantasy/team/&lt;GUID&gt;/...</code>).</div>
+                <div>3. Paste either the full link, the 36-char GUID, or your team name above — your squad syncs automatically.</div>
               </div>
               <a class="ext-link-btn" href="https://gaming.uefa.com/en/uclfantasy/leagues" target="_blank" rel="noopener noreferrer">Open UEFA Leagues ↗</a>
             </div>
@@ -2583,7 +2689,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           <td class="ctr hide-sm tabular" style="font-weight:800;">${p.sum2}</td>
           <td class="ctr hide-md">${fcPillHTML(p)}</td>
           <td class="num tabular hide-md">${p.sel.toFixed(1)}%</td>
-          <td class="num tabular hide-md">${p.t5k.toFixed(1)}%</td>
+          <td class="num tabular hide-md">${Number(p[benchTierMeta()[0]] || 0).toFixed(1)}%</td>
           <td class="num tabular hide-md">+${fmtNum(p.tin)} / -${fmtNum(p.tout)}</td>
         </tr>
       `; }).join("");
@@ -2682,7 +2788,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   <th class="ctr hide-sm">2-MD Sum</th>
                   <th class="ctr hide-md">MD${NEXT_MD} Forecast</th>
                   <th class="num hide-md">Sel %</th>
-                  <th class="num hide-md">Top 5K</th>
+                  <th class="num hide-md">${benchTierMeta()[1]}</th>
                   <th class="num hide-md">MD In / Out</th>
                 </tr>
               </thead>
@@ -2711,6 +2817,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       if (teamSel) teamSel.onchange = () => { ui.team = teamSel.value; render(); };
       const ownSel = document.getElementById("own-sel");
       if (ownSel) ownSel.onchange = () => { ui.minSel = Number(ownSel.value || 0); render(); };
+      const benchSel = document.getElementById("bench-sel");
+      if (benchSel) benchSel.onchange = () => {
+        const nextTier = benchSel.value || "t5k";
+        if (BENCH_TIERS.some(([k]) => k === ui.sortCol)) ui.sortCol = nextTier;
+        ui.benchTier = nextTier;
+        render();
+      };
       const pcSearch = document.getElementById("pc-search");
       if (pcSearch) {
         pcSearch.oninput = () => {
@@ -3161,6 +3274,8 @@ def main() -> None:
     if active_tab == "myteam":
         if st.session_state.pop("utr_guid_clear_pending", False):
             st.session_state["utr_guid_input"] = ""
+        elif "utr_guid_set_pending" in st.session_state:
+            st.session_state["utr_guid_input"] = _safe_str(st.session_state.pop("utr_guid_set_pending"))
         elif "utr_guid_input" not in st.session_state:
             st.session_state["utr_guid_input"] = st.session_state["utr_guid_val"]
 
@@ -3169,19 +3284,20 @@ def main() -> None:
                 f_col1, f_col2, f_col3 = st.columns([2.3, 0.85, 0.75], vertical_alignment="center")
                 with f_col1:
                     st.text_input(
-                        "UEFA GUID or Team URL",
-                        placeholder="Paste UEFA World Leaderboard team URL or 36-char GUID",
+                        "Team / Account Name or UEFA GUID",
+                        placeholder="Search by Team Name, Account Name, or paste UEFA GUID / link",
                         label_visibility="collapsed",
                         key="utr_guid_input",
                     )
                 with f_col2:
-                    load_clicked = st.form_submit_button("Load Squad", type="primary", width="stretch")
+                    load_clicked = st.form_submit_button("Search / Load", type="primary", width="stretch")
                 with f_col3:
                     clear_clicked = st.form_submit_button("Clear", width="stretch")
 
         if clear_clicked:
             st.session_state["utr_guid_val"] = ""
             st.session_state["utr_guid_err"] = None
+            st.session_state["utr_mgr_results"] = []
             st.session_state["utr_guid_clear_pending"] = True
             if "guid" in st.query_params:
                 del st.query_params["guid"]
@@ -3192,16 +3308,77 @@ def main() -> None:
             if extracted:
                 st.session_state["utr_guid_val"] = extracted
                 st.session_state["utr_guid_err"] = None
+                st.session_state["utr_mgr_results"] = []
                 st.query_params["guid"] = extracted
                 st.rerun()
-            elif raw_inp:
-                st.session_state["utr_guid_val"] = ""
-                st.session_state["utr_guid_err"] = "Could not find a 36-char UEFA GUID in your link or input. Paste your World Leaderboard team URL or GUID."
-                st.rerun()
+            elif len(raw_inp) >= 2:
+                s_res = search_ucl_managers(raw_inp, limit=12)
+                matches = s_res.get("results") or []
+                if len(matches) == 1:
+                    chosen_guid = _safe_str(matches[0].get("guid"))
+                    st.session_state["utr_guid_val"] = chosen_guid
+                    st.session_state["utr_guid_err"] = None
+                    st.session_state["utr_mgr_results"] = []
+                    st.query_params["guid"] = chosen_guid
+                    st.rerun()
+                elif len(matches) > 1:
+                    st.session_state["utr_mgr_results"] = matches
+                    st.session_state["utr_mgr_total"] = _safe_int(s_res.get("total_indexed"), 0)
+                    st.session_state["utr_guid_err"] = None
+                    st.rerun()
+                else:
+                    st.session_state["utr_mgr_results"] = []
+                    st.session_state["utr_guid_err"] = (
+                        s_res.get("error")
+                        or f'No indexed UEFA teams found matching "{raw_inp}". Try another Team / Account Name or paste your UEFA GUID / link.'
+                    )
+                    st.rerun()
             else:
-                st.session_state["utr_guid_val"] = ""
-                st.session_state["utr_guid_err"] = "Paste a UEFA World Leaderboard team URL or 36-char GUID, or use the Squad Builder below."
+                st.session_state["utr_mgr_results"] = []
+                st.session_state["utr_guid_err"] = "Enter at least 2 characters of your Team / Account Name, or paste your UEFA GUID / link."
                 st.rerun()
+
+        mgr_results = st.session_state.get("utr_mgr_results") or []
+        if mgr_results:
+            total_idx = _safe_int(st.session_state.get("utr_mgr_total"), 0)
+            idx_note = f" · {total_idx:,} indexed" if total_idx > 0 else ""
+            with st.container(key="utr_search_results"):
+                hdr_c1, hdr_c2 = st.columns([4.5, 0.7], vertical_alignment="center")
+                with hdr_c1:
+                    st.markdown(
+                        f'<div class="utr-sr-hdr">Select your UEFA Fantasy team ({len(mgr_results)} matches{idx_note})</div>',
+                        unsafe_allow_html=True,
+                    )
+                with hdr_c2:
+                    if st.button("Close", key="utr_sr_close_btn", type="secondary", width="stretch"):
+                        st.session_state["utr_mgr_results"] = []
+                        st.rerun()
+                for idx, m in enumerate(mgr_results):
+                    m_guid = _safe_str(m.get("guid"))
+                    m_team = _safe_str(m.get("team_name") or "UEFA Squad")
+                    m_acc = _safe_str(m.get("full_name"))
+                    m_pts = _safe_int(m.get("overall_points"), 0)
+                    w_rk = _safe_int(m.get("world_rank"), 0)
+                    est_rk = _safe_int(m.get("est_rank"), 0)
+                    rk_str = f"World #{w_rk:,}" if w_rk > 0 else (f"Est. #{est_rk:,}" if est_rk > 0 else "Unranked")
+                    acc_str = f"@{html_mod.escape(m_acc)} · " if m_acc else ""
+                    r_c1, r_c2 = st.columns([4.5, 0.7], vertical_alignment="center")
+                    with r_c1:
+                        st.markdown(
+                            f'<div class="utr-sr-row">'
+                            f'<span class="utr-sr-name">{html_mod.escape(m_team)}</span>'
+                            f'<span class="utr-sr-meta">{acc_str}{rk_str} · {m_pts:,} pts</span>'
+                            f'</div>',
+                            unsafe_allow_html=True,
+                        )
+                    with r_c2:
+                        if st.button("Load", key=f"utr_pick_mgr_{idx}_{m_guid[:8]}", type="primary", width="stretch"):
+                            st.session_state["utr_guid_val"] = m_guid
+                            st.session_state["utr_guid_err"] = None
+                            st.session_state["utr_mgr_results"] = []
+                            st.session_state["utr_guid_set_pending"] = m_guid
+                            st.query_params["guid"] = m_guid
+                            st.rerun()
 
         active_guid = _safe_str(st.session_state.get("utr_guid_val"))
         if not active_guid:
