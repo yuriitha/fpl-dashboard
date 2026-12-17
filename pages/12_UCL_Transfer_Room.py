@@ -530,28 +530,106 @@ def load_ucl_price_history() -> dict:
     return {"current_md": 7, "algorithm_summary": {}, "transitions": [], "forecast_next_md": {"players": {}, "summary": {}}}
 
 
-@st.cache_data(ttl=300)
-def load_ucl_transfers_history() -> dict:
+@st.cache_data(ttl=180)
+def load_ucl_transfers_14d_df() -> pd.DataFrame:
     try:
-        r = requests.get(f"{API_BASE}/ucl_transfers_history", timeout=12)
-        if r.ok:
-            return r.json()
+        df = pd.read_parquet(f"{API_BASE}/ucl_transfers_history_14d")
+        if df is not None:
+            return df
     except Exception:
         pass
-    return {"timestamps": [], "md": None, "total_snapshots": 0, "top_ids": [], "series": {}}
+    local_p = os.path.join(LOCAL_STREAMLIT_DIR, "ucl_transfers_history_14d.parquet")
+    if os.path.exists(local_p):
+        try:
+            return pd.read_parquet(local_p)
+        except Exception:
+            pass
+    return pd.DataFrame(columns=["ts", "id", "tin", "tout"])
 
 
-@st.cache_data(ttl=300)
-def load_ucl_player_series(player_id: str) -> dict | None:
-    if not player_id:
-        return None
+@st.cache_data(ttl=180)
+def load_ucl_transfers_fine_df() -> pd.DataFrame:
     try:
-        r = requests.get(f"{API_BASE}/ucl_transfers_player/{player_id}", timeout=10)
-        if r.ok:
-            return r.json()
+        df = pd.read_parquet(f"{API_BASE}/ucl_transfers_history_fine")
+        if df is not None:
+            return df
     except Exception:
         pass
-    return None
+    local_p = os.path.join(LOCAL_STREAMLIT_DIR, "ucl_transfers_history_fine.parquet")
+    if os.path.exists(local_p):
+        try:
+            return pd.read_parquet(local_p)
+        except Exception:
+            pass
+    return pd.DataFrame(columns=["ts", "id", "tin", "tout"])
+
+
+@st.cache_data(ttl=180)
+def build_ucl_activity_series(hourly_df: pd.DataFrame, fine_df: pd.DataFrame) -> dict:
+    # 1) Hourly up to 14d series
+    hourly_out = {"ts": [], "series": {}}
+    if not hourly_df.empty:
+        df = hourly_df[["ts", "id", "tin", "tout"]].copy()
+        df["ts"] = pd.to_datetime(df["ts"], errors="coerce")
+        df = df.dropna(subset=["ts", "id"]).sort_values(["id", "ts"])
+        if not df.empty:
+            ts_unique = sorted(df["ts"].unique())
+            ts_idx_map = {t: i for i, t in enumerate(ts_unique)}
+            ts_labels = [pd.Timestamp(t).strftime("%Y-%m-%dT%H:%M") for t in ts_unique]
+            df["in_hr"] = df.groupby("id")["tin"].diff().fillna(0).clip(lower=0).astype(int)
+            df["out_hr"] = df.groupby("id")["tout"].diff().fillna(0).clip(lower=0).astype(int)
+            df["ts_i"] = df["ts"].map(ts_idx_map).astype(int)
+
+            h_series: dict[str, list[list[int]]] = {}
+            for pid, grp in df.groupby("id"):
+                active = grp[(grp["in_hr"] > 0) | (grp["out_hr"] > 0)]
+                if not active.empty:
+                    h_series[str(int(pid))] = [
+                        [int(r.ts_i), int(r.in_hr), int(r.out_hr)]
+                        for r in active.itertuples(index=False)
+                    ]
+            hourly_out = {"ts": ts_labels, "series": h_series}
+
+    # 2) Exact 15-minute marks (:00, :15, :30, :45) up to 72h
+    fine_out = {"ts": [], "series": {}}
+    if not fine_df.empty:
+        fdf = fine_df[["ts", "id", "tin", "tout"]].copy()
+        fdf["ts"] = pd.to_datetime(fdf["ts"], errors="coerce")
+        fdf = fdf.dropna(subset=["ts", "id"]).sort_values(["id", "ts"])
+        if not fdf.empty:
+            t_max = fdf["ts"].max()
+            fdf = fdf[fdf["ts"] >= t_max - pd.Timedelta(hours=72)].copy()
+            fdf["ts_15"] = fdf["ts"].dt.floor("15min")
+            fdf = fdf.sort_values(["id", "ts"]).drop_duplicates(subset=["id", "ts_15"], keep="first")
+            ts_totals = fdf.groupby("ts_15")["tin"].sum().sort_index()
+            if len(ts_totals) >= 2:
+                keep_mask = [True] + [
+                    bool(ts_totals.iloc[i] != ts_totals.iloc[i - 1])
+                    for i in range(1, len(ts_totals))
+                ]
+                kept_ts = list(ts_totals.index[keep_mask])
+                if len(kept_ts) >= 2:
+                    fdf = fdf[fdf["ts_15"].isin(kept_ts)].sort_values(["id", "ts_15"]).copy()
+                    fdf["in_15"] = fdf.groupby("id")["tin"].diff().fillna(0).clip(lower=0).astype(int)
+                    fdf["out_15"] = fdf.groupby("id")["tout"].diff().fillna(0).clip(lower=0).astype(int)
+                    base_ts = kept_ts[0]
+                    update_ts = kept_ts[1:]
+                    ts_idx_15 = {t: i for i, t in enumerate(update_ts)}
+                    f_labels = [pd.Timestamp(t).strftime("%Y-%m-%dT%H:%M") for t in update_ts]
+                    fdf = fdf[fdf["ts_15"] > base_ts].copy()
+                    fdf["ts_i"] = fdf["ts_15"].map(ts_idx_15).astype(int)
+
+                    f_series: dict[str, list[list[int]]] = {}
+                    for pid, grp in fdf.groupby("id"):
+                        active = grp[(grp["in_15"] > 0) | (grp["out_15"] > 0)]
+                        if not active.empty:
+                            f_series[str(int(pid))] = [
+                                [int(r.ts_i), int(r.in_15), int(r.out_15)]
+                                for r in active.itertuples(index=False)
+                            ]
+                    fine_out = {"ts": f_labels, "series": f_series}
+
+    return {"hourly": hourly_out, "fine15": fine_out}
 
 
 def _extract_ucl_guid(raw: str) -> str:
@@ -1196,37 +1274,144 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .pick-btn.rem { background: var(--red-soft); color: var(--red); border-color: rgba(220,38,38,0.28); }
   .pick-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
-  /* Activity SVG */
-  .act-card { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
-  .act-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-  .act-svg-wrap { position: relative; width: 100%; }
-  .act-tip {
+  .section-hdr {
+    padding: 8px 12px;
+    font-size: 11.4px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    background: var(--card-2);
+    border-bottom: 1px solid var(--border);
+    border-radius: 11px 11px 0 0;
+  }
+
+  /* Transfer Activity chart matching FPL Transfer Room */
+  .chart-card { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+  .chart-head { display: flex; flex-direction: column; gap: 8px; }
+  .act-top-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    width: 100%;
+  }
+  .act-ctrl-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .act-combo {
+    position: relative;
+    flex: 0 1 265px;
+    min-width: 210px;
+  }
+  .act-combo-inp { width: 100%; padding-right: 26px; }
+  .act-combo-inp:focus { border-color: var(--primary); }
+  .act-combo-arrow {
+    position: absolute;
+    right: 9px;
+    top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+    color: var(--muted);
+    font-size: 10px;
+  }
+  .act-combo-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    min-width: 255px;
+    max-height: 270px;
+    overflow-y: auto;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: 0 10px 26px rgba(15, 23, 42, 0.16);
+    padding: 4px;
+    z-index: 60;
+    display: none;
+  }
+  .act-combo-opt {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 7px;
+    cursor: pointer;
+    font-size: 12px;
+  }
+  .act-combo-opt:hover, .act-combo-opt.hi { background: var(--card-2); }
+  .act-combo-left {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+  }
+  .act-combo-name {
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .act-combo-sub {
+    font-size: 10.5px;
+    color: var(--muted);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding-top: 7px;
+    border-top: 1px dashed var(--border);
+  }
+  .cmp-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+  }
+  .cmp-dot { width: 8px; height: 8px; border-radius: 999px; display: inline-block; }
+  .cmp-x {
+    cursor: pointer;
+    opacity: 0.7;
+    font-weight: 900;
+    border: none;
+    background: none;
+    color: inherit;
+    font-size: 13px;
+    line-height: 1;
+  }
+  .cmp-x:hover { opacity: 1; }
+  .svg-wrap { position: relative; width: 100%; }
+  .act-svg { width: 100%; height: auto; display: block; }
+  .chart-tip {
     position: absolute;
     pointer-events: none;
     background: var(--card);
     border: 1px solid var(--border);
-    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.16);
-    border-radius: 9px;
-    padding: 8px 10px;
-    font-size: 11.4px;
-    z-index: 50;
-    display: none;
-    min-width: 175px;
-  }
-  .act-legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
+    box-shadow: var(--shadow);
+    border-radius: 8px;
+    padding: 7px 10px;
     font-size: 11.5px;
-    font-weight: 700;
-    color: var(--muted);
-  }
-  .leg-dot {
-    width: 9px;
-    height: 9px;
-    border-radius: 999px;
-    display: inline-block;
-    margin-right: 5px;
+    z-index: 20;
+    display: none;
+    min-width: 165px;
   }
 
   @media (max-width: 900px) {
@@ -1242,13 +1427,15 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .kpi-sub { font-size: 10.5px; }
     .toolbar { padding: 8px 9px; gap: 7px; }
     .ctrl-group { width: 100%; }
+    .mob-grid-3 { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 4px !important; width: 100%; }
+    .mob-grid-4 { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 4px !important; width: 100%; }
     .mob-grid-5 {
       display: grid !important;
       grid-template-columns: repeat(5, minmax(0, 1fr));
       gap: 4px !important;
       width: 100%;
     }
-    .mob-grid-5 .pill-btn {
+    .mob-grid-3 .pill-btn, .mob-grid-4 .pill-btn, .mob-grid-5 .pill-btn {
       width: 100%;
       padding: 0 3px;
       height: 27px;
@@ -1260,6 +1447,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       min-width: 0;
       width: 100%;
     }
+    .chart-card { padding: 10px; gap: 10px; }
+    .chart-head { gap: 7px; }
+    .act-top-bar { flex-direction: column; align-items: stretch; gap: 6px; }
+    .act-combo { flex: 1 1 auto; width: 100%; max-width: 100%; min-width: 0; }
+    .act-combo-menu { min-width: 100%; }
+    .chip-row { width: 100%; padding-top: 6px; }
+    .act-ctrl-bar { width: 100%; flex-direction: column; align-items: stretch; gap: 6px; }
+    .act-spacer { display: none; }
     .picker-grid { grid-template-columns: 1fr; }
     .hide-md { display: none !important; }
     .hide-sm { display: none !important; }
@@ -1281,8 +1476,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     const FC_META = PH.forecast_next_md || {};
     const FC_SUMMARY = FC_META.summary || {};
     const ALGO = PH.algorithm_summary || {};
-    const ACT = DATA.activity || { timestamps: [], series: {}, top_ids: [] };
-    const EXTRA_SERIES = DATA.extra_series || {};
+    const actRoot = DATA.activity || {};
+    const actHourly = actRoot.hourly || { ts: [], series: {} };
+    const actFine15 = actRoot.fine15 || { ts: [], series: {} };
 
     const CUR_MD = Number(DATA.current_md || PH.current_md || 7);
     const NEXT_MD = Number(FC_META.to_md || (CUR_MD + 1));
@@ -1320,15 +1516,23 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       histSearch: "",
       histSort: "delta",
       histAsc: false,
-      // Transfer activity
-      actP1: "",
-      actP2: "",
-      actMetric: "net", // inout | net
+      // Transfer activity (matching FPL Transfer Room)
+      actPlayers: [],
+      actMode: (window.innerWidth > 640 && (actFine15.ts || []).length >= 2) ? "fine15" : "hourly",
+      actWindow: (actHourly.ts || []).length <= 30 ? 24 : 168,
+      actWin15: 24,
+      leadTab: "in24",
       actSearch: "",
       actTeam: "ALL",
-      actSort: "in24",
-      actAsc: false,
+      lastChartW: 0,
     };
+
+    const CMP_COLORS = [
+      "#0284c7", "#d97706", "#7c3aed", "#059669", "#e11d48",
+      "#0891b2", "#ca8a04", "#9333ea", "#16a34a", "#dc2626"
+    ];
+
+    let hasSavedActPlayers = false;
 
     try {
       const rawUi = window.sessionStorage.getItem(UI_KEY);
@@ -1336,7 +1540,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const s = JSON.parse(rawUi);
         if (s && typeof s === "object") {
           Object.keys(ui).forEach(k => {
-            if (k in s && k !== "isLight" && k !== "themeSig" && s[k] !== undefined) {
+            if (k === "actPlayers" && Array.isArray(s.actPlayers)) {
+              ui.actPlayers = s.actPlayers.map(String).filter(id => Boolean(PMAP[id])).slice(0, 10);
+              hasSavedActPlayers = ui.actPlayers.length > 0;
+            } else if (k === "actMode") {
+              if (s.actMode === "hourly" || s.actMode === "cumulative" || (s.actMode === "fine15" && (actFine15.ts || []).length >= 2)) {
+                ui.actMode = s.actMode;
+              }
+            } else if (k in s && k !== "isLight" && k !== "themeSig" && k !== "lastChartW" && s[k] !== undefined) {
               ui[k] = s[k];
             }
           });
@@ -1390,12 +1601,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return map;
     }
 
-    // Auto-pick top transferred players for Transfer Activity defaults
-    const topActIds = (ACT.top_ids || []).map(String).filter(id => Boolean(PMAP[id]));
-    if (!ui.actP1 || !PMAP[ui.actP1]) {
-      ui.actP1 = topActIds[0] || (PLAYERS[0] ? String(PLAYERS[0].id) : "");
+    // Auto-pick top transferred player for Transfer Activity default
+    if (!hasSavedActPlayers && !ui.actPlayers.length && PLAYERS.length > 0) {
+      const topDefault = [...PLAYERS].sort((a, b) => (b.in24 + b.out24) - (a.in24 + a.out24))[0];
+      if (topDefault) ui.actPlayers = [String(topDefault.id)];
     }
-    if (ui.actP2 && !PMAP[ui.actP2]) ui.actP2 = "";
 
     function esc(s) {
       return String(s ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
@@ -2129,229 +2339,354 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       `;
     }
 
-    function getSeriesForPlayer(pid) {
-      const idStr = String(pid);
-      const s = (ACT.series || {})[idStr] || EXTRA_SERIES[idStr];
-      if (!s) return null;
-      const ts = ACT.timestamps || [];
-      const arrIn = s.in || [];
-      const arrOut = s.out || [];
-      const len = Math.min(ts.length, arrIn.length, arrOut.length);
-      if (len < 2) return null;
+    function expandPlayerWindow(pid) {
+      const isFine = ui.actMode === "fine15";
+      const src = isFine ? actFine15 : actHourly;
+      const ts = src.ts || [];
+      const n = ts.length;
+      if (n === 0) return [];
+      const binsCount = isFine ? (ui.actWin15 * 4) : ui.actWindow;
+      const startIdx = Math.max(0, n - binsCount);
       const pts = [];
-      for (let i = 0; i < len; i++) {
-        pts.push({
-          t: ts[i],
-          in: Number(arrIn[i] || 0),
-          out: Number(arrOut[i] || 0),
-          net: Number(arrIn[i] || 0) - Number(arrOut[i] || 0),
-        });
+      for (let i = startIdx; i < n; i++) {
+        pts.push({ idx: i, label: ts[i], inH: 0, outH: 0, netH: 0 });
+      }
+      const sparse = (src.series || {})[String(pid)] || [];
+      for (const [ti, inv, outv] of sparse) {
+        if (ti >= startIdx && ti < n) {
+          const p = pts[ti - startIdx];
+          p.inH = inv;
+          p.outH = outv;
+          p.netH = inv - outv;
+        }
+      }
+      let cIn = 0, cOut = 0;
+      for (const p of pts) {
+        cIn += p.inH;
+        cOut += p.outH;
+        p.cumIn = cIn;
+        p.cumOut = cOut;
+        p.cumNet = cIn - cOut;
       }
       return pts;
     }
 
-    function buildActivityChartSVG(p1, p2) {
-      const pts1 = p1 ? getSeriesForPlayer(p1.id) : null;
-      const pts2 = p2 ? getSeriesForPlayer(p2.id) : null;
-      if (!pts1 || pts1.length < 2) {
-        return `<div class="empty-box">Select any top-transferred player below to view 26-hour transfer velocity (${ACT.total_snapshots || 0} snapshots).</div>`;
+    function fmtAxisLabel(iso) {
+      if (!iso) return "";
+      const [d, hm] = iso.split("T");
+      return `${d.slice(5)} ${hm}`;
+    }
+
+    function buildActivityChartSVG(selectedIds) {
+      const isFine = ui.actMode === "fine15";
+      const isHourly = ui.actMode === "hourly";
+      const isFlow = isFine || isHourly;
+      const src = isFine ? actFine15 : actHourly;
+      if ((src.ts || []).length < 2 || selectedIds.length === 0) {
+        return `<div class="empty-box">Collecting snapshots — check back after the next update.</div>`;
       }
 
-      const W = Math.max(300, ((document.getElementById("app") && document.getElementById("app").clientWidth) || window.innerWidth || 960) - 34);
-      const H = W < 620 ? 225 : 275;
-      const padL = 50, padR = 14, padT = 16, padB = 28;
-      const cw = W - padL - padR;
-      const ch = H - padT - padB;
-      const len = pts1.length;
+      const seriesList = selectedIds.map(pid => ({
+        pid,
+        player: PMAP[String(pid)],
+        pts: expandPlayerWindow(pid),
+      }));
+      const len = seriesList[0].pts.length;
+      if (len === 0) return `<div class="empty-box">No transfer points in this window.</div>`;
 
-      let seriesList = [];
-      if (p2 && pts2) {
-        seriesList = [
-          { label: `${p1.name} (Net)`, color: "#0284c7", vals: pts1.map(x => x.net), pts: pts1 },
-          { label: `${p2.name} (Net)`, color: "#d97706", vals: pts2.map(x => x.net), pts: pts2 },
-        ];
-      } else if (ui.actMetric === "inout") {
-        seriesList = [
-          { label: `${p1.name} In`, color: "#059669", vals: pts1.map(x => x.in), pts: pts1 },
-          { label: `${p1.name} Out`, color: "#dc2626", vals: pts1.map(x => x.out), pts: pts1 },
-        ];
+      const appEl = document.getElementById("app");
+      const rawW = (appEl && appEl.clientWidth) ? appEl.clientWidth : (window.innerWidth || 920);
+      const W = Math.max(300, Math.min(1480, Math.round(rawW - 30)));
+      const single = seriesList.length === 1;
+      const isMobChart = W <= 560;
+      const H = isMobChart ? (single ? 290 : 465) : (single ? 380 : 485);
+      const pad = { l: isMobChart ? 42 : 52, r: 12, t: 18, b: 30 };
+      const cw = W - pad.l - pad.r;
+      const ch = H - pad.t - pad.b;
+      ui.lastChartW = W;
+
+      let minY = 0, maxY = 10;
+      if (single) {
+        for (const pt of seriesList[0].pts) {
+          if (isFlow) {
+            maxY = Math.max(maxY, pt.inH);
+            minY = Math.min(minY, -pt.outH);
+          } else {
+            maxY = Math.max(maxY, pt.cumIn, pt.cumNet);
+            minY = Math.min(minY, -pt.cumOut, pt.cumNet);
+          }
+        }
       } else {
-        seriesList = [
-          { label: `${p1.name} Net (In − Out)`, color: "#0284c7", vals: pts1.map(x => x.net), pts: pts1 },
-        ];
+        for (const s of seriesList) {
+          for (const pt of s.pts) {
+            const v = isFlow ? pt.netH : pt.cumNet;
+            maxY = Math.max(maxY, v);
+            minY = Math.min(minY, v);
+          }
+        }
       }
+      if (maxY === minY) { maxY += 10; minY -= 10; }
+      const rangeY = maxY - minY;
+      maxY += rangeY * 0.08;
+      if (minY < 0) minY -= rangeY * 0.08;
+      const totalSpan = maxY - minY || 1;
+      const yOf = val => pad.t + ((maxY - val) / totalSpan) * ch;
+      const xOf = idx => pad.l + (len === 1 ? cw / 2 : (idx / (len - 1)) * cw);
+      const yZero = yOf(0);
 
-      const allVals = seriesList.flatMap(s => s.vals);
-      let mn = Math.min(...allVals), mx = Math.max(...allVals);
-      if (mn === mx) { mn -= 10; mx += 10; }
-      const padV = (mx - mn) * 0.08;
-      mn -= padV;
-      mx += padV;
-      const span = mx - mn || 1;
-      const xAt = i => padL + (i / (len - 1)) * cw;
-      const yAt = v => padT + ch - ((v - mn) / span) * ch;
-
+      const gridTicks = single ? 5 : 7;
+      const fontSz = isMobChart ? 10.5 : 11.5;
       let gridHtml = "";
-      for (let k = 0; k <= 4; k++) {
-        const v = mn + (span * k) / 4;
-        const y = yAt(v);
-        const lbl = Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(Math.round(v));
-        gridHtml += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="var(--border)" stroke-dasharray="3,3" />`;
-        gridHtml += `<text x="${padL - 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="var(--muted)" font-size="10.2" font-weight="600">${lbl}</text>`;
+      for (let g = 0; g <= gridTicks; g++) {
+        const val = minY + (g / gridTicks) * (maxY - minY);
+        const y = yOf(val);
+        gridHtml += `<line x1="${pad.l}" y1="${y.toFixed(1)}" x2="${W - pad.r}" y2="${y.toFixed(1)}" stroke="var(--border)" stroke-dasharray="3,3" />`;
+        const lbl = Math.abs(val) >= 1000 ? `${(val / 1000).toFixed(1)}k` : Math.round(val);
+        gridHtml += `<text x="${pad.l - 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="var(--text)" fill-opacity="0.72" font-size="${fontSz}" font-weight="600">${lbl}</text>`;
+      }
+      gridHtml += `<line x1="${pad.l}" y1="${yZero.toFixed(1)}" x2="${W - pad.r}" y2="${yZero.toFixed(1)}" stroke="var(--muted)" stroke-opacity="0.45" />`;
+
+      const xDesired = isMobChart ? 3 : 6;
+      const xStep = Math.max(1, Math.floor(len / xDesired));
+      for (let i = 0; i < len; i += xStep) {
+        const x = xOf(i);
+        gridHtml += `<text x="${x.toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="var(--text)" fill-opacity="0.72" font-size="${fontSz}" font-weight="600">${fmtAxisLabel(seriesList[0].pts[i].label)}</text>`;
       }
 
-      let xLbls = "";
-      const ticks = W < 620 ? [0, Math.floor((len - 1) / 2), len - 1] : [0, Math.floor((len - 1) / 3), Math.floor(2 * (len - 1) / 3), len - 1];
-      ticks.forEach((ti, idx) => {
-        const rawT = String(pts1[ti].t || "");
-        const shortT = rawT.slice(5, 16).replace("T", " ");
-        const anchor = idx === 0 ? "start" : (idx === ticks.length - 1 ? "end" : "middle");
-        xLbls += `<text x="${xAt(ti).toFixed(1)}" y="${H - 7}" text-anchor="${anchor}" fill="var(--muted)" font-size="10.2" font-weight="600">${esc(shortT)}</text>`;
-      });
+      let bodyHtml = "";
+      if (single && isFlow) {
+        const pts = seriesList[0].pts;
+        const barW = Math.max(2, Math.min(16, (cw / len) * 0.65));
+        for (let i = 0; i < len; i++) {
+          const x = xOf(i) - barW / 2;
+          const pt = pts[i];
+          if (pt.inH > 0) {
+            const yTop = yOf(pt.inH);
+            bodyHtml += `<rect x="${x.toFixed(1)}" y="${yTop.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(1, yZero - yTop).toFixed(1)}" rx="1.2" fill="var(--green)" fill-opacity="0.72" />`;
+          }
+          if (pt.outH > 0) {
+            const yBot = yOf(-pt.outH);
+            bodyHtml += `<rect x="${x.toFixed(1)}" y="${yZero.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(1, yBot - yZero).toFixed(1)}" rx="1.2" fill="var(--red)" fill-opacity="0.72" />`;
+          }
+        }
+        const netPath = pts.map((pt, i) => `${xOf(i).toFixed(1)},${yOf(pt.netH).toFixed(1)}`).join(" ");
+        bodyHtml += `<polyline fill="none" stroke="var(--text)" stroke-width="1.35" vector-effect="non-scaling-stroke" stroke-opacity="0.85" points="${netPath}" />`;
+      } else if (single && !isFlow) {
+        const pts = seriesList[0].pts;
+        const inPath = pts.map((pt, i) => `${xOf(i).toFixed(1)},${yOf(pt.cumIn).toFixed(1)}`).join(" ");
+        const outPath = pts.map((pt, i) => `${xOf(i).toFixed(1)},${yOf(-pt.cumOut).toFixed(1)}`).join(" ");
+        const netPath = pts.map((pt, i) => `${xOf(i).toFixed(1)},${yOf(pt.cumNet).toFixed(1)}`).join(" ");
+        bodyHtml += `<polyline fill="none" stroke="var(--green)" stroke-width="1.4" vector-effect="non-scaling-stroke" points="${inPath}" />`;
+        bodyHtml += `<polyline fill="none" stroke="var(--red)" stroke-width="1.4" vector-effect="non-scaling-stroke" points="${outPath}" />`;
+        bodyHtml += `<polyline fill="none" stroke="var(--primary)" stroke-width="1.6" vector-effect="non-scaling-stroke" points="${netPath}" />`;
+      } else {
+        seriesList.forEach((s, si) => {
+          const col = CMP_COLORS[si % CMP_COLORS.length];
+          const poly = s.pts.map((pt, i) => `${xOf(i).toFixed(1)},${yOf(isFlow ? pt.netH : pt.cumNet).toFixed(1)}`).join(" ");
+          bodyHtml += `<polyline fill="none" stroke="${col}" stroke-width="1.4" vector-effect="non-scaling-stroke" points="${poly}" />`;
+        });
+      }
 
-      const pathsHtml = seriesList.map(s => {
-        const d = s.vals.map((v, i) => `${i === 0 ? "M" : "L"}${xAt(i).toFixed(1)},${yAt(v).toFixed(1)}`).join(" ");
-        return `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />`;
-      }).join("");
+      let hoverHtml = `<line id="act-xhair" x1="-10" y1="${pad.t}" x2="-10" y2="${H - pad.b}" stroke="var(--primary)" stroke-width="1" stroke-dasharray="3,3" style="display:none;" />`;
+      const sliceW = cw / len;
+      for (let i = 0; i < len; i++) {
+        const rx = Math.max(pad.l, xOf(i) - sliceW / 2);
+        hoverHtml += `<rect class="act-hit" data-i="${i}" x="${rx.toFixed(1)}" y="${pad.t}" width="${sliceW.toFixed(1)}" height="${ch}" fill="transparent" />`;
+      }
 
-      const colW = cw / len;
-      const hitsHtml = pts1.map((_, i) => {
-        const hx = Math.max(padL, xAt(i) - colW / 2);
-        return `<rect class="act-hit" data-i="${i}" x="${hx.toFixed(1)}" y="${padT}" width="${colW.toFixed(1)}" height="${ch}" fill="transparent" />`;
-      }).join("");
-
-      const legendHtml = seriesList.map(s => `<span><i class="leg-dot" style="background:${s.color};"></i>${esc(s.label)}</span>`).join("");
+      const unitLbl = isFine ? "15m" : "hr";
+      let legendHtml = "";
+      if (single && isFlow) {
+        legendHtml = `<span style="color:var(--green);font-weight:700;">■ In / ${unitLbl}</span> &nbsp; <span style="color:var(--red);font-weight:700;">■ Out / ${unitLbl}</span> &nbsp; <span style="color:var(--text);font-weight:700;">— Net / ${unitLbl}</span>`;
+      } else if (single && !isFlow) {
+        legendHtml = `<span style="color:var(--green);font-weight:700;">— Cum. In</span> &nbsp; <span style="color:var(--red);font-weight:700;">— Cum. Out</span> &nbsp; <span style="color:var(--primary);font-weight:700;">— Cum. Net</span>`;
+      } else {
+        const netLbl = isFine ? "Net/15m" : (isHourly ? "Net/hr" : "Cum. Net");
+        legendHtml = seriesList.map((s, si) =>
+          `<span style="color:${CMP_COLORS[si % CMP_COLORS.length]};font-weight:700;">— ${esc(s.player ? s.player.name : s.pid)} (${netLbl})</span>`
+        ).join(" &nbsp; ");
+      }
 
       return `
-        <div class="act-legend">${legendHtml}</div>
-        <div class="act-svg-wrap" id="act-svg-wrap" data-padl="${padL}" data-padr="${padR}" data-w="${W}">
-          <svg width="100%" viewBox="0 0 ${W} ${H}" style="display:block;overflow:visible;">
+        <div style="font-size:11.5px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+          <div>${legendHtml}</div>
+          <div style="color:var(--muted);">Hover chart for exact interval numbers</div>
+        </div>
+        <div class="svg-wrap" id="act-svg-wrap" data-w="${W}" data-padl="${pad.l}" data-padr="${pad.r}">
+          <svg class="act-svg" viewBox="0 0 ${W} ${H}">
             ${gridHtml}
-            ${xLbls}
-            <line id="act-xhair" x1="0" y1="${padT}" x2="0" y2="${padT + ch}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3,3" style="display:none;" />
-            ${pathsHtml}
-            ${hitsHtml}
+            ${bodyHtml}
+            ${hoverHtml}
           </svg>
-          <div class="act-tip" id="act-tip"></div>
+          <div class="chart-tip" id="act-tip"></div>
         </div>
       `;
     }
 
     function renderTransferActivityTab() {
-      const ownedSet = new Set(activeSquadIds().map(String));
-      const pMap = pickMetaMap();
-      const p1 = PMAP[String(ui.actP1)] || PMAP[topActIds[0]] || PLAYERS[0];
-      const p2 = ui.actP2 ? PMAP[String(ui.actP2)] : null;
+      const selIds = ui.actPlayers.filter(id => PMAP[String(id)]);
+      const primary = selIds.length ? PMAP[String(selIds[0])] : null;
+      const primaryPts = primary ? expandPlayerWindow(primary.id) : [];
+      const peakIn = primaryPts.reduce((mx, pt) => Math.max(mx, pt.inH), 0);
+      const peakOut = primaryPts.reduce((mx, pt) => Math.max(mx, pt.outH), 0);
+      const isFine = ui.actMode === "fine15";
 
-      const trackedPlayers = topActIds.map(id => PMAP[id]).filter(Boolean);
-      const pOpts = trackedPlayers.map(p =>
-        `<option value="${esc(p.id)}" ${p1 && String(p1.id) === String(p.id) ? "selected" : ""}>${esc(p.name)} (${esc(p.team)} · ${fmtNum(p.tin + p.tout)})</option>`
-      ).join("");
-      const p2Opts = `<option value="">Compare player (optional)...</option>` + trackedPlayers.map(p =>
-        `<option value="${esc(p.id)}" ${p2 && String(p2.id) === String(p.id) ? "selected" : ""}>${esc(p.name)} (${esc(p.team)})</option>`
-      ).join("");
+      const chipsHtml = selIds.map((pid, idx) => {
+        const p = PMAP[String(pid)];
+        return `
+          <span class="cmp-chip">
+            <span class="cmp-dot" style="background:${CMP_COLORS[idx % CMP_COLORS.length]};"></span>
+            ${crestHTML(p.team, p.tId, 16)}
+            <span>${esc(p.name)}</span>
+            ${selIds.length > 1 ? `<button type="button" class="cmp-x" data-rm-pid="${esc(pid)}" title="Remove">×</button>` : ""}
+          </span>
+        `;
+      }).join("");
 
       const teamOpts = Object.keys(TEAMS).sort().map(c =>
         `<option value="${esc(c)}" ${ui.actTeam === c ? "selected" : ""}>${esc(c)}</option>`
       ).join("");
 
-      const list = PLAYERS.filter(p => {
+      let leaders = PLAYERS.filter(p => {
         if (ui.actTeam !== "ALL" && p.team !== ui.actTeam) return false;
         if (ui.actSearch) {
           const q = ui.actSearch.toLowerCase();
-          if (!p.name.toLowerCase().includes(q) && !p.team.toLowerCase().includes(q)) return false;
+          if (!p.name.toLowerCase().includes(q) && !p.full.toLowerCase().includes(q) && !p.team.toLowerCase().includes(q)) return false;
         }
         return true;
-      }).sort((a, b) => {
-        if (ui.actSort === "name") return ui.actAsc ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name);
-        const va = Number(a[ui.actSort] || 0);
-        const vb = Number(b[ui.actSort] || 0);
-        return ui.actAsc ? va - vb : vb - va;
-      }).slice(0, 100);
+      });
+      if (ui.leadTab === "in24") leaders.sort((a, b) => b.in24 - a.in24);
+      else if (ui.leadTab === "out24") leaders.sort((a, b) => b.out24 - a.out24);
+      else if (ui.leadTab === "netIn") leaders.sort((a, b) => b.net24 - a.net24);
+      else leaders.sort((a, b) => a.net24 - b.net24);
+
+      const ownedSet = new Set(activeSquadIds().map(String));
+      const pMap = pickMetaMap();
+      const leaderRows = leaders.slice(0, 40).map((p, i) => {
+        const pidStr = String(p.id);
+        const isOwned = ownedSet.has(pidStr);
+        return `
+        <tr class="p-row ${isOwned ? "owned-row" : ""}" data-act-pid="${esc(pidStr)}" title="Click to add to chart">
+          <td class="ctr tabular" style="color:var(--muted);font-weight:700;">${i + 1}</td>
+          <td>
+            <div class="p-cell">
+              ${crestHTML(p.team, p.tId, 20)}
+              <div class="p-meta">
+                <div class="p-name">${esc(p.name)} ${selIds.includes(pidStr) ? `<span class="badge b-cap">Chart</span>` : ""}${statusBadgesHTML(p, ownedSet, pMap)}</div>
+                <div class="p-sub">${esc(p.team)} · ${esc(p.pos)} · €${p.price.toFixed(1)}m</div>
+              </div>
+            </div>
+          </td>
+          <td class="num tabular c-green" style="font-weight:700;">+${fmtNum(p.in24)}</td>
+          <td class="num tabular c-red" style="font-weight:700;">-${fmtNum(p.out24)}</td>
+          <td class="num tabular ${p.net24 >= 0 ? "c-green" : "c-red"}" style="font-weight:800;">${fmtSignedInt(p.net24)}</td>
+          <td class="ctr hide-sm tabular" style="font-weight:800;">${p.sum2}</td>
+          <td class="ctr hide-md">${fcPillHTML(p)}</td>
+          <td class="num tabular hide-md">${p.sel.toFixed(1)}%</td>
+          <td class="num tabular hide-md">${p.t5k.toFixed(1)}%</td>
+          <td class="num tabular hide-md">+${fmtNum(p.tin)} / -${fmtNum(p.tout)}</td>
+        </tr>
+      `; }).join("");
+
+      const winButtons = isFine
+        ? [[6,"6h"],[12,"12h"],[24,"24h"],[48,"48h"]].map(([hrs, lbl]) =>
+            `<button type="button" class="pill-btn ${ui.actWin15 === hrs ? "active" : ""}" data-awin15="${hrs}">${lbl}</button>`
+          ).join("")
+        : [[24,"24h"],[72,"3d"],[168,"7d"],[336,"14d"]].map(([hrs, lbl]) =>
+            `<button type="button" class="pill-btn ${ui.actWindow === hrs ? "active" : ""}" data-awin="${hrs}">${lbl}</button>`
+          ).join("");
 
       return `
-        ${renderKpiBar()}
-
-        <div class="card act-card">
-          <div class="act-top">
-            <div>
-              <div style="font-size:13.5px;font-weight:800;">MD${CUR_MD} Live Transfer Activity · 26h Window</div>
-              <div style="font-size:11.2px;color:var(--muted);">${ACT.total_snapshots || 0} server snapshots · Remember UCL prices move by 2-MD points rather than transfers</div>
+        <div class="card chart-card" id="act-chart-anchor">
+          <div class="chart-head">
+            <div class="act-top-bar">
+              <div class="act-combo" id="act-combo">
+                <input type="text" class="inp act-combo-inp" id="act-add-input" autocomplete="off"
+                       placeholder="${selIds.length < 10 ? `+ Compare (${selIds.length}/10) · Search...` : "Max 10 players"}"
+                       ${selIds.length >= 10 ? "disabled" : ""} />
+                <span class="act-combo-arrow">▾</span>
+                <div class="act-combo-menu" id="act-combo-menu"></div>
+              </div>
+              <div class="act-ctrl-bar">
+                <div class="ctrl-group mob-grid-3">
+                  <button type="button" class="pill-btn ${ui.actMode === "fine15" ? "active" : ""}" data-amode="fine15">15m Flow</button>
+                  <button type="button" class="pill-btn ${ui.actMode === "hourly" ? "active" : ""}" data-amode="hourly">Hourly Flow</button>
+                  <button type="button" class="pill-btn ${ui.actMode === "cumulative" ? "active" : ""}" data-amode="cumulative">Cumulative<span class="hide-sm"> / Net</span></button>
+                </div>
+                <span class="act-spacer" style="width:2px;"></span>
+                <div class="ctrl-group mob-grid-4">
+                  ${winButtons}
+                </div>
+              </div>
             </div>
-            <div class="ctrl-group">
-              <select class="sel" id="act-p1-sel">${pOpts}</select>
-              <select class="sel" id="act-p2-sel">${p2Opts}</select>
-              ${!p2 ? `
-                <button type="button" class="pill-btn ${ui.actMetric === "net" ? "active" : ""}" data-ametric="net">Net</button>
-                <button type="button" class="pill-btn ${ui.actMetric === "inout" ? "active" : ""}" data-ametric="inout">In vs Out</button>
-              ` : ""}
+            <div class="chip-row">
+              ${chipsHtml}
             </div>
           </div>
-          ${buildActivityChartSVG(p1, p2)}
+
+          ${(primary && selIds.length === 1) ? `
+            <div class="kpi-grid">
+              <div class="card kpi-card">
+                <div class="kpi-lbl"><span>In 24h (${esc(primary.name)})</span><span>▲</span></div>
+                <div class="kpi-val c-green tabular">+${fmtNum(primary.in24)}</div>
+                <div class="kpi-sub tabular">MD${CUR_MD} Total: +${fmtNum(primary.tin)}</div>
+              </div>
+              <div class="card kpi-card">
+                <div class="kpi-lbl"><span>Out 24h</span><span>▼</span></div>
+                <div class="kpi-val c-red tabular">-${fmtNum(primary.out24)}</div>
+                <div class="kpi-sub tabular">MD${CUR_MD} Total: -${fmtNum(primary.tout)}</div>
+              </div>
+              <div class="card kpi-card">
+                <div class="kpi-lbl"><span>Net 24h</span></div>
+                <div class="kpi-val tabular ${primary.net24 >= 0 ? "c-green" : "c-red"}">${fmtSignedInt(primary.net24)}</div>
+                <div class="kpi-sub tabular">2-MD Sum: ${primary.sum2} pts · ${esc(primary.fc_status)}</div>
+              </div>
+              <div class="card kpi-card">
+                <div class="kpi-lbl"><span>Window Peak / ${isFine ? "15m" : "hr"}</span></div>
+                <div class="kpi-val tabular" style="font-size:17px;">+${fmtNum(peakIn)} / -${fmtNum(peakOut)}</div>
+                <div class="kpi-sub tabular">${isFine ? (actFine15.ts || []).length + " 15m updates" : (actHourly.ts || []).length + " hourly bins"}</div>
+              </div>
+            </div>
+          ` : ""}
+
+          ${buildActivityChartSVG(selIds)}
         </div>
 
         <div class="card toolbar">
-          <div class="ctrl-group">
-            <span style="font-size:11.8px;font-weight:800;color:var(--muted);text-transform:uppercase;">Transfer Leaderboard</span>
+          <div class="ctrl-group mob-grid-4">
+            <button type="button" class="pill-btn green ${ui.leadTab === "in24" ? "active" : ""}" data-ltab="in24">Top In 24h</button>
+            <button type="button" class="pill-btn red ${ui.leadTab === "out24" ? "active" : ""}" data-ltab="out24">Top Out 24h</button>
+            <button type="button" class="pill-btn ${ui.leadTab === "netIn" ? "active" : ""}" data-ltab="netIn">Net Gainers</button>
+            <button type="button" class="pill-btn ${ui.leadTab === "netOut" ? "active" : ""}" data-ltab="netOut">Net Losers</button>
           </div>
           <div class="mob-flex-row">
             <select class="sel" id="act-team-sel">
               <option value="ALL">All Clubs</option>
               ${teamOpts}
             </select>
-            <input type="text" class="inp inp-search" id="act-search" placeholder="Filter leaderboard..." value="${esc(ui.actSearch)}" />
+            <input type="text" class="inp inp-search" id="act-search" placeholder="Filter leaders..." value="${esc(ui.actSearch)}" />
           </div>
         </div>
 
         <div class="card tbl-card">
+          <div class="section-hdr">24h Transfer Leaders · Click any player to add to chart</div>
           <div class="tbl-wrap">
             <table class="tr-tbl">
               <thead>
                 <tr>
-                  ${thSort("name", "Player", "", "actSort", "actAsc")}
-                  ${thSort("price", "Price", "num", "actSort", "actAsc")}
-                  ${thSort("in24", "24h In", "num", "actSort", "actAsc")}
-                  ${thSort("out24", "24h Out", "num", "actSort", "actAsc")}
-                  ${thSort("net24", "24h Net", "num", "actSort", "actAsc")}
-                  ${thSort("tin", "MD In", "num hide-sm", "actSort", "actAsc")}
-                  ${thSort("tout", "MD Out", "num hide-sm", "actSort", "actAsc")}
-                  ${thSort("tnet", "MD Net", "num hide-md", "actSort", "actAsc")}
-                  ${thSort("sel", "Sel%", "num hide-md", "actSort", "actAsc")}
-                  ${thSort("t5k", "Top 5K%", "num hide-md", "actSort", "actAsc")}
-                  ${thSort("cap", "Cap%", "num hide-md", "actSort", "actAsc")}
+                  <th class="ctr">#</th>
+                  <th>Player</th>
+                  <th class="num">In 24</th>
+                  <th class="num">Out 24</th>
+                  <th class="num">Net 24</th>
+                  <th class="ctr hide-sm">2-MD Sum</th>
+                  <th class="ctr hide-md">MD${NEXT_MD} Forecast</th>
+                  <th class="num hide-md">Sel %</th>
+                  <th class="num hide-md">Top 5K</th>
+                  <th class="num hide-md">MD In / Out</th>
                 </tr>
               </thead>
-              <tbody>
-                ${list.map(p => {
-                  const isOwned = ownedSet.has(String(p.id));
-                  const canPlot = Boolean(getSeriesForPlayer(p.id));
-                  const n24Cls = p.net24 > 0 ? "c-green" : (p.net24 < 0 ? "c-red" : "c-muted");
-                  const tNetCls = p.tnet > 0 ? "c-green" : (p.tnet < 0 ? "c-red" : "c-muted");
-                  return `
-                    <tr class="p-row ${isOwned ? "owned-row" : ""}" data-act-pick="${canPlot ? esc(p.id) : ""}" title="${canPlot ? "Click to plot 26h chart" : ""}">
-                      <td>
-                        <div class="p-cell">
-                          ${crestHTML(p.team, p.tId, 20)}
-                          <div class="p-meta">
-                            <div class="p-name">${esc(p.name)} ${isOwned ? `<span class="badge b-xi">${pMap[String(p.id)] ? (pMap[String(p.id)].is_bench ? "B" : "XI") : "MY"}</span>` : ""}</div>
-                            <div class="p-sub">${esc(p.team)} · ${esc(p.pos)}</div>
-                          </div>
-                        </div>
-                      </td>
-                      <td class="num tabular">€${p.price.toFixed(1)}m</td>
-                      <td class="num tabular c-green">+${fmtNum(p.in24)}</td>
-                      <td class="num tabular c-red">-${fmtNum(p.out24)}</td>
-                      <td class="num tabular ${n24Cls}" style="font-weight:700;">${fmtSignedInt(p.net24)}</td>
-                      <td class="num tabular hide-sm">${fmtNum(p.tin)}</td>
-                      <td class="num tabular hide-sm">${fmtNum(p.tout)}</td>
-                      <td class="num tabular hide-md ${tNetCls}" style="font-weight:700;">${fmtSignedInt(p.tnet)}</td>
-                      <td class="num tabular hide-md">${p.sel.toFixed(1)}%</td>
-                      <td class="num tabular hide-md">${p.t5k.toFixed(1)}%</td>
-                      <td class="num tabular hide-md">${p.cap.toFixed(2)}%</td>
-                    </tr>
-                  `;
-                }).join("") || `<tr><td colspan="11" class="empty-box">No players match your filter.</td></tr>`}
-              </tbody>
+              <tbody>${leaderRows || `<tr><td colspan="10" class="empty-box">No matching players.</td></tr>`}</tbody>
             </table>
           </div>
         </div>
@@ -2497,13 +2832,108 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         };
       }
 
-      // Transfer Activity bindings
-      const actP1 = document.getElementById("act-p1-sel");
-      if (actP1) actP1.onchange = () => { ui.actP1 = actP1.value; render(); };
-      const actP2 = document.getElementById("act-p2-sel");
-      if (actP2) actP2.onchange = () => { ui.actP2 = actP2.value; render(); };
-      document.querySelectorAll("[data-ametric]").forEach(el => {
-        el.onclick = () => { ui.actMetric = el.dataset.ametric; render(); };
+      // Transfer Activity bindings (matching FPL Transfer Room)
+      document.querySelectorAll("[data-amode]").forEach(btn => {
+        btn.onclick = () => { ui.actMode = btn.dataset.amode; render(); };
+      });
+      document.querySelectorAll("[data-awin]").forEach(btn => {
+        btn.onclick = () => { ui.actWindow = parseInt(btn.dataset.awin, 10); render(); };
+      });
+      document.querySelectorAll("[data-awin15]").forEach(btn => {
+        btn.onclick = () => { ui.actWin15 = parseInt(btn.dataset.awin15, 10); render(); };
+      });
+      document.querySelectorAll("[data-ltab]").forEach(btn => {
+        btn.onclick = () => { ui.leadTab = btn.dataset.ltab; render(); };
+      });
+
+      const actInp = document.getElementById("act-add-input");
+      const actMenu = document.getElementById("act-combo-menu");
+      if (actInp && actMenu) {
+        const sortedPool = [...PLAYERS]
+          .filter(p => !ui.actPlayers.includes(String(p.id)))
+          .sort((a, b) => (b.in24 + b.out24) - (a.in24 + a.out24));
+
+        const renderComboMenu = (query) => {
+          const q = String(query || "").trim().toLowerCase();
+          const matches = (q
+            ? sortedPool.filter(p =>
+                p.name.toLowerCase().includes(q) ||
+                p.full.toLowerCase().includes(q) ||
+                p.team.toLowerCase().includes(q)
+              )
+            : sortedPool
+          ).slice(0, 30);
+
+          if (matches.length === 0) {
+            actMenu.innerHTML = `<div style="padding:8px 10px;color:var(--muted);font-size:12px;">No matching players</div>`;
+          } else {
+            actMenu.innerHTML = matches.map((p, idx) => {
+              const netCls = p.net24 > 0 ? "c-green" : (p.net24 < 0 ? "c-red" : "c-muted");
+              return `
+                <div class="act-combo-opt ${idx === 0 && q ? "hi" : ""}" data-add-pid="${esc(p.id)}">
+                  <div class="act-combo-left">
+                    ${crestHTML(p.team, p.tId, 16)}
+                    <div class="act-combo-name">${esc(p.name)}</div>
+                    <span class="act-combo-sub">${esc(p.team)} · €${p.price.toFixed(1)}m</span>
+                  </div>
+                  <span class="tabular ${netCls}" style="font-weight:700;flex-shrink:0;">${fmtSignedInt(p.net24)}</span>
+                </div>
+              `;
+            }).join("");
+          }
+          actMenu.style.display = "block";
+          actMenu.querySelectorAll(".act-combo-opt[data-add-pid]").forEach(opt => {
+            opt.addEventListener("mousedown", ev => {
+              ev.preventDefault();
+              const pid = String(opt.dataset.addPid);
+              if (pid && !ui.actPlayers.includes(pid) && ui.actPlayers.length < 10) {
+                ui.actPlayers.push(pid);
+                render();
+              }
+            });
+          });
+        };
+
+        actInp.addEventListener("focus", () => renderComboMenu(actInp.value));
+        actInp.addEventListener("input", () => renderComboMenu(actInp.value));
+        actInp.addEventListener("keydown", ev => {
+          if (ev.key === "Escape") {
+            actMenu.style.display = "none";
+            actInp.blur();
+          } else if (ev.key === "Enter") {
+            ev.preventDefault();
+            const firstOpt = actMenu.querySelector(".act-combo-opt[data-add-pid]");
+            if (firstOpt) {
+              const pid = String(firstOpt.dataset.addPid);
+              if (pid && !ui.actPlayers.includes(pid) && ui.actPlayers.length < 10) {
+                ui.actPlayers.push(pid);
+                render();
+              }
+            }
+          }
+        });
+        actInp.addEventListener("blur", () => {
+          setTimeout(() => { actMenu.style.display = "none"; }, 120);
+        });
+      }
+
+      document.querySelectorAll("[data-rm-pid]").forEach(btn => {
+        btn.onclick = () => {
+          const pid = String(btn.dataset.rmPid);
+          ui.actPlayers = ui.actPlayers.filter(x => x !== pid);
+          render();
+        };
+      });
+      document.querySelectorAll("tr.p-row[data-act-pid]").forEach(tr => {
+        tr.onclick = () => {
+          const pid = String(tr.dataset.actPid);
+          if (pid && !ui.actPlayers.includes(pid) && ui.actPlayers.length < 10) {
+            ui.actPlayers.push(pid);
+          }
+          render();
+          const anc = document.getElementById("act-chart-anchor");
+          if (anc) anc.scrollIntoView({ behavior: "smooth", block: "start" });
+        };
       });
       const actTeam = document.getElementById("act-team-sel");
       if (actTeam) actTeam.onchange = () => { ui.actTeam = actTeam.value; render(); };
@@ -2517,67 +2947,57 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           if (el) { el.focus(); if (pos !== null) el.setSelectionRange(pos, pos); }
         };
       }
-      document.querySelectorAll("tr.p-row[data-act-pick]").forEach(tr => {
-        if (!tr.dataset.actPick) return;
-        tr.onclick = () => {
-          ui.actP1 = tr.dataset.actPick;
-          render();
-          window.scrollTo({ top: 0, behavior: "smooth" });
-        };
-      });
 
       const wrap = document.getElementById("act-svg-wrap");
       const tip = document.getElementById("act-tip");
       const xhair = document.getElementById("act-xhair");
       if (wrap && tip) {
-        const p1 = PMAP[String(ui.actP1)] || PMAP[topActIds[0]] || PLAYERS[0];
-        const p2 = ui.actP2 ? PMAP[String(ui.actP2)] : null;
-        const pts1 = p1 ? getSeriesForPlayer(p1.id) : null;
-        const pts2 = p2 ? getSeriesForPlayer(p2.id) : null;
-        if (pts1 && pts1.length) {
-          const len = pts1.length;
-          const padL = parseFloat(wrap.dataset.padl || "50");
-          const padR = parseFloat(wrap.dataset.padr || "14");
-          const W = parseFloat(wrap.dataset.w || "920");
-          const cw = W - padL - padR;
+        const selIds = ui.actPlayers.filter(id => PMAP[String(id)]);
+        const sList = selIds.map(pid => ({ pid, player: PMAP[String(pid)], pts: expandPlayerWindow(pid) }));
+        const len = sList[0] ? sList[0].pts.length : 0;
+        const padL = parseFloat(wrap.dataset.padl || "52");
+        const padR = parseFloat(wrap.dataset.padr || "12");
+        const W = parseFloat(wrap.dataset.w || "920");
+        const cw = W - padL - padR;
+        const isFlow = ui.actMode === "hourly" || ui.actMode === "fine15";
+        const uLbl = ui.actMode === "fine15" ? "15m" : "hr";
 
-          wrap.querySelectorAll(".act-hit").forEach(rect => {
-            rect.addEventListener("mouseenter", () => {
-              const i = parseInt(rect.dataset.i, 10);
-              const pt1 = pts1[i];
-              if (!pt1) return;
-              const xSvg = padL + (i / (len - 1)) * cw;
-              if (xhair) { xhair.setAttribute("x1", xSvg); xhair.setAttribute("x2", xSvg); xhair.style.display = "block"; }
-              let rows = "";
-              if (p2 && pts2 && pts2[i]) {
-                rows = `
-                  <div style="color:#0284c7;font-weight:700;">${esc(p1.name)} Net: ${fmtSignedInt(pt1.net)}</div>
-                  <div style="color:#d97706;font-weight:700;">${esc(p2.name)} Net: ${fmtSignedInt(pts2[i].net)}</div>
-                `;
-              } else {
-                rows = `
-                  <div class="c-green">MD In: +${fmtNum(pt1.in)}</div>
-                  <div class="c-red">MD Out: -${fmtNum(pt1.out)}</div>
-                  <div class="c-primary"><b>MD Net: ${fmtSignedInt(pt1.net)}</b></div>
-                `;
-              }
-              tip.innerHTML = `<div style="font-weight:800;margin-bottom:4px;">${esc(String(pt1.t).replace("T", " "))}</div>${rows}`;
-              tip.style.display = "block";
-            });
-            rect.addEventListener("mousemove", ev => {
-              const box = wrap.getBoundingClientRect();
-              const relX = ev.clientX - box.left;
-              const relY = ev.clientY - box.top;
-              const left = relX > box.width * 0.65 ? relX - 180 : relX + 12;
-              tip.style.left = Math.max(4, left) + "px";
-              tip.style.top = Math.max(4, relY - 35) + "px";
-            });
+        wrap.querySelectorAll(".act-hit").forEach(rect => {
+          rect.addEventListener("mouseenter", () => {
+            const i = parseInt(rect.dataset.i, 10);
+            if (!len || !sList[0].pts[i]) return;
+            const xSvg = padL + (len === 1 ? cw / 2 : (i / (len - 1)) * cw);
+            if (xhair) { xhair.setAttribute("x1", xSvg); xhair.setAttribute("x2", xSvg); xhair.style.display = "block"; }
+            const lbl = fmtAxisLabel(sList[0].pts[i].label);
+            let rows = "";
+            if (sList.length === 1) {
+              const pt = sList[0].pts[i];
+              rows = isFlow
+                ? `<div class="c-green">In/${uLbl}: +${fmtNum(pt.inH)}</div><div class="c-red">Out/${uLbl}: -${fmtNum(pt.outH)}</div><div><b>Net/${uLbl}: ${fmtSignedInt(pt.netH)}</b></div>`
+                : `<div class="c-green">Cum In: +${fmtNum(pt.cumIn)}</div><div class="c-red">Cum Out: -${fmtNum(pt.cumOut)}</div><div class="c-primary"><b>Cum Net: ${fmtSignedInt(pt.cumNet)}</b></div>`;
+            } else {
+              rows = sList.map((s, si) => {
+                const pt = s.pts[i];
+                const v = isFlow ? pt.netH : pt.cumNet;
+                return `<div style="color:${CMP_COLORS[si % CMP_COLORS.length]};font-weight:700;">${esc(s.player.name)}: ${fmtSignedInt(v)}</div>`;
+              }).join("");
+            }
+            tip.innerHTML = `<div style="font-weight:800;margin-bottom:4px;">${lbl}</div>${rows}`;
+            tip.style.display = "block";
           });
-          wrap.addEventListener("mouseleave", () => {
-            tip.style.display = "none";
-            if (xhair) xhair.style.display = "none";
+          rect.addEventListener("mousemove", ev => {
+            const box = wrap.getBoundingClientRect();
+            const relX = ev.clientX - box.left;
+            const relY = ev.clientY - box.top;
+            const left = relX > box.width * 0.65 ? relX - 175 : relX + 12;
+            tip.style.left = Math.max(4, left) + "px";
+            tip.style.top = Math.max(4, relY - 35) + "px";
           });
-        }
+        });
+        wrap.addEventListener("mouseleave", () => {
+          tip.style.display = "none";
+          if (xhair) xhair.style.display = "none";
+        });
       }
     }
 
@@ -2618,7 +3038,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     window.addEventListener("resize", () => {
       if (TAB === "activity") {
         clearTimeout(resizeTimer);
-        resizeTimer = setTimeout(() => render(), 120);
+        resizeTimer = setTimeout(() => {
+          const curW = (document.getElementById("app") && document.getElementById("app").clientWidth) || window.innerWidth;
+          if (!ui.lastChartW || Math.abs((curW - 30) - ui.lastChartW) > 18) render();
+        }, 120);
       } else {
         updateFrameHeight();
       }
@@ -2661,7 +3084,9 @@ def _watch_data_updates(rendered_ts: str) -> None:
         load_ucl_metadata.clear()
         load_ucl_players_df.clear()
         load_ucl_price_history.clear()
-        load_ucl_transfers_history.clear()
+        load_ucl_transfers_14d_df.clear()
+        load_ucl_transfers_fine_df.clear()
+        build_ucl_activity_series.clear()
         st.rerun(scope="app")
 
 
@@ -2718,7 +3143,12 @@ def main() -> None:
         ph_data = load_ucl_price_history()
         players_payload = build_players_payload(df_players, ph_data)
         teams_meta = _build_team_palette(players_payload)
-        activity_data = load_ucl_transfers_history() if active_tab == "activity" else None
+        if active_tab == "activity":
+            th_14d_df = load_ucl_transfers_14d_df()
+            th_fine_df = load_ucl_transfers_fine_df()
+            activity_data = build_ucl_activity_series(th_14d_df, th_fine_df)
+        else:
+            activity_data = None
     except Exception as e:
         st.error(f"Error loading UCL Transfer Room data: {e}")
         st.stop()
