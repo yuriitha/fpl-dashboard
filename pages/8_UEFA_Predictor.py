@@ -2063,12 +2063,31 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const optEV = keys.reduce((a, b) => (evM[b] || 0) > (evM[a] || 0) ? b : a);
 
       const maxPoolEV = Math.max(...pool.map(k => evM[k] || 0));
+      const plateauTol = maxPoolEV * 0.04;
       const rawPlateau = isSmart
-        ? pool.filter(k => (evM[k] || 0) >= maxPoolEV - 0.15)
+        ? pool.filter(k => (evM[k] || 0) >= maxPoolEV - plateauTol)
         : [pool.reduce((a, b) => (evM[b] || 0) > (evM[a] || 0) ? b : a)];
       const plateauList = (rawPlateau.length ? rawPlateau : pool)
         .slice()
         .sort((a, b) => isSmart ? ((smartM[b] || 0) - (smartM[a] || 0)) : ((evM[b] || 0) - (evM[a] || 0)));
+
+      // Stage 3: when top Smart EV candidates are within ΔS <= 0.06, tie-break by Beat Crowd (>= Popular)
+      let stage3Used = false;
+      if (isSmart && hasCrowdEdge && plateauList.length >= 2) {
+        const topSmart = smartM[plateauList[0]] || 0;
+        const tied = plateauList.filter(k => topSmart - (smartM[k] || 0) <= 0.06);
+        if (tied.length >= 2) {
+          tied.sort((a, b) => ((bcM[b] ?? 50) - (bcM[a] ?? 50)) || ((smartM[b] || 0) - (smartM[a] || 0)));
+          if (tied[0] !== plateauList[0]) {
+            const winner = tied[0];
+            const idxW = plateauList.indexOf(winner);
+            plateauList.splice(idxW, 1);
+            plateauList.unshift(winner);
+            stage3Used = true;
+          }
+        }
+      }
+
       const plateauSet = new Set(plateauList);
       const bestVisible = plateauList[0];
 
@@ -2098,7 +2117,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         isPop: pops.has(k),
       }));
       const plateauGap = plateauList.length >= 2
-        ? (isSmart ? ((smartM[plateauList[0]] || 0) - (smartM[plateauList[1]] || 0)) : ((evM[plateauList[0]] || 0) - (evM[plateauList[1]] || 0)))
+        ? Math.abs(isSmart ? ((smartM[plateauList[0]] || 0) - (smartM[plateauList[1]] || 0)) : ((evM[plateauList[0]] || 0) - (evM[plateauList[1]] || 0)))
         : null;
       const evSorted = pool.slice().sort((a, b) => (evM[b] || 0) - (evM[a] || 0));
       const evAlt = evSorted.length >= 2 ? evSorted[1] : null;
@@ -2123,7 +2142,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         hasCrowdEdge ? (bcM[bestVisible] ?? 50) : null
       );
 
-      return { smartM, bcM, pops, popDetails, optSmart, optEV, bestVisible, safe, diff, capScore, extraEv, plateauSet, plateauAlts, plateauCount: plateauList.length, plateauGap, evAlt, evGap };
+      return { smartM, bcM, pops, popDetails, optSmart, optEV, bestVisible, safe, diff, capScore, extraEv, plateauSet, plateauAlts, plateauCount: plateauList.length, plateauGap, plateauTol, stage3Used, evAlt, evGap };
     }
 
     function crestHTML(url, shortCode, large = false) {
@@ -2290,7 +2309,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               <span><span class="cell-pop-mini" style="pointer-events:none;font-size:10.5px;">${POP_ICON_SVG}<span>19%</span></span> Popular<span class="desk-inline"> (<u>underlined</u>)</span></span>
               <span><span class="mid-fact-legend"><span class="fact-chk-desk">✓</span><span>3.17</span></span> Result</span>
               <span><span class="legend-sq" style="border-color:var(--opt-ring);"></span><span class="desk-inline">Optimal Pick</span><span class="mob-inline">Opt.</span></span>
-              ${state.strategy === "smart" ? '<span><svg class="legend-plateau-svg" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect x="1" y="1" width="8" height="8" rx="1" fill="none" stroke="var(--opt-ring)" stroke-width="1.7" stroke-dasharray="2.4 1.6"/></svg><span class="desk-inline">Plateau ΔEV≤0.15</span><span class="mob-inline">Plateau</span></span>' : ""}
+              ${state.strategy === "smart" ? '<span><svg class="legend-plateau-svg" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect x="1" y="1" width="8" height="8" rx="1" fill="none" stroke="var(--opt-ring)" stroke-width="1.7" stroke-dasharray="2.4 1.6"/></svg><span class="desk-inline">Plateau ΔEV≤4%</span><span class="mob-inline">Plateau</span></span>' : ""}
               <span><span class="legend-sq" style="border-color:var(--sel-outer);"></span><span class="desk-inline">Selected Pick</span><span class="mob-inline">Selected</span></span>
             </div>
           </div>
@@ -2695,7 +2714,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           <div class="guide-body">
             <div>
               <b style="color:var(--text);">CRRA(0.82) Smart EV &amp; Booster 2×:</b><br/>
-              • <b>Smart EV</b> evaluates the full 7-tier point distribution <code>{0, 2, 3, 5, 6, 10, 15}</code> via CRRA utility <code>Σ P(pts)·(1+pts)^0.82 × (1+Prob)^0.65 × (1 + 0.40·(P(≥ Popular) − 0.50))</code> and picks the leader within the <code>ΔEV ≤ 0.15</code> plateau (protecting against 0-pt outcomes without drifting to longshots).<br/>
+              • <b>Smart EV</b> uses a 3-stage funnel: (1) keeps scores inside the relative <code>ΔEV ≤ 4%</code> plateau, (2) ranks them via CRRA utility <code>Σ P(pts)·(1+pts)^0.82 × (1+Prob)^0.65 × (1 + 0.40·(P(≥ Popular) − 0.50))</code>, and (3) for <code>ΔS ≤ 0.06</code> Close Calls tie-breaks by highest <code>P(≥ Popular)</code>.<br/>
               • Score probabilities are computed over an extended <code>0..15</code> goal grid using power de-vigged markets across 1X2 and O/U 1.5–4.5 lines with match-specific <code>Dixon-Coles ρ</code>.<br/>
               • <b>Booster 2×</b> doubles points for one match per matchday (<code>0</code> to <code>30</code> pts) and ranks fixtures by certainty-equivalent gain <code>CRRA CE-Gain (γ = 0.75) × (1 + 0.20·(P(≥ Popular) − 0.50))</code>.
             </div>
@@ -2865,7 +2884,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 const gap = aa.plateauGap;
                 let closeCls = "closeness-clear";
                 let closeTxt = "Clear Leader";
-                if (gap !== null) {
+                if (aa.stage3Used && gap !== null) {
+                  closeCls = "closeness-close";
+                  closeTxt = `Close Call · ≥Pop Tie-break (ΔS ${gap.toFixed(2)})`;
+                } else if (gap !== null) {
                   if (gap <= 0.06) { closeCls = "closeness-close"; closeTxt = `Close Call · ΔS ${gap.toFixed(2)}`; }
                   else if (gap <= 0.14) { closeCls = "closeness-mid"; closeTxt = `Moderate Edge · ΔS ${gap.toFixed(2)}`; }
                   else { closeCls = "closeness-clear"; closeTxt = `Strong Leader · ΔS ${gap.toFixed(2)}`; }
@@ -2873,7 +2895,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 return `
                   <div class="plateau-box">
                     <div class="plateau-head">
-                      <span class="plateau-title">Close Alternatives (Plateau ΔEV ≤ 0.15)</span>
+                      <span class="plateau-title">Close Alternatives (Plateau ΔEV ≤ 4% · ${aa.plateauTol.toFixed(2)})</span>
                       <span class="plateau-badge ${closeCls}">${closeTxt}</span>
                     </div>
                     <div class="plateau-grid">
