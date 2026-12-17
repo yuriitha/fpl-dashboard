@@ -1,5 +1,6 @@
 import json
 import os
+import re
 from datetime import datetime, timezone
 
 import numpy as np
@@ -176,6 +177,13 @@ def apply_team_code_and_color_fallbacks(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+def _league_slug_from_div_key(div_key: str, league_name: str = "") -> str:
+    parts = str(div_key or "").split("__")
+    country = parts[0] if len(parts) >= 1 else ""
+    league = league_name or (parts[1] if len(parts) >= 2 else "")
+    return re.sub(r"[^a-z0-9]+", "_", f"{country}_{league}".lower()).strip("_")
+
+
 def _fetch_league_strength_version(div_key: str, fixtures_endpoint: str):
     ver = {}
     try:
@@ -183,11 +191,22 @@ def _fetch_league_strength_version(div_key: str, fixtures_endpoint: str):
         if meta_resp.status_code == 200:
             meta_json = meta_resp.json()
             div_data = meta_json.get("divisions", {}).get(div_key, {})
+            ver["model_updated_at"] = meta_json.get("model_updated_at")
             ver["last_processed_date"] = meta_json.get("last_processed_date")
             ver["last_processed_match"] = meta_json.get("last_processed_match")
             ver["div_scraped"] = div_data.get("last_scraped")
     except Exception:
         pass
+    slug = _league_slug_from_div_key(div_key)
+    if slug:
+        try:
+            ts_resp = requests.head(f"{API_BASE}/team_strength_model/{slug}", timeout=3)
+            if ts_resp.status_code == 200:
+                ver["ts_etag"] = ts_resp.headers.get("ETag")
+                ver["ts_lm"] = ts_resp.headers.get("Last-Modified")
+                ver["ts_len"] = ts_resp.headers.get("Content-Length")
+        except Exception:
+            pass
     try:
         fix_resp = requests.head(f"{API_BASE}{fixtures_endpoint}", timeout=3)
         if fix_resp.status_code == 200:
@@ -209,18 +228,36 @@ def _format_updated_ts(dt_raw) -> str:
 
 
 @st.cache_data(ttl=300)
-def load_data(league_name: str, div_key: str, cache_ver: int = 2):
+def load_data(league_name: str, div_key: str, cache_ver: int = 3):
+    slug = _league_slug_from_div_key(div_key, league_name)
+    df = None
     try:
-        df = pd.read_parquet(f"{API_BASE}/team_strength_model")
+        if slug:
+            df = pd.read_parquet(f"{API_BASE}/team_strength_model/{slug}")
     except Exception:
+        df = None
+    if df is None:
         base_dir = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
-        local_path = os.path.join(base_dir, "..", "streamlit", "team_strength_model_v2.parquet")
-        if not os.path.exists(local_path):
-            local_path = os.path.join(base_dir, "..", "..", "streamlit", "team_strength_model_v2.parquet")
-        if os.path.exists(local_path):
-            df = pd.read_parquet(local_path)
-        else:
-            raise
+        for local_lp in (
+            os.path.join(base_dir, "..", "streamlit", "team_strength_leagues", f"{slug}.parquet"),
+            os.path.join(base_dir, "..", "..", "streamlit", "team_strength_leagues", f"{slug}.parquet"),
+            f"/opt/streamlit/team_strength_leagues/{slug}.parquet",
+        ):
+            if slug and os.path.exists(local_lp):
+                df = pd.read_parquet(local_lp)
+                break
+    if df is None:
+        try:
+            df = pd.read_parquet(f"{API_BASE}/team_strength_model")
+        except Exception:
+            base_dir = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
+            local_path = os.path.join(base_dir, "..", "streamlit", "team_strength_model_v2.parquet")
+            if not os.path.exists(local_path):
+                local_path = os.path.join(base_dir, "..", "..", "streamlit", "team_strength_model_v2.parquet")
+            if os.path.exists(local_path):
+                df = pd.read_parquet(local_path)
+            else:
+                raise
 
     df = df[df["league"] == league_name].copy()
     df = apply_team_code_and_color_fallbacks(df)

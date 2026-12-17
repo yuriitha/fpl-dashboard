@@ -174,16 +174,26 @@ def apply_team_code_and_color_fallbacks(df):
 
 @st.cache_data(ttl=300)
 def load_data():
-    url = "http://198.244.151.163:8000/team_strength_model"
+    slug_url = "http://198.244.151.163:8000/team_strength_model/germany_2_bundesliga"
+    full_url = "http://198.244.151.163:8000/team_strength_model"
     try:
-        df = pd.read_parquet(url)
+        df = pd.read_parquet(slug_url)
     except Exception:
-        import os
-        local_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "..", "streamlit", "team_strength_model_v2.parquet")
-        if os.path.exists(local_path):
-            df = pd.read_parquet(local_path)
-        else:
-            raise
+        try:
+            df = pd.read_parquet(full_url)
+        except Exception:
+            import os
+            base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+            for lp in (
+                os.path.join(base_dir, "..", "streamlit", "team_strength_leagues", "germany_2_bundesliga.parquet"),
+                "/opt/streamlit/team_strength_leagues/germany_2_bundesliga.parquet",
+                os.path.join(base_dir, "..", "streamlit", "team_strength_model_v2.parquet"),
+            ):
+                if os.path.exists(lp):
+                    df = pd.read_parquet(lp)
+                    break
+            else:
+                raise
 
     df = apply_team_code_and_color_fallbacks(df)
 
@@ -195,7 +205,7 @@ def load_data():
             meta_json = meta_resp.json()
             
             divisions = meta_json.get("divisions", {})
-            div_data = divisions.get("Italy__2. Bundesliga__2", {})
+            div_data = divisions.get("Germany__2. Bundesliga__2", {})
             dt_raw = div_data.get("last_scraped") or meta_json.get("last_scraped_at") or meta_json.get("last_processed_date")
             
             if dt_raw:
