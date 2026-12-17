@@ -554,10 +554,20 @@ def load_ucl_player_series(player_id: str) -> dict | None:
     return None
 
 
+def _extract_ucl_guid(raw: str) -> str:
+    m = re.search(
+        r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+        str(raw or ""),
+    )
+    return m.group(0).lower() if m else ""
+
+
 def load_ucl_my_team(guid_or_url: str) -> dict:
+    clean_guid = _extract_ucl_guid(guid_or_url)
+    if not clean_guid:
+        return {"ok": False, "error": "Could not find a valid 36-char UEFA GUID in your input or URL."}
     try:
-        from urllib.parse import quote
-        r = requests.get(f"{API_BASE}/ucl_my_team/{quote(guid_or_url, safe='')}", timeout=28)
+        r = requests.get(f"{API_BASE}/ucl_my_team/{clean_guid}", timeout=28)
         if r.ok:
             return r.json()
         return {"ok": False, "error": f"HTTP {r.status_code}"}
@@ -990,6 +1000,70 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .mgr-stat { display: flex; flex-direction: column; gap: 1px; }
   .mgr-stat-k { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
   .mgr-stat-v { font-size: 14px; font-weight: 800; color: var(--text); }
+  .copy-mini-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 1px solid var(--border);
+    background: var(--card-2);
+    color: var(--muted);
+    border-radius: 6px;
+    padding: 2px 7px;
+    font-size: 10.6px;
+    font-weight: 700;
+    cursor: pointer;
+    margin-left: 4px;
+    transition: all 0.14s ease;
+  }
+  .copy-mini-btn:hover { color: var(--text); border-color: var(--primary); }
+  .ext-link-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border: 1px solid var(--primary);
+    background: var(--primary);
+    color: var(--primary-fg);
+    border-radius: 7.5px;
+    padding: 4px 10px;
+    font-size: 11.4px;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .ext-link-btn:hover { opacity: 0.92; }
+  .guid-help {
+    padding: 10px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .guid-help-hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .guid-help-steps {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 11.8px;
+    color: var(--muted);
+    border-top: 1px solid var(--border);
+    padding-top: 8px;
+  }
+  .guid-help-steps code {
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    padding: 1px 5px;
+    border-radius: 5px;
+    font-size: 10.8px;
+    color: var(--text);
+  }
 
   /* Forecast Pill */
   .fc-pill {
@@ -1234,6 +1308,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       expandedId: null,
       // My team builder
       builderOpen: false,
+      guidHelpOpen: false,
       pickSearch: "",
       pickPos: "ALL",
       pickTeam: "ALL",
@@ -1584,21 +1659,22 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 </div>
               </div>
             </td>
-            <td class="num tabular"><b>€${p.price.toFixed(1)}m</b> ${sDeltaStr}</td>
+            <td class="ctr tabular"><b>€${p.price.toFixed(1)}m</b> ${sDeltaStr}</td>
             <td class="ctr tabular hide-sm">${p.p_a}</td>
             <td class="ctr tabular hide-sm">${p.p_b}</td>
             <td class="ctr tabular" style="font-weight:800;">${p.sum2}</td>
             <td class="ctr">${fcPillHTML(p)}</td>
+            <td class="num tabular hide-md ${p.in24 > 0 ? "c-green" : "c-muted"}">${p.in24 > 0 ? "+" : ""}${fmtNum(p.in24)}</td>
+            <td class="num tabular hide-md ${p.out24 > 0 ? "c-red" : "c-muted"}">${p.out24 > 0 ? "-" : ""}${fmtNum(p.out24)}</td>
+            <td class="num tabular hide-md ${n24Cls}" style="font-weight:700;">${fmtSignedInt(p.net24)}</td>
             <td class="num tabular hide-md">${p.sel.toFixed(1)}%</td>
             <td class="num tabular hide-md">${p.t5k.toFixed(1)}%</td>
-            <td class="num tabular hide-md ${netCls}" style="font-weight:700;">${fmtSignedInt(p.tnet)}</td>
-            <td class="num tabular hide-md ${n24Cls}">${fmtSignedInt(p.net24)}</td>
           </tr>
         `;
         if (ui.expandedId === String(p.id)) {
           html += `
             <tr class="det-row">
-              <td colspan="10">
+              <td colspan="11">
                 <div class="det-grid">
                   <div class="det-item"><span class="det-k">Full Name</span><span class="det-v">${esc(p.full)} (${esc(p.team_name || p.team)})</span></div>
                   <div class="det-item"><span class="det-k">Season Price Path</span><span class="det-v tabular">Start €${p.start_price.toFixed(1)}m → Now €${p.price.toFixed(1)}m (${fmtDeltaEuro(p.season_delta)})</span></div>
@@ -1715,19 +1791,20 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               <thead>
                 <tr>
                   ${thSort("name", "Player")}
-                  ${thSort("price", "Price", "num")}
+                  ${thSort("price", "Price", "ctr")}
                   ${thSort("p_a", "MD" + WIN_A, "ctr hide-sm")}
                   ${thSort("p_b", "MD" + WIN_B, "ctr hide-sm")}
                   ${thSort("sum2", "2-MD Sum", "ctr")}
                   ${thSort("pred_delta", "MD" + NEXT_MD + " Forecast", "ctr")}
-                  ${thSort("sel", "Sel%", "num hide-md")}
-                  ${thSort("t5k", "Top 5K%", "num hide-md")}
-                  ${thSort("tnet", "MD Net", "num hide-md")}
-                  ${thSort("net24", "24h Net", "num hide-md")}
+                  ${thSort("in24", "In 24", "num hide-md")}
+                  ${thSort("out24", "Out 24", "num hide-md")}
+                  ${thSort("net24", "Net 24", "num hide-md")}
+                  ${thSort("sel", "Sel %", "num hide-md")}
+                  ${thSort("t5k", "Top 5K", "num hide-md")}
                 </tr>
               </thead>
               <tbody>
-                ${rowsHtml || `<tr><td colspan="10" class="empty-box">No players match your filters.</td></tr>`}
+                ${rowsHtml || `<tr><td colspan="11" class="empty-box">No players match your filters.</td></tr>`}
               </tbody>
             </table>
           </div>
@@ -1764,7 +1841,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 <span>${esc(mt.team_name || "My UEFA Squad")}</span>
                 <span class="badge b-xi">MD${mt.md} Live</span>
               </div>
-              <div class="mgr-sub">${mt.username ? `@${esc(mt.username)} · ` : ""}GUID: <code>${esc(mt.guid)}</code></div>
+              <div class="mgr-sub">${mt.username ? `@${esc(mt.username)} · ` : ""}GUID: <code>${esc(mt.guid)}</code> <button type="button" class="copy-mini-btn" id="btn-copy-guid" data-copy="${esc(mt.guid)}">Copy GUID</button></div>
             </div>
             <div class="mgr-stats">
               <div class="mgr-stat"><span class="mgr-stat-k">Overall Rank</span><span class="mgr-stat-v tabular">${fmtNum(mt.ov_rank)}</span></div>
@@ -1821,15 +1898,16 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 <thead>
                   <tr>
                     <th>My Squad Player</th>
-                    <th class="num">Price</th>
+                    <th class="ctr">Price</th>
                     <th class="ctr hide-sm">MD${WIN_A}</th>
                     <th class="ctr hide-sm">MD${WIN_B}</th>
                     <th class="ctr">2-MD Sum</th>
                     <th class="ctr">MD${NEXT_MD} Forecast</th>
-                    <th class="num hide-md">Sel%</th>
-                    <th class="num hide-md">Top 5K%</th>
-                    <th class="num hide-md">MD Net</th>
-                    <th class="num hide-md">24h Net</th>
+                    <th class="num hide-md">In 24</th>
+                    <th class="num hide-md">Out 24</th>
+                    <th class="num hide-md">Net 24</th>
+                    <th class="num hide-md">Sel %</th>
+                    <th class="num hide-md">Top 5K</th>
                   </tr>
                 </thead>
                 <tbody>${sqRowsHtml}</tbody>
@@ -1899,10 +1977,33 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         </div>
       `;
 
+      const showGuidHelp = !hasGuid || ui.guidHelpOpen;
+      const guidHelpCard = `
+        <div class="card guid-help">
+          <div class="guid-help-hdr" id="toggle-guid-help">
+            <div style="font-size:12.2px;font-weight:700;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span>How to find your UEFA Fantasy GUID / Team Link</span>
+              <span class="badge b-xi">World Leaderboard trick</span>
+            </div>
+            <span style="font-size:11.4px;font-weight:700;color:var(--primary);">${showGuidHelp ? "Hide ▲" : "Show ▼"}</span>
+          </div>
+          ${showGuidHelp ? `
+            <div class="guid-help-steps">
+              <div style="display:flex;flex-direction:column;gap:4px;min-width:260px;flex:1;">
+                <div>1. Open <b>UEFA Fantasy → Leagues / World Leaderboard</b> and click your team name.</div>
+                <div>2. Copy the browser URL — it looks like: <code>.../uclfantasy/team/&lt;GUID&gt;/.../Worldleaderboard?typeId=...</code></div>
+                <div>3. Paste either the <b>full link</b> or just the <b>36-char GUID</b> into the box above and click <b>Load Squad</b> (GUID is extracted automatically).</div>
+              </div>
+              <a class="ext-link-btn" href="https://gaming.uefa.com/en/uclfantasy/leagues" target="_blank" rel="noopener noreferrer">Open UEFA Leagues ↗</a>
+            </div>
+          ` : ""}
+        </div>
+      `;
+
       return `
         ${renderKpiBar()}
         ${apiStatusBanner}
-        ${hasGuid ? `${squadTableCard}${builderCard}` : `${builderCard}${squadTableCard}`}
+        ${hasGuid ? `${squadTableCard}${guidHelpCard}${builderCard}` : `${guidHelpCard}${builderCard}${squadTableCard}`}
       `;
     }
 
@@ -2311,6 +2412,22 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       });
 
       // My Team tab bindings
+      const toggleGuidHelp = document.getElementById("toggle-guid-help");
+      if (toggleGuidHelp) {
+        toggleGuidHelp.onclick = () => { ui.guidHelpOpen = !ui.guidHelpOpen; render(); };
+      }
+      const btnCopyGuid = document.getElementById("btn-copy-guid");
+      if (btnCopyGuid) {
+        btnCopyGuid.onclick = () => {
+          const val = btnCopyGuid.dataset.copy || "";
+          if (val && navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(val).then(() => {
+              btnCopyGuid.textContent = "Copied ✓";
+              setTimeout(() => { btnCopyGuid.textContent = "Copy GUID"; }, 1400);
+            }).catch(() => {});
+          }
+        };
+      }
       const toggleBuilder = document.getElementById("toggle-builder");
       if (toggleBuilder) {
         toggleBuilder.onclick = ev => {
@@ -2607,7 +2724,7 @@ def main() -> None:
         st.stop()
 
     if "utr_guid_val" not in st.session_state:
-        st.session_state["utr_guid_val"] = _safe_str(st.query_params.get("guid", ""))
+        st.session_state["utr_guid_val"] = _extract_ucl_guid(st.query_params.get("guid", ""))
 
     my_team_data = None
     my_team_err = st.session_state.get("utr_guid_err")
@@ -2623,7 +2740,7 @@ def main() -> None:
                 with f_col1:
                     st.text_input(
                         "UEFA GUID or Team URL",
-                        placeholder="Paste UEFA Fantasy team link or 36-char GUID (e.g. a1b2c3d4-...)",
+                        placeholder="Paste UEFA World Leaderboard team URL or 36-char GUID",
                         label_visibility="collapsed",
                         key="utr_guid_input",
                     )
@@ -2640,15 +2757,20 @@ def main() -> None:
                 del st.query_params["guid"]
             st.rerun()
         elif load_clicked:
-            cleaned = _safe_str(st.session_state.get("utr_guid_input", ""))
-            if cleaned:
-                st.session_state["utr_guid_val"] = cleaned
+            raw_inp = _safe_str(st.session_state.get("utr_guid_input", ""))
+            extracted = _extract_ucl_guid(raw_inp)
+            if extracted:
+                st.session_state["utr_guid_val"] = extracted
                 st.session_state["utr_guid_err"] = None
-                st.query_params["guid"] = cleaned
+                st.query_params["guid"] = extracted
+                st.rerun()
+            elif raw_inp:
+                st.session_state["utr_guid_val"] = ""
+                st.session_state["utr_guid_err"] = "Could not find a 36-char UEFA GUID in your link or input. Paste your World Leaderboard team URL or GUID."
                 st.rerun()
             else:
                 st.session_state["utr_guid_val"] = ""
-                st.session_state["utr_guid_err"] = "Paste a UEFA Fantasy GUID or team link to attempt server lookup, or use the Squad Builder below."
+                st.session_state["utr_guid_err"] = "Paste a UEFA World Leaderboard team URL or 36-char GUID, or use the Squad Builder below."
                 st.rerun()
 
         active_guid = _safe_str(st.session_state.get("utr_guid_val"))
