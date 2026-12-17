@@ -801,6 +801,34 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     font-weight: 700;
     font-size: 13.5px;
   }
+  .mi-score-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+  .mi-close-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 1;
+    padding: 2px 5px;
+    border-radius: 5px;
+    border: 1px solid transparent;
+    cursor: help;
+  }
+  .mi-close-pill.is-close {
+    background: rgba(245, 158, 11, 0.16);
+    color: var(--gold);
+    border-color: rgba(245, 158, 11, 0.42);
+  }
+  .mi-close-pill.is-mid {
+    background: rgba(2, 132, 199, 0.12);
+    color: var(--primary);
+    border-color: rgba(2, 132, 199, 0.32);
+  }
   .mi-score {
     font-size: 17px;
     font-weight: 900;
@@ -2072,6 +2100,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const plateauGap = plateauList.length >= 2
         ? (isSmart ? ((smartM[plateauList[0]] || 0) - (smartM[plateauList[1]] || 0)) : ((evM[plateauList[0]] || 0) - (evM[plateauList[1]] || 0)))
         : null;
+      const evSorted = pool.slice().sort((a, b) => (evM[b] || 0) - (evM[a] || 0));
+      const evAlt = evSorted.length >= 2 ? evSorted[1] : null;
+      const evGap = evAlt ? ((evM[evSorted[0]] || 0) - (evM[evAlt] || 0)) : null;
 
       const safePool = keys.filter(k => k !== bestVisible);
       const safe = (safePool.length ? safePool : keys).reduce((a, b) => (rkM[b] ?? 100) < (rkM[a] ?? 100) ? b : a);
@@ -2092,7 +2123,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         hasCrowdEdge ? (bcM[bestVisible] ?? 50) : null
       );
 
-      return { smartM, bcM, pops, popDetails, optSmart, optEV, bestVisible, safe, diff, capScore, extraEv, plateauSet, plateauAlts, plateauCount: plateauList.length, plateauGap };
+      return { smartM, bcM, pops, popDetails, optSmart, optEV, bestVisible, safe, diff, capScore, extraEv, plateauSet, plateauAlts, plateauCount: plateauList.length, plateauGap, evAlt, evGap };
     }
 
     function crestHTML(url, shortCode, large = false) {
@@ -2121,6 +2152,21 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         return `<span class="badge badge-pop">👥 Popular${pct != null ? " " + pct + "%" : ""}</span>`;
       }
       return `<span class="badge badge-underdog">Underdog</span>`;
+    }
+
+    function closeCallBadgeHTML(a, bestKey) {
+      const isSmart = state.strategy === "smart";
+      const gap = isSmart ? a.plateauGap : a.evGap;
+      if (gap === null || gap === undefined) return "";
+      const midThresh = isSmart ? 0.14 : 0.12;
+      if (gap > midThresh) return "";
+      const isClose = gap <= 0.06;
+      const altKey = isSmart
+        ? (a.plateauAlts && a.plateauAlts[1] ? a.plateauAlts[1].key : "")
+        : (a.evAlt || "");
+      const deltaLbl = isSmart ? "ΔS" : "ΔEV";
+      const title = `${isClose ? "Close Call" : "Moderate Edge"}: ${bestKey}${altKey ? " vs " + altKey : ""} (${deltaLbl} ${gap.toFixed(2)})`;
+      return `<span class="mi-close-pill ${isClose ? "is-close" : "is-mid"}" title="${title}">≈</span>`;
     }
 
     const POP_ICON_SVG = `<svg width="9" height="9" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5.5 7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Zm5 1a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM1 13.5c0-2 2-3.5 4.5-3.5s4.5 1.5 4.5 3.5V14H1v-.5Zm10.2.5H15v-.5c0-1.5-1.4-2.7-3.3-2.9.6.7 1 1.6 1 2.9v.5Z"/></svg>`;
@@ -2592,7 +2638,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                       </td>
                       <td><div class="cs-stack"><span>${Number(m.xg_home).toFixed(2)}</span><span class="cs-sep"> – </span><span>${Number(m.xg_away).toFixed(2)}</span></div></td>
                       <td class="cs-col-1x2">${hw}% / ${dw}% / ${aw}%</td>
-                      <td><b class="cs-score">${k}</b>${boosterRankMap.has(idx) ? " " + (["🥇","🥈","🥉"][boosterRankMap.get(idx)]) : ""}</td>
+                      <td><span class="mi-score-wrap"><b class="cs-score">${k}</b>${closeCallBadgeHTML(a, k)}${boosterRankMap.has(idx) ? " " + (["🥇","🥈","🥉"][boosterRankMap.get(idx)]) : ""}</span></td>
                       <td style="color:var(--primary);font-weight:800;">${(a.smartM[k] || 0).toFixed(2)}</td>
                       <td style="font-weight:700;">${(m.ev_matrix[k] || 0).toFixed(2)}</td>
                       <td><div class="cs-stack"><span>${prV}%</span><span class="cs-sep"> / </span><span>${rkV}%</span></div></td>
@@ -2681,7 +2727,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   ${sortedMaster.map(({ idx, m, a }, pos) => {
                     const k = a.bestVisible;
                     const sev = a.smartM[k] || 0;
-                    return `<option value="${idx}" ${idx === state.activeMatchIdx ? "selected" : ""}>Match ${pos + 1}/${sortedMaster.length}: ${m.home_team} – ${m.away_team} (${k} · S-EV ${sev.toFixed(2)})</option>`;
+                    const cGap = state.strategy === "smart" ? a.plateauGap : a.evGap;
+                    const isCloseMob = cGap !== null && cGap !== undefined && cGap <= 0.06;
+                    return `<option value="${idx}" ${idx === state.activeMatchIdx ? "selected" : ""}>Match ${pos + 1}/${sortedMaster.length}: ${m.home_team} – ${m.away_team} (${k}${isCloseMob ? " ≈" : ""} · S-EV ${sev.toFixed(2)})</option>`;
                   }).join("")}
                 </select>
                 <button type="button" id="btn-next-match" class="mob-arrow-btn" title="Next match" aria-label="Next match">▶</button>
@@ -2708,7 +2756,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                         <span class="truncate">${m.home_team} – ${m.away_team}</span>
                         ${crestHTML(m.away_logo, m.away_short)}
                       </div>
-                      <span class="mi-score">${k}</span>
+                      <span class="mi-score-wrap">${closeCallBadgeHTML(a, k)}<span class="mi-score">${k}</span></span>
                     </div>
                     <div class="mi-row2">
                       <span>${formatKyivTime(m)} · xG <b>${Number(m.xg_home).toFixed(2)}–${Number(m.xg_away).toFixed(2)}</b></span>
