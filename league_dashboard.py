@@ -1051,6 +1051,28 @@ def build_bundle(
 
     season_archive = _build_season_archive(df_all, str(current_season or ""), df_hist_cal)
     cur_s_str = str(current_season or "")
+
+    # Append today's live calibrated rating point (R_live) so Ratings History matches Team Ratings
+    try:
+        live_d_str = pd.Timestamp.now(tz="Europe/Kyiv").strftime("%Y-%m-%d")
+    except Exception:
+        live_d_str = pd.Timestamp.now().strftime("%Y-%m-%d")
+    if cur_s_str:
+        for t in teams:
+            c_str = str(t["code"])
+            live_pt = {
+                "d": live_d_str,
+                "s": cur_s_str,
+                "att": round(float(t["att"]), 3),
+                "def": round(float(t["def"]), 3),
+                "ovr": round(float(t["overall"]), 3),
+                "live": True,
+            }
+            pts = history.setdefault(c_str, [])
+            if pts and pts[-1]["d"] == live_d_str and pts[-1]["s"] == cur_s_str:
+                pts[-1] = live_pt
+            elif not pts or live_d_str > pts[-1]["d"]:
+                pts.append(live_pt)
     available_seasons = ([cur_s_str] if cur_s_str else []) + [
         s for s in seasons_hist if str(s) != cur_s_str and str(s) in season_archive
     ]
