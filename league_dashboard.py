@@ -315,6 +315,23 @@ def load_historical_calendar(historical_slug: str, cache_ver: int = 2) -> pd.Dat
         return pd.DataFrame()
 
 
+@st.cache_data(ttl=900)
+def load_ratings_snapshots(version_key: str | None = None) -> pd.DataFrame:
+    try:
+        return pd.read_parquet(f"{API_BASE}/ratings_snapshots")
+    except Exception:
+        for rel in (
+            "/opt/streamlit/ratings_snapshots.parquet",
+            "/opt/streamlit/Team Strength Model/ratings_snapshots.parquet",
+        ):
+            if os.path.exists(rel):
+                try:
+                    return pd.read_parquet(rel)
+                except Exception:
+                    pass
+        return pd.DataFrame()
+
+
 def _build_season_archive(df_all: pd.DataFrame, current_season: str, df_hist_cal: pd.DataFrame | None) -> dict:
     """Build compact per-season archives for historical seasons present in FotMob calendars."""
     if df_hist_cal is None or df_hist_cal.empty or df_all is None or df_all.empty:
@@ -514,6 +531,7 @@ def build_bundle(
     fallback_fotmob_ids: dict[str, int] | None = None,
     color_overrides: dict[str, tuple[str, str]] | None = None,
     df_hist_cal: pd.DataFrame | None = None,
+    df_snapshots: pd.DataFrame | None = None,
 ) -> dict:
     df_pl = df_all[df_all["league"] == league_name].copy()
     if "is_cross_tier" in df_pl.columns:
@@ -1052,7 +1070,89 @@ def build_bundle(
     season_archive = _build_season_archive(df_all, str(current_season or ""), df_hist_cal)
     cur_s_str = str(current_season or "")
 
-    # Append today's live calibrated rating point (R_live) so Ratings History matches Team Ratings
+    # Append daily end-of-day live snapshots between matchdays + per-run 7d live history
+    # Matchday priority: keep post-match closing-odds rating on days when a team played a match.
+    played_dates_by_code: dict[str, set[str]] = {}
+    if cur_s_str and not df_hist.empty:
+        cur_hist = df_hist[df_hist["season"].astype(str) == cur_s_str]
+        for c_val, grp_h in cur_hist.groupby("code"):
+            played_dates_by_code[str(c_val)] = set(grp_h["d_str"].astype(str).unique())
+
+    live_history: dict[str, list[dict]] = {}
+    if cur_s_str and df_snapshots is not None and not df_snapshots.empty:
+        snap = df_snapshots.copy()
+        if "league" in snap.columns:
+            snap = snap[snap["league"].astype(str) == str(league_name)]
+        if "country" in snap.columns and not curr_season_df.empty and "country" in curr_season_df.columns:
+            cur_country = str(curr_season_df["country"].dropna().iloc[0]) if curr_season_df["country"].notna().any() else ""
+            if cur_country:
+                snap = snap[snap["country"].astype(str) == cur_country]
+        if not snap.empty and "timestamp" in snap.columns:
+            tid_to_code: dict[str, str] = {}
+            for _, r in curr_season_df.iterrows():
+                if pd.notna(r.get("home_team_id")) and pd.notna(r.get("home_team_code")):
+                    tid_to_code[str(r["home_team_id"]).strip()] = str(r["home_team_code"]).strip()
+                if pd.notna(r.get("away_team_id")) and pd.notna(r.get("away_team_code")):
+                    tid_to_code[str(r["away_team_id"]).strip()] = str(r["away_team_code"]).strip()
+            name_to_code = {str(v).strip(): str(k).strip() for k, v in code_to_name.items()}
+
+            snap["code"] = [
+                tid_to_code.get(str(tid).strip()) or name_to_code.get(str(tname).strip())
+                for tid, tname in zip(snap.get("team_id", pd.Series("", index=snap.index)), snap.get("team_name", pd.Series("", index=snap.index)))
+            ]
+            snap["ts_dt"] = pd.to_datetime(snap["timestamp"], errors="coerce")
+            snap = snap.dropna(subset=["code", "ts_dt", "att_live", "def_live"]).sort_values("ts_dt")
+            if not snap.empty:
+                snap["code"] = snap["code"].astype(str)
+                snap["d_str"] = snap["ts_dt"].dt.strftime("%Y-%m-%d")
+                snap["ts_min"] = snap["ts_dt"].dt.strftime("%Y-%m-%d %H:%M")
+
+                # 1) Daily end-of-day points on main Ratings History (skip matchdays)
+                snap_daily = snap.drop_duplicates(subset=["code", "d_str"], keep="last")
+                for c_str, grp_d in snap_daily.groupby("code"):
+                    c_str = str(c_str)
+                    played_days = played_dates_by_code.get(c_str, set())
+                    pts = history.setdefault(c_str, [])
+                    idx_by_key = {(p["s"], p["d"]): i for i, p in enumerate(pts)}
+                    for _, sr in grp_d.iterrows():
+                        d_s = str(sr["d_str"])
+                        if d_s in played_days:
+                            continue
+                        ovr_val = float(sr["overall_live"]) if pd.notna(sr.get("overall_live")) else (float(sr["att_live"]) - float(sr["def_live"]))
+                        pt = {
+                            "d": d_s,
+                            "s": cur_s_str,
+                            "att": round(float(sr["att_live"]), 3),
+                            "def": round(float(sr["def_live"]), 3),
+                            "ovr": round(ovr_val, 3),
+                            "live": True,
+                        }
+                        k = (cur_s_str, d_s)
+                        if k in idx_by_key:
+                            pts[idx_by_key[k]] = pt
+                        else:
+                            idx_by_key[k] = len(pts)
+                            pts.append(pt)
+
+                # 2) Per-run live history for the last 7 days
+                max_ts = snap["ts_dt"].max()
+                snap_7d = snap[snap["ts_dt"] >= (max_ts - pd.Timedelta(days=7))]
+                snap_7d = snap_7d.drop_duplicates(subset=["code", "ts_min"], keep="last")
+                for c_str, grp_l in snap_7d.groupby("code"):
+                    c_str = str(c_str)
+                    live_history[c_str] = [
+                        {
+                            "d": str(sr["ts_min"]),
+                            "s": cur_s_str,
+                            "att": round(float(sr["att_live"]), 3),
+                            "def": round(float(sr["def_live"]), 3),
+                            "ovr": round(float(sr["overall_live"]) if pd.notna(sr.get("overall_live")) else (float(sr["att_live"]) - float(sr["def_live"])), 3),
+                            "live": True,
+                        }
+                        for _, sr in grp_l.iterrows()
+                    ]
+
+    # Fallback: ensure today's live calibrated rating point (R_live) is present unless team played today
     try:
         live_d_str = pd.Timestamp.now(tz="Europe/Kyiv").strftime("%Y-%m-%d")
     except Exception:
@@ -1060,19 +1160,20 @@ def build_bundle(
     if cur_s_str:
         for t in teams:
             c_str = str(t["code"])
-            live_pt = {
-                "d": live_d_str,
-                "s": cur_s_str,
-                "att": round(float(t["att"]), 3),
-                "def": round(float(t["def"]), 3),
-                "ovr": round(float(t["overall"]), 3),
-                "live": True,
-            }
+            played_days = played_dates_by_code.get(c_str, set())
             pts = history.setdefault(c_str, [])
-            if pts and pts[-1]["d"] == live_d_str and pts[-1]["s"] == cur_s_str:
-                pts[-1] = live_pt
-            elif not pts or live_d_str > pts[-1]["d"]:
-                pts.append(live_pt)
+            if live_d_str not in played_days:
+                has_today = any(p["d"] == live_d_str and p["s"] == cur_s_str for p in pts)
+                if not has_today:
+                    pts.append({
+                        "d": live_d_str,
+                        "s": cur_s_str,
+                        "att": round(float(t["att"]), 3),
+                        "def": round(float(t["def"]), 3),
+                        "ovr": round(float(t["overall"]), 3),
+                        "live": True,
+                    })
+            pts.sort(key=lambda p: p["d"])
     available_seasons = ([cur_s_str] if cur_s_str else []) + [
         s for s in seasons_hist if str(s) != cur_s_str and str(s) in season_archive
     ]
@@ -1086,6 +1187,7 @@ def build_bundle(
         "season_archive": season_archive,
         "teams": teams,
         "history_teams": history_teams,
+        "live_history": live_history,
         "matches": matches,
         "gw_list": gw_list,
         "default_gw": default_gw,
@@ -2219,6 +2321,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     const GW_RATINGS = BUNDLE.gw_ratings || {};
     const CALENDAR = BUNDLE.calendar || { active_gw: 1, max_gw: 38, fixtures: {} };
     const HISTORY = BUNDLE.history || {};
+    const LIVE_HISTORY = BUNDLE.live_history || {};
     const HIST_ONLY_TEAMS = BUNDLE.history_teams || [];
     const ALL_HIST_TEAMS = [...TEAMS, ...HIST_ONLY_TEAMS];
     const HIST_SEASONS = BUNDLE.seasons || (CURRENT_SEASON ? [CURRENT_SEASON] : []);
@@ -3332,13 +3435,37 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return { ticks, yMin, yMax };
     }
 
+    function parseHistTs(d) {
+      if (!d) return 0;
+      const s = String(d);
+      if (s.length > 10) return Date.parse(s.replace(" ", "T") + ":00Z");
+      return Date.parse(s + "T00:00:00Z");
+    }
+
     function niceDateTicks(minTs, maxTs, isMob) {
-      if (!minTs || !maxTs || maxTs <= minTs) return minTs ? [{ ts: minTs, label: new Date(minTs).toISOString().slice(0, 10) }] : [];
+      if (!minTs || !maxTs || maxTs <= minTs) return minTs ? [{ ts: minTs, label: new Date(minTs).toISOString().slice(0, 16).replace("T", " ") }] : [];
       const spanDays = (maxTs - minTs) / 86400000;
       const ticks = [];
       const monName = (m) => ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m];
+      const pad2 = (n) => String(n).padStart(2, "0");
 
-      if (spanDays <= 35) {
+      if (spanDays <= 1.5) {
+        const n = isMob ? 4 : 6;
+        for (let i = 0; i < n; i++) {
+          const ts = minTs + (i / (n - 1)) * (maxTs - minTs);
+          const dt = new Date(ts);
+          ticks.push({ ts, label: `${pad2(dt.getUTCHours())}:${pad2(dt.getUTCMinutes())}` });
+        }
+        return ticks;
+      } else if (spanDays <= 7.5) {
+        const n = isMob ? 4 : 6;
+        for (let i = 0; i < n; i++) {
+          const ts = minTs + (i / (n - 1)) * (maxTs - minTs);
+          const dt = new Date(ts);
+          ticks.push({ ts, label: `${dt.getUTCDate()} ${monName(dt.getUTCMonth())} ${pad2(dt.getUTCHours())}:${pad2(dt.getUTCMinutes())}` });
+        }
+        return ticks;
+      } else if (spanDays <= 35) {
         const stepD = isMob ? 7 : 5;
         for (let ts = minTs; ts <= maxTs + 1000; ts += stepD * 86400000) {
           const dt = new Date(ts);
@@ -3415,13 +3542,15 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const metricKey = state.histMetric; // ovr | att | def
       const selected = new Set(state.histTeams);
       const selectedSeasons = new Set(state.histSeasons);
+      const isLiveMode = state.histRange === "live";
+      const srcHistory = isLiveMode ? LIVE_HISTORY : HISTORY;
 
       let latestHistDate = "2026-12-01";
-      Object.values(HISTORY).forEach(arr => {
+      Object.values(srcHistory).forEach(arr => {
         if (arr.length && arr[arr.length - 1].d > latestHistDate) latestHistDate = arr[arr.length - 1].d;
       });
       const cutoffDaysAgo = (days) => {
-        const dt = new Date(Date.parse(latestHistDate + "T00:00:00Z") - days * 86400000);
+        const dt = new Date(parseHistTs(latestHistDate) - days * 86400000);
         return dt.toISOString().slice(0, 10);
       };
       const minDate = state.histRange === "6m"
@@ -3432,37 +3561,40 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const fullDatesSet = new Set();
       ALL_HIST_TEAMS.forEach(t => {
         if (!selected.has(t.code)) return;
-        const pts = (HISTORY[t.code] || []).filter(p => {
+        const pts = (srcHistory[t.code] || []).filter(p => {
+          if (isLiveMode) return true;
           if (state.histRange === "season") return p.s === BUNDLE.current_season;
           if (state.histRange === "seasons") return selectedSeasons.has(p.s);
           return minDate ? p.d >= minDate : true;
-        }).map(p => ({ ...p, ts: Date.parse(p.d + "T00:00:00Z") }));
+        }).map(p => ({ ...p, ts: parseHistTs(p.d) }));
         if (pts.length) {
           fullSeriesByTeam[t.code] = pts;
           pts.forEach(p => fullDatesSet.add(p.d));
         }
       });
 
-      const availHistTeams = (state.histRange === "12m" || state.histRange === "seasons")
+      const availHistTeams = (!isLiveMode && (state.histRange === "12m" || state.histRange === "seasons"))
         ? HIST_ONLY_TEAMS.filter(t => (HISTORY[t.code] || []).some(p => (
             state.histRange === "seasons" ? selectedSeasons.has(p.s) : (minDate ? p.d >= minDate : true)
           )))
         : [];
 
       const fullDates = Array.from(fullDatesSet).sort();
-      const fullMinTs = fullDates.length ? Date.parse(fullDates[0] + "T00:00:00Z") : 0;
-      const fullMaxTs = fullDates.length ? Date.parse(fullDates[fullDates.length - 1] + "T00:00:00Z") : 1;
+      const fullMinTs = fullDates.length ? parseHistTs(fullDates[0]) : 0;
+      const fullMaxTs = fullDates.length ? parseHistTs(fullDates[fullDates.length - 1]) : 1;
 
+      const minZoomSpan = isLiveMode ? 3600000 : 6 * 86400000;
+      const zoomPad = isLiveMode ? 60000 : 86400000;
       let minTs = fullMinTs, maxTs = fullMaxTs;
       if (state.histZoomMinTs != null && state.histZoomMaxTs != null && fullMaxTs > fullMinTs) {
         const z0 = Math.max(fullMinTs, state.histZoomMinTs);
         const z1 = Math.min(fullMaxTs, state.histZoomMaxTs);
-        if (z1 - z0 >= 6 * 86400000) {
+        if (z1 - z0 >= minZoomSpan) {
           minTs = z0;
           maxTs = z1;
         }
       }
-      const isZoomed = (fullMaxTs > fullMinTs) && ((minTs > fullMinTs + 86400000) || (maxTs < fullMaxTs - 86400000));
+      const isZoomed = (fullMaxTs > fullMinTs) && ((minTs > fullMinTs + zoomPad) || (maxTs < fullMaxTs - zoomPad));
 
       const seriesByTeam = {};
       const drawSeriesByTeam = {};
@@ -3486,7 +3618,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       });
 
       const dates = Array.from(visDatesSet).sort();
-      const datesTs = dates.map(d => Date.parse(d + "T00:00:00Z"));
+      const datesTs = dates.map(d => parseHistTs(d));
 
       const histStageH = isMob
         ? Math.max(365, Math.min(460, vpH - 185))
@@ -3508,7 +3640,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (maxTs <= minTs) return PL + pw / 2;
         return PL + ((ts - minTs) / (maxTs - minTs)) * pw;
       };
-      const xPos = (d) => xPosTs(Date.parse(d + "T00:00:00Z"));
+      const xPos = (d) => xPosTs(parseHistTs(d));
       const yPos = (v) => metricKey === "def"
         ? PT + ((v - yMin) / (yMax - yMin || 1)) * ph
         : PT + (1 - (v - yMin) / (yMax - yMin || 1)) * ph;
@@ -3600,6 +3732,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 <button type="button" class="${state.histMetric === "def" ? "active" : ""}" data-hm="def">Defence</button>
               </div>
               <div class="seg">
+                <button type="button" class="${state.histRange === "live" ? "active" : ""}" data-hr="live">Live</button>
                 <button type="button" class="${state.histRange === "season" ? "active" : ""}" data-hr="season">This Season</button>
                 <button type="button" class="${state.histRange === "6m" ? "active" : ""}" data-hr="6m">6M</button>
                 <button type="button" class="${state.histRange === "12m" ? "active" : ""}" data-hr="12m">12M</button>
@@ -3707,7 +3840,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               <span style="color:var(--muted);font-weight:700;">Date: <b style="color:var(--text)">${hoverDate || "—"}</b>${activeSeason ? ` <span style="opacity:0.8">(${activeSeason})</span>` : ""}</span>
               ${hoverRows.map(r => `<span><span class="team-dot" style="background:${r.color};margin-right:3px;"></span><b>${r.code}</b> ${r.val.toFixed(2)}</span>`).join("")}
             </div>
-          ` : `<div style="color:var(--muted);padding:16px 0;">Select at least one team and season above to view rating history.</div>`}
+          ` : `<div style="color:var(--muted);padding:16px 0;">${isLiveMode ? "No live rating snapshots collected yet for this league." : "Select at least one team and season above to view rating history."}</div>`}
         </div>
       `;
     }
@@ -4367,7 +4500,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const meta = window.__HIST_META;
         if (meta && meta.maxTs > meta.minTs) {
           const span = meta.maxTs - meta.minTs;
-          const nextSpan = Math.max(7 * 86400000, span * 0.55);
+          const nextSpan = Math.max(state.histRange === "live" ? 3600000 : 7 * 86400000, span * 0.55);
           const mid = 0.5 * (meta.minTs + meta.maxTs);
           state.histZoomMinTs = Math.max(meta.fullMinTs, mid - nextSpan / 2);
           state.histZoomMaxTs = Math.min(meta.fullMaxTs, state.histZoomMinTs + nextSpan);
@@ -4654,10 +4787,12 @@ def render_league_page(
 ) -> None:
     _inject_page_chrome_css()
 
+    cur_ver = _fetch_league_strength_version(div_key, fixtures_endpoint)
     try:
         df_raw, last_update_str = load_data(league_name, div_key, cache_ver=2)
         df_fixtures = load_fixtures_model(fixtures_endpoint, fixtures_local_filename)
         df_hist_cal = load_historical_calendar(historical_slug, cache_ver=2) if historical_slug else pd.DataFrame()
+        df_snapshots = load_ratings_snapshots(cur_ver)
         bundle = build_bundle(
             df_raw,
             df_fixtures,
@@ -4667,12 +4802,13 @@ def render_league_page(
             fallback_fotmob_ids=fallback_fotmob_ids,
             color_overrides=color_overrides,
             df_hist_cal=df_hist_cal,
+            df_snapshots=df_snapshots,
         )
     except Exception as e:
         st.error(f"Failed to load data: {e}")
         st.stop()
 
-    st.session_state[session_ver_key] = _fetch_league_strength_version(div_key, fixtures_endpoint)
+    st.session_state[session_ver_key] = cur_ver
 
     bundle_json = json.dumps(bundle, ensure_ascii=False).replace("</", "<\\/")
     rendered_html = HTML_TEMPLATE.replace("__BUNDLE_JSON__", bundle_json)
@@ -4686,6 +4822,7 @@ def render_league_page(
             st.session_state[session_ver_key] = latest_ver
             load_data.clear()
             load_fixtures_model.clear()
+            load_ratings_snapshots.clear()
             st.rerun(scope="app")
 
     _league_strength_auto_refresh()
