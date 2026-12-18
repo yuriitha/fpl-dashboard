@@ -3702,6 +3702,52 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const dotOp = avgPtsPerTeam <= 25 ? 0.85 : (avgPtsPerTeam <= 65 ? 0.68 : 0.48);
       const dotSw = avgPtsPerTeam <= 65 ? 0.7 : 0;
 
+      // Monotone cubic Bezier (Fritsch-Carlson) for smooth, overshoot-free rating curves
+      const smoothPathD = (coords) => {
+        const n = coords.length;
+        if (n < 2) return "";
+        if (n === 2) {
+          return `M ${coords[0][0].toFixed(1)},${coords[0][1].toFixed(1)} L ${coords[1][0].toFixed(1)},${coords[1][1].toFixed(1)}`;
+        }
+        const dx = new Array(n - 1);
+        const m = new Array(n - 1);
+        for (let i = 0; i < n - 1; i++) {
+          dx[i] = coords[i + 1][0] - coords[i][0];
+          m[i] = dx[i] > 1e-6 ? (coords[i + 1][1] - coords[i][1]) / dx[i] : 0;
+        }
+        const tang = new Array(n);
+        tang[0] = m[0];
+        tang[n - 1] = m[n - 2];
+        for (let i = 1; i < n - 1; i++) {
+          tang[i] = (m[i - 1] * m[i] <= 0) ? 0 : (m[i - 1] + m[i]) * 0.5;
+        }
+        for (let i = 0; i < n - 1; i++) {
+          if (Math.abs(m[i]) < 1e-9) {
+            tang[i] = 0;
+            tang[i + 1] = 0;
+          } else {
+            const a = tang[i] / m[i];
+            const b = tang[i + 1] / m[i];
+            const s = a * a + b * b;
+            if (s > 9) {
+              const t = 3 / Math.sqrt(s);
+              tang[i] = t * a * m[i];
+              tang[i + 1] = t * b * m[i];
+            }
+          }
+        }
+        let d = `M ${coords[0][0].toFixed(1)},${coords[0][1].toFixed(1)}`;
+        for (let i = 0; i < n - 1; i++) {
+          const h = dx[i];
+          const c1x = coords[i][0] + h / 3;
+          const c1y = coords[i][1] + (tang[i] * h) / 3;
+          const c2x = coords[i + 1][0] - h / 3;
+          const c2y = coords[i + 1][1] - (tang[i + 1] * h) / 3;
+          d += ` C ${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${coords[i + 1][0].toFixed(1)},${coords[i + 1][1].toFixed(1)}`;
+        }
+        return d;
+      };
+
       // Group each team's points into separate season segments so lines break cleanly between seasons
       const splitBySeason = (pts) => {
         const segs = [];
@@ -3815,12 +3861,15 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                     const sw = isMob ? 1.6 : 1.85;
                     const linesHtml = splitBySeason(pts).map(seg => {
                       if (seg.length === 1) return "";
-                      const poly = seg.map(p => `${xPosTs(p.ts).toFixed(1)},${yPos(p[metricKey]).toFixed(1)}`).join(" ");
-                      return `<polyline fill="none" stroke="${col}" stroke-width="${sw}" stroke-opacity="0.90" stroke-linejoin="round" stroke-linecap="round" points="${poly}"/>`;
+                      const coords = seg.map(p => [xPosTs(p.ts), yPos(p[metricKey])]);
+                      return `<path fill="none" stroke="${col}" stroke-width="${sw}" stroke-opacity="0.90" stroke-linejoin="round" stroke-linecap="round" d="${smoothPathD(coords)}"/>`;
                     }).join("");
-                    const dotsHtml = pts.map(p => (
-                      `<circle cx="${xPosTs(p.ts).toFixed(1)}" cy="${yPos(p[metricKey]).toFixed(1)}" r="${dotR}" fill="${col}" fill-opacity="${dotOp}"${dotSw ? ` stroke="var(--card)" stroke-width="${dotSw}"` : ""}/>`
-                    )).join("");
+                    const lastPt = (fullSeriesByTeam[code] && fullSeriesByTeam[code].length) ? fullSeriesByTeam[code][fullSeriesByTeam[code].length - 1] : null;
+                    const dotsHtml = pts.map((p, idx) => {
+                      const isLatest = lastPt ? (p.d === lastPt.d && p.s === lastPt.s) : (idx === pts.length - 1);
+                      if (p.live && !isLatest) return "";
+                      return `<circle cx="${xPosTs(p.ts).toFixed(1)}" cy="${yPos(p[metricKey]).toFixed(1)}" r="${dotR}" fill="${col}" fill-opacity="${dotOp}"${dotSw ? ` stroke="var(--card)" stroke-width="${dotSw}"` : ""}/>`;
+                    }).join("");
                     return linesHtml + dotsHtml;
                   }).join("")}
                   ${isHovering ? activeTeamEntries.map(el => `
