@@ -2741,6 +2741,56 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return MOB_NAME_MAP[name] || name;
     }
 
+    function quantile(sortedArr, q) {
+      if (!sortedArr.length) return 0;
+      if (sortedArr.length === 1) return sortedArr[0];
+      const pos = (sortedArr.length - 1) * q;
+      const base = Math.floor(pos);
+      const rest = pos - base;
+      const next = Math.min(sortedArr.length - 1, base + 1);
+      return sortedArr[base] + rest * (sortedArr[next] - sortedArr[base]);
+    }
+
+    function buildHeatScale(values, { reverse = false, center = null, loQ = 0.10, hiQ = 0.88 } = {}) {
+      const sorted = (values || []).filter(v => v != null && Number.isFinite(Number(v))).map(Number).sort((a, b) => a - b);
+      if (!sorted.length) return { mid: 0, lo: -1, hi: 1, reverse };
+      const mid = center !== null ? Number(center) : quantile(sorted, 0.50);
+      const span = Math.max(sorted[sorted.length - 1] - sorted[0], 0.05);
+      const lo = Math.min(quantile(sorted, loQ), mid - Math.max(span * 0.02, 1e-4));
+      const hi = Math.max(quantile(sorted, hiQ), mid + Math.max(span * 0.02, 1e-4));
+      return { mid, lo, hi, reverse };
+    }
+
+    function heatBgScaled(val, scale) {
+      if (!scale || val == null || isNaN(val)) return "transparent";
+      const { mid, lo, hi, reverse } = scale;
+      let s = 0;
+      if (val >= mid) {
+        const half = Math.max(hi - mid, 1e-4);
+        if (val <= hi) {
+          s = 0.78 * ((val - mid) / half);
+        } else {
+          s = 0.78 + 0.22 * (1 - Math.exp(-(val - hi) / Math.max(half, 0.15)));
+        }
+      } else {
+        const half = Math.max(mid - lo, 1e-4);
+        if (val >= lo) {
+          s = -0.78 * ((mid - val) / half);
+        } else {
+          s = -(0.78 + 0.22 * (1 - Math.exp(-(lo - val) / Math.max(half, 0.15))));
+        }
+      }
+      if (reverse) s = -s;
+      s = Math.max(-1, Math.min(1, s));
+      if (s >= 0) {
+        const a = (0.02 + Math.pow(s, 0.90) * (state.isLight ? 0.36 : 0.40)).toFixed(3);
+        return `rgba(2, 132, 199, ${a})`;
+      } else {
+        const a = (0.02 + Math.pow(-s, 0.90) * (state.isLight ? 0.28 : 0.32)).toFixed(3);
+        return `rgba(217, 119, 6, ${a})`;
+      }
+    }
+
     // Smooth blue-amber diverging / intensity backgrounds
     function heatBg(val, minV, maxV, reverse = false) {
       if (maxV === minV || val == null || isNaN(val)) return "transparent";
@@ -2819,12 +2869,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const activeMatches = sd.gwMatches[gwKey] || [];
       const dwKey = state.deltaWindow === "14d" ? "d14" : (state.deltaWindow === "30d" ? "d30" : "d7");
 
-      const attMin = Math.min(...activeTeams.map(t => t.att));
-      const attMax = Math.max(...activeTeams.map(t => t.att));
-      const defMin = Math.min(...activeTeams.map(t => t.def));
-      const defMax = Math.max(...activeTeams.map(t => t.def));
-      const ovrMin = Math.min(...activeTeams.map(t => t.overall));
-      const ovrMax = Math.max(...activeTeams.map(t => t.overall));
+      const attScale = buildHeatScale(activeTeams.map(t => t.att), { reverse: false });
+      const defScale = buildHeatScale(activeTeams.map(t => t.def), { reverse: true });
+      const ovrScale = buildHeatScale(activeTeams.map(t => t.overall), { reverse: false, center: 0 });
 
       const sortedTeams = [...activeTeams].sort((a, b) => {
         const col = state.sortRatingCol;
@@ -2837,11 +2884,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const arrow = (c) => state.sortRatingCol === c ? (state.sortRatingAsc ? " ▲" : " ▼") : "";
 
       const allXgs = activeMatches.flatMap(m => [m.home_xg, m.away_xg, m.home_xg_odds, m.away_xg_odds]);
-      const xgMin = allXgs.length ? Math.min(...allXgs) : 0.5;
-      const xgMax = allXgs.length ? Math.max(...allXgs) : 3.0;
+      const xgScale = buildHeatScale(allXgs, { reverse: false });
       const allCs = activeMatches.flatMap(m => [m.home_cs, m.away_cs]);
-      const csMin = allCs.length ? Math.min(...allCs) : 5;
-      const csMax = allCs.length ? Math.max(...allCs) : 60;
+      const csScale = buildHeatScale(allCs, { reverse: false });
 
       return `
         <div class="overview-grid">
@@ -2880,13 +2925,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                         <td class="td-left" title="${t.name}">
                           ${crestHTML(t.code, 18, 6)}<span class="r-team-full"><b>${t.name}</b></span><span class="r-team-abbr"><b>${t.code}</b></span>
                         </td>
-                        <td style="background:${heatBg(t.att, attMin, attMax, false)};">
+                        <td style="background:${heatBgScaled(t.att, attScale)};">
                           <span class="r-val-wrap"><b>${t.att.toFixed(2)}</b>${formatRatingDelta(dw ? dw.att : null, false)}</span>
                         </td>
-                        <td style="background:${heatBg(t.def, defMin, defMax, true)};">
+                        <td style="background:${heatBgScaled(t.def, defScale)};">
                           <span class="r-val-wrap"><b>${t.def.toFixed(2)}</b>${formatRatingDelta(dw ? dw.def : null, true)}</span>
                         </td>
-                        <td style="background:${heatBg(t.overall, ovrMin, ovrMax, false)};font-weight:800;">
+                        <td style="background:${heatBgScaled(t.overall, ovrScale)};font-weight:800;">
                           <span class="r-val-wrap"><b>${t.overall >= 0 ? "+" : ""}${t.overall.toFixed(2)}</b>${formatRatingDelta(dw ? dw.ovr : null, false)}</span>
                         </td>
                       </tr>
@@ -2928,16 +2973,16 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                           <td class="td-left m-team-cell" title="${m.away}"><b class="m-team-full">${m.away}</b><b class="m-team-abbr">${m.away_code}</b>${crestHTML(m.away_code, 18, 0, 6)}</td>
                           <td>
                             <span class="match-pair">
-                              <span class="hm-pill" style="background:${heatBg(m.home_xg, xgMin, xgMax)};">${m.home_xg.toFixed(2)}</span>
+                              <span class="hm-pill" style="background:${heatBgScaled(m.home_xg, xgScale)};">${m.home_xg.toFixed(2)}</span>
                               <span class="pair-sep">–</span>
-                              <span class="hm-pill" style="background:${heatBg(m.away_xg, xgMin, xgMax)};">${m.away_xg.toFixed(2)}</span>
+                              <span class="hm-pill" style="background:${heatBgScaled(m.away_xg, xgScale)};">${m.away_xg.toFixed(2)}</span>
                             </span>
                           </td>
                           <td>
                             <span class="match-pair">
-                              <span class="hm-pill" style="background:${heatBg(m.home_xg_odds, xgMin, xgMax)};">${m.home_xg_odds.toFixed(2)}</span>
+                              <span class="hm-pill" style="background:${heatBgScaled(m.home_xg_odds, xgScale)};">${m.home_xg_odds.toFixed(2)}</span>
                               <span class="pair-sep">–</span>
-                              <span class="hm-pill" style="background:${heatBg(m.away_xg_odds, xgMin, xgMax)};">${m.away_xg_odds.toFixed(2)}</span>
+                              <span class="hm-pill" style="background:${heatBgScaled(m.away_xg_odds, xgScale)};">${m.away_xg_odds.toFixed(2)}</span>
                             </span>
                           </td>
                           <td>
@@ -2949,9 +2994,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                           </td>
                           <td>
                             <span class="match-pair">
-                              <span class="hm-pill" style="background:${heatBg(m.home_cs, csMin, csMax)};">${m.home_cs.toFixed(1)}%</span>
+                              <span class="hm-pill" style="background:${heatBgScaled(m.home_cs, csScale)};">${m.home_cs.toFixed(1)}%</span>
                               <span class="pair-sep">/</span>
-                              <span class="hm-pill" style="background:${heatBg(m.away_cs, csMin, csMax)};">${m.away_cs.toFixed(1)}%</span>
+                              <span class="hm-pill" style="background:${heatBgScaled(m.away_cs, csScale)};">${m.away_cs.toFixed(1)}%</span>
                             </span>
                           </td>
                         </tr>
@@ -3090,10 +3135,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       });
 
       const allVals = rows.flatMap(r => gws.map(gw => r.cells[gw].val).filter(v => v !== null));
+      const allAvgs = rows.map(r => r.avg);
       const vMin = allVals.length ? Math.min(...allVals) : 0;
       const vMax = allVals.length ? Math.max(...allVals) : 1;
-      const avgMin = Math.min(...rows.map(r => r.avg));
-      const avgMax = Math.max(...rows.map(r => r.avg));
+      const avgMin = Math.min(...allAvgs);
+      const avgMax = Math.max(...allAvgs);
+      const calValScale = buildHeatScale(allVals, { reverse: false });
+      const calAvgScale = buildHeatScale(allAvgs, { reverse: false });
       const relMaxAbs = Math.max(Math.abs(vMin), Math.abs(vMax), isCs ? 1 : 0.1);
       const avgRelMaxAbs = Math.max(Math.abs(avgMin), Math.abs(avgMax), isCs ? 1 : 0.1);
       const fdrMaxLog = allVals.length ? Math.max(...allVals.map(v => Math.abs(Math.log(Math.max(0.05, v)))), 0.15) : 0.15;
@@ -3175,12 +3223,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   ${gws.map(gw => {
                     const c = r.cells[gw];
                     if (c.val === null) return `<td class="cal-bgw">BGW</td>`;
-                    const bg = isFdr ? calFdrBg(c.val, fdrMaxLog) : (isDelta ? calDeltaBg(c.val, relMaxAbs) : heatBg(c.val, vMin, vMax));
+                    const bg = isFdr ? calFdrBg(c.val, fdrMaxLog) : (isDelta ? calDeltaBg(c.val, relMaxAbs) : heatBgScaled(c.val, calValScale));
                     const clsList = [c.isDgw ? "cal-dgw" : "", c.hasOdds ? "cal-has-odds" : ""].filter(Boolean).join(" ");
                     const titleAttr = c.tip ? ` title="${c.tip}"` : "";
                     return `<td${clsList ? ` class="${clsList}"` : ""}${titleAttr} style="background:${bg};"><div class="cal-val">${c.text}</div><div class="cal-opp">${c.opp}</div></td>`;
                   }).join("")}
-                  <td class="avg-cell sticky-right" style="--avg-tint:${isFdr ? calFdrBg(r.avg, avgFdrMaxLog) : (isDelta ? calDeltaBg(r.avg, avgRelMaxAbs) : heatBg(r.avg, avgMin, avgMax))};">
+                  <td class="avg-cell sticky-right" style="--avg-tint:${isFdr ? calFdrBg(r.avg, avgFdrMaxLog) : (isDelta ? calDeltaBg(r.avg, avgRelMaxAbs) : heatBgScaled(r.avg, calAvgScale))};">
                     ${isFdr ? r.avg.toFixed(2) : (isDelta ? fmtCalDelta(r.avg, isCs) : (isCs ? r.avg.toFixed(1) + "%" : r.avg.toFixed(2)))}
                   </td>
                 </tr>
