@@ -2095,7 +2095,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           return ui.sortAsc ? String(va).localeCompare(String(vb)) : String(vb).localeCompare(String(va));
         }
         va = Number(va || 0); vb = Number(vb || 0);
-        return ui.sortAsc ? va - vb : vb - va;
+        if (va !== vb) return ui.sortAsc ? va - vb : vb - va;
+        return (Math.abs(Number(b.pcp || 0)) - Math.abs(Number(a.pcp || 0))) || String(a.name).localeCompare(String(b.name));
       });
     }
 
@@ -2199,6 +2200,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 </div>
               </div>
             </td>
+            <td class="num tabular" style="font-weight:700;">£${p.cost.toFixed(1)}m</td>
             <td class="ctr hide-sm spark-td">${sparklineSVG(p.spark, p.pcp, p.id)}</td>
             <td class="ctr">
               <div class="prog-wrap">
@@ -2222,7 +2224,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (ui.expandedId === p.id) {
           html += `
             <tr class="det-row">
-              <td colspan="10">
+              <td colspan="11">
                 <div class="det-grid">
                   <div class="det-item"><span class="det-k">Full Name</span><span class="det-v">${esc(p.full)} (${esc(p.ppos || p.pos)})</span></div>
                   <div class="det-item"><span class="det-k">Day 1 / 2 / 3 Forecast</span><span class="det-v tabular">${fmtDayForecast(p.pp1, p.l1)} · ${fmtDayForecast(p.pp2, p.l2)} · ${fmtDayForecast(p.pp3, p.l3)}</span></div>
@@ -2249,6 +2251,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return `
         <tr>
           ${thSort("name", "Player")}
+          ${thSort("cost", "Price", "num")}
           <th class="ctr hide-sm">24h Trend</th>
           ${thSort("pcp", "Progress", "ctr")}
           ${thSort("hr", "Per hr", "ctr hide-sm")}
@@ -2340,7 +2343,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             <table class="tr-tbl">
               <thead>${playerTableHeaders()}</thead>
               <tbody>
-                ${rowsHtml || `<tr><td colspan="10" class="empty-box">No players match your filters.</td></tr>`}
+                ${rowsHtml || `<tr><td colspan="11" class="empty-box">No players match your filters.</td></tr>`}
               </tbody>
             </table>
           </div>
