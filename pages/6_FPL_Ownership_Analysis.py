@@ -804,12 +804,46 @@ def load_minileague_ownership(league_id: int, gw: int | None = None, _v: int = 2
         return None, str(e)
 
 
-def build_players_payload(df: pd.DataFrame) -> tuple[list[dict], bool]:
+@st.cache_data(ttl=90)
+def load_gw_points(gw: int | None = None) -> tuple[int, dict[int, int]]:
+    target_gw = int(gw) if gw and int(gw) > 0 else 0
+    try:
+        params = {"gw": target_gw} if target_gw else {}
+        r = requests.get(f"{API_BASE}/fpl_gw_points", params=params, timeout=10)
+        if r.ok:
+            data = r.json() or {}
+            out_gw = int(data.get("gw") or target_gw)
+            pts = {int(k): int(v) for k, v in (data.get("points") or {}).items()}
+            return out_gw, pts
+    except Exception:
+        pass
+    if target_gw:
+        try:
+            r = requests.get(
+                f"https://fantasy.premierleague.com/api/event/{target_gw}/live/",
+                headers={"User-Agent": "Mozilla/5.0"},
+                timeout=10,
+            )
+            if r.ok:
+                data = r.json() or {}
+                pts = {
+                    int(el["id"]): int((el.get("stats") or {}).get("total_points") or 0)
+                    for el in (data.get("elements") or [])
+                    if el.get("id") is not None
+                }
+                return target_gw, pts
+        except Exception:
+            pass
+    return target_gw, {}
+
+
+def build_players_payload(df: pd.DataFrame, gw_pts_map: dict[int, int] | None = None) -> tuple[list[dict], bool]:
     eo_cols = ["top_1k_eo", "top_10k_eo", "top_50k_eo", "top_100k_eo", "top_250k_eo", "top_500k_eo"]
     has_global_eo = any(
         c in df.columns and float(pd.to_numeric(df[c], errors="coerce").fillna(0).sum()) > 0
         for c in eo_cols
     )
+    gw_pts_lookup = gw_pts_map or {}
     players = []
     for _, r in df.iterrows():
         pid = _safe_int(r.get("id"))
@@ -824,6 +858,7 @@ def build_players_payload(df: pd.DataFrame) -> tuple[list[dict], bool]:
             "ppos": _safe_str(r.get("Play Pos")),
             "cost": _safe_float(r.get("now_cost"), 0.0, 1),
             "pts": _safe_int(r.get("total_points"), 0),
+            "gw_pts": int(gw_pts_lookup.get(pid, 0)),
             "all": _safe_float(r.get("selected_by_percent"), 0.0, 1),
             "t1k": _safe_float(r.get("top_1k"), 0.0, 1),
             "t10k": _safe_float(r.get("top_10k"), 0.0, 1),
@@ -1777,6 +1812,32 @@ HTML_TEMPLATE = r"""<!doctype html>
     gap: 8px;
     flex-wrap: wrap;
   }
+  .eo-pts-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    padding: 8px 14px;
+    background: var(--card-2);
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+  }
+  .eo-pts-group {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+  }
+  .eo-pts-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 700;
+    color: var(--muted);
+  }
+  .eo-pts-val { font-weight: 800; font-size: 12.8px; }
+  .eo-pts-note { font-size: 11px; color: var(--muted); font-weight: 600; }
   .empty-box {
     padding: 28px 18px;
     text-align: center;
@@ -1799,6 +1860,9 @@ HTML_TEMPLATE = r"""<!doctype html>
     .team-hdr { padding: 8px 10px; gap: 6px; }
     .team-hdr-title { font-size: 13.5px; }
     .team-hdr-sub { font-size: 10.8px; }
+    .eo-pts-bar { padding: 7px 10px; gap: 6px 10px; font-size: 11px; }
+    .eo-pts-group { gap: 6px 12px; }
+    .eo-pts-val { font-size: 11.8px; }
     .kpi-grid { gap: 6px; }
     .kpi-card { padding: 8px 9px; gap: 2px; }
     .kpi-lbl { font-size: 10.2px; }
@@ -3221,6 +3285,7 @@ HTML_TEMPLATE = r"""<!doctype html>
     function renderPlayersTab() {
       const meta = benchMeta();
       const effectiveMode = (ui.mode === "eo" && meta.eoAvailable) ? "eo" : "squad";
+      const POINTS_GW = Number(DATA.points_gw || (MY_TEAM && MY_TEAM.current_gw) || 0);
       const clubOpts = Object.keys(TEAMS).sort().map(c =>
         `<option value="${c}" ${ui.club === c ? "selected" : ""}>${c}</option>`
       ).join("");
@@ -3231,8 +3296,19 @@ HTML_TEMPLATE = r"""<!doctype html>
         const diff = myPct - benchPct;
         const owned = Boolean(squadPickMap[p.id] || (ui.mode === "eo" && livePickMap[p.id]));
         const squadOwned = Boolean(squadPickMap[p.id]);
-        return { p, myPct, benchPct, diff, owned, squadOwned };
+        const gwPts = Number(p.gw_pts || 0);
+        const eoPts = (effectiveMode === "eo" && hasTeam) ? ((diff / 100.0) * gwPts) : 0;
+        return { p, myPct, benchPct, diff, owned, squadOwned, gwPts, eoPts };
       });
+
+      let eoFor = 0, eoAgainst = 0;
+      if (effectiveMode === "eo" && hasTeam) {
+        enriched.forEach(r => {
+          if (r.eoPts > 0) eoFor += r.eoPts;
+          else if (r.eoPts < 0) eoAgainst += r.eoPts;
+        });
+      }
+      const eoNet = eoFor + eoAgainst;
 
       const filtered = enriched.filter(row => {
         const { p, benchPct, owned } = row;
@@ -3258,8 +3334,8 @@ HTML_TEMPLATE = r"""<!doctype html>
           case "diff": va = a.diff; vb = b.diff; break;
           case "t10k": va = (effectiveMode === "eo" && HAS_GLOBAL_EO) ? a.p.t10k_eo : a.p.t10k; vb = (effectiveMode === "eo" && HAS_GLOBAL_EO) ? b.p.t10k_eo : b.p.t10k; break;
           case "t100k": va = (effectiveMode === "eo" && HAS_GLOBAL_EO) ? a.p.t100k_eo : a.p.t100k; vb = (effectiveMode === "eo" && HAS_GLOBAL_EO) ? b.p.t100k_eo : b.p.t100k; break;
-          case "all": va = a.p.all; vb = b.p.all; break;
-          case "pts": va = a.p.pts; vb = b.p.pts; break;
+          case "gw_pts": va = a.gwPts; vb = b.gwPts; break;
+          case "eo_pts": va = a.eoPts; vb = b.eoPts; break;
           default: va = a.diff; vb = b.diff;
         }
         if (typeof va === "string") return ui.sortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
@@ -3267,6 +3343,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       });
 
       const shown = filtered.slice(0, ui.limit);
+      const colSpan = effectiveMode === "eo" ? 8 : 7;
       const thSort = (col, lbl, cls = "") => {
         const act = ui.sortCol === col;
         const arr = act ? (ui.sortAsc ? " ▲" : " ▼") : "";
@@ -3275,16 +3352,18 @@ HTML_TEMPLATE = r"""<!doctype html>
 
       let rowsHtml = "";
       if (!shown.length) {
-        rowsHtml = `<tr><td colspan="8"><div class="empty-box">No players match the current filters.</div></td></tr>`;
+        rowsHtml = `<tr><td colspan="${colSpan}"><div class="empty-box">No players match the current filters.</div></td></tr>`;
       } else {
         shown.forEach(row => {
-          const { p, myPct, benchPct, diff, owned } = row;
+          const { p, myPct, benchPct, diff, owned, gwPts, eoPts } = row;
           const barW = Math.min(100, Math.max(0, benchPct));
           const diffCls = diff > 0.4 ? "diff-pos" : (diff < -0.4 ? "diff-neg" : "diff-neu");
           const diffStr = hasTeam ? fmtSignedPct(diff, 1) : "—";
           const myStr = hasTeam ? `${myPct.toFixed(0)}%` : "—";
           const t10kVal = (effectiveMode === "eo" && HAS_GLOBAL_EO) ? p.t10k_eo : p.t10k;
           const t100kVal = (effectiveMode === "eo" && HAS_GLOBAL_EO) ? p.t100k_eo : p.t100k;
+          const eoCls = !hasTeam ? "c-muted" : (eoPts > 0.04 ? "c-green" : (eoPts < -0.04 ? "c-red" : "c-muted"));
+          const eoStr = !hasTeam ? "—" : `${eoPts > 0.04 ? "+" : ""}${eoPts.toFixed(1)}`;
 
           const origId = origIdByCurId[p.id];
           const isSwapped = Boolean(origId && origId !== p.id);
@@ -3316,8 +3395,8 @@ HTML_TEMPLATE = r"""<!doctype html>
               </td>
               <td class="num tabular hide-sm">${t10kVal.toFixed(1)}%</td>
               <td class="num tabular hide-md">${t100kVal.toFixed(1)}%</td>
-              <td class="num tabular hide-md">${p.all.toFixed(1)}%</td>
-              <td class="num tabular hide-md">${p.pts}</td>
+              <td class="num tabular" style="font-weight:700;${gwPts === 0 ? "color:var(--muted);" : ""}">${gwPts}</td>
+              ${effectiveMode === "eo" ? `<td class="num tabular ${eoCls}" style="font-weight:800;">${eoStr}</td>` : ""}
             </tr>
           `;
 
@@ -3325,9 +3404,10 @@ HTML_TEMPLATE = r"""<!doctype html>
             const mlRec = mlStatsFor(p.id);
             rowsHtml += `
               <tr class="det-row">
-                <td colspan="8">
+                <td colspan="${colSpan}">
                   <div class="det-grid">
                     <div class="det-item"><span class="det-k">Full Name</span><span class="det-v">${esc(p.full)} (${esc(p.ppos || p.pos)})</span></div>
+                    <div class="det-item"><span class="det-k">Season / GW${POINTS_GW || ""} Pts</span><span class="det-v tabular">${p.pts} total · ${gwPts} in GW${POINTS_GW || ""}</span></div>
                     <div class="det-item"><span class="det-k">Squad % (1k / 10k / 50k / 100k / 250k / 500k / All)</span><span class="det-v tabular">${p.t1k.toFixed(1)}% · ${p.t10k.toFixed(1)}% · ${p.t50k.toFixed(1)}% · ${p.t100k.toFixed(1)}% · ${p.t250k.toFixed(1)}% · ${p.t500k.toFixed(1)}% · ${p.all.toFixed(1)}%</span></div>
                     ${HAS_GLOBAL_EO ? `<div class="det-item"><span class="det-k">EO % (1k / 10k / 50k / 100k / 250k / 500k)</span><span class="det-v tabular">${p.t1k_eo.toFixed(1)}% · ${p.t10k_eo.toFixed(1)}% · ${p.t50k_eo.toFixed(1)}% · ${p.t100k_eo.toFixed(1)}% · ${p.t250k_eo.toFixed(1)}% · ${p.t500k_eo.toFixed(1)}%</span></div>` : ""}
                     ${mlRec ? `<div class="det-item"><span class="det-k">Mini-League (Squad / EO / Capt)</span><span class="det-v tabular">${Number(mlRec[0] || 0).toFixed(1)}% / ${Number(mlRec[1] || 0).toFixed(1)}% / ${Number(mlRec[2] || 0).toFixed(1)}%</span></div>` : ""}
@@ -3342,6 +3422,18 @@ HTML_TEMPLATE = r"""<!doctype html>
       const moreHtml = filtered.length > ui.limit
         ? `<div style="padding:10px 14px;text-align:center;border-top:1px solid var(--border);"><button type="button" class="pill-btn" id="btn-show-more">Show more (${filtered.length - ui.limit} remaining)</button></div>`
         : "";
+
+      const eoNetCls = eoNet > 0.04 ? "diff-pos" : (eoNet < -0.04 ? "diff-neg" : "diff-neu");
+      const eoSummaryHtml = (effectiveMode === "eo" && hasTeam) ? `
+        <div class="eo-pts-bar">
+          <div class="eo-pts-group">
+            <span class="eo-pts-item">EO For: <span class="eo-pts-val tabular c-green">+${eoFor.toFixed(1)}</span></span>
+            <span class="eo-pts-item">EO Against: <span class="eo-pts-val tabular c-red">${eoAgainst.toFixed(1)}</span></span>
+            <span class="eo-pts-item">Net vs ${esc(meta.short)}: <span class="diff-pill tabular ${eoNetCls}">${eoNet > 0.04 ? "+" : ""}${eoNet.toFixed(1)} pts</span></span>
+          </div>
+          <span class="eo-pts-note">GW${POINTS_GW || ""} · all players</span>
+        </div>
+      ` : "";
 
       return `
         ${renderToolbarHtml(meta)}
@@ -3371,6 +3463,7 @@ HTML_TEMPLATE = r"""<!doctype html>
             <span>Player Comparison · ${esc(meta.label)} (${effectiveMode === "eo" ? "EO%" : "Squad%"})</span>
             <span class="tabular" style="font-weight:700;">${filtered.length} players</span>
           </div>
+          ${eoSummaryHtml}
           <div class="tbl-wrap">
             <table class="tr-tbl">
               <thead>
@@ -3381,8 +3474,8 @@ HTML_TEMPLATE = r"""<!doctype html>
                   ${thSort("diff", 'Diff<span class="hide-sm"> (Δ)</span>', "ctr")}
                   ${thSort("t10k", effectiveMode === "eo" && HAS_GLOBAL_EO ? "10k EO" : "Top 10k", "num hide-sm")}
                   ${thSort("t100k", effectiveMode === "eo" && HAS_GLOBAL_EO ? "100k EO" : "Top 100k", "num hide-md")}
-                  ${thSort("all", "All%", "num hide-md")}
-                  ${thSort("pts", "Pts", "num hide-md")}
+                  ${thSort("gw_pts", POINTS_GW ? `GW${POINTS_GW} Pts` : "GW Pts", "num")}
+                  ${effectiveMode === "eo" ? thSort("eo_pts", 'EO<span class="hide-sm"> Pts</span>', "num") : ""}
                 </tr>
               </thead>
               <tbody>${rowsHtml}</tbody>
@@ -6414,20 +6507,22 @@ def main() -> None:
             st.query_params["rival_id"] = active_rid
         rival_team_data, rival_team_err = load_my_team(int(active_rid))
 
+    cur_gw = _safe_int((my_team_data or {}).get("current_gw") or meta.get("current_gameweek"), 15)
+    next_gw = _safe_int(meta.get("next_gameweek"), cur_gw + 1)
     try:
         df_players = load_players_df()
         teams_meta = load_team_meta()
-        players_payload, has_global_eo = build_players_payload(df_players)
+        pts_gw, gw_pts_map = load_gw_points(cur_gw)
+        players_payload, has_global_eo = build_players_payload(df_players, gw_pts_map)
         fixtures_cal = build_fixtures_calendar_payload(load_fixtures_model_df()) if active_tab in ("fixtures", "h2h") else None
     except Exception as e:
         st.error(f"Помилка завантаження даних FPL Ownership Analysis: {e}")
         st.stop()
 
-    cur_gw = _safe_int(meta.get("current_gameweek"), 15)
-    next_gw = _safe_int(meta.get("next_gameweek"), cur_gw + 1)
     bundle = {
         "tab": active_tab,
         "next_gw": next_gw,
+        "points_gw": int(pts_gw or cur_gw),
         "players": players_payload,
         "teams": teams_meta,
         "has_global_eo": has_global_eo,
