@@ -1400,34 +1400,36 @@ HTML_TEMPLATE = r"""<!doctype html>
       return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
     }
 
-    function getKyivTimeParts() {
+    function getKyivTimeParts(nowDate = new Date()) {
       try {
         const parts = new Intl.DateTimeFormat("en-GB", {
           timeZone: "Europe/Kyiv", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
-        }).formatToParts(new Date());
+        }).formatToParts(nowDate);
         const m = {};
         parts.forEach(p => { m[p.type] = Number(p.value); });
         return { h: m.hour % 24, m: m.minute, s: m.second };
       } catch (_) {
-        const d = new Date();
-        return { h: (d.getUTCHours() + 2) % 24, m: d.getUTCMinutes(), s: d.getUTCSeconds() };
+        return { h: (nowDate.getUTCHours() + 2) % 24, m: nowDate.getUTCMinutes(), s: nowDate.getUTCSeconds() };
       }
     }
 
     function tickCountdowns() {
+      const nowMs = Date.now();
+      const nowDate = new Date(nowMs);
       const dlEl = document.getElementById("cd-deadline");
       if (dlEl && DATA.next_deadline_utc) {
-        const ms = Date.parse(DATA.next_deadline_utc) - Date.now();
+        const ms = Date.parse(DATA.next_deadline_utc) - nowMs;
         dlEl.textContent = fmtCountdown(ms);
       }
       const pcEl = document.getElementById("cd-price");
       if (pcEl) {
-        const { h, m, s } = getKyivTimeParts();
+        const { h, m, s } = getKyivTimeParts(nowDate);
         let secs = ((2 - h + 24) % 24) * 3600 - m * 60 - s;
         if (secs <= 0) secs += 86400;
-        const hh = Math.floor(secs / 3600);
-        const mm = Math.floor((secs % 3600) / 60);
-        const ss = secs % 60;
+        const pcSecs = Math.floor((secs * 1000 - (nowMs % 1000)) / 1000);
+        const hh = Math.floor(pcSecs / 3600);
+        const mm = Math.floor((pcSecs % 3600) / 60);
+        const ss = pcSecs % 60;
         pcEl.textContent = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}`;
       }
     }
