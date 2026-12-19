@@ -939,14 +939,22 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     box-shadow: var(--shadow);
   }
   .tbl-card { overflow: hidden; }
-  .spark-td { padding: 6px 6px !important; width: 58px; }
+  .spark-td { padding: 6px 6px !important; width: 104px; white-space: nowrap; }
   .spark-hit {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: 5px;
     padding: 2px 4px;
     border-radius: 6px;
     cursor: crosshair;
+  }
+  .spark-delta {
+    font-size: 10.8px;
+    font-weight: 700;
+    min-width: 40px;
+    text-align: right;
+    line-height: 1;
   }
   .spark-hit:hover { background: var(--card-2); }
   .spark-tip {
@@ -1951,9 +1959,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         return `<polyline fill="none" stroke="${col}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"${opAttr} points="${poly}" />`;
       }).join("");
 
+      const lastSeg = segs[segs.length - 1] || pts;
+      const delta = lastSeg[lastSeg.length - 1].v - lastSeg[0].v;
+      const dCls = delta > 0.05 ? "c-green" : (delta < -0.05 ? "c-red" : "c-muted");
+
       return `<span class="spark-hit" data-spid="${pid}"><svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="display:block;">
         ${shapes}
-      </svg></span>`;
+      </svg><span class="spark-delta tabular ${dCls}">${fmtSignedPct(delta, 1)}</span></span>`;
     }
 
     function buildSparkPopoverHTML(p) {
