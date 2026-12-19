@@ -713,10 +713,21 @@ def build_bundle(
         score = ""
         if pd.notna(raw_res) and str(raw_res).strip() and str(raw_res).strip().lower() not in ("none", "nan"):
             score = str(raw_res).strip().split()[0]
-        h_xg_odds = float(r["home_xg_odds"]) if pd.notna(r.get("home_xg_odds")) else 0.0
-        a_xg_odds = float(r["away_xg_odds"]) if pd.notna(r.get("away_xg_odds")) else 0.0
-        h_cs = float(r["home_cs_odds"]) if pd.notna(r.get("home_cs_odds")) else float(np.exp(-a_xg_odds) * 100.0)
-        a_cs = float(r["away_cs_odds"]) if pd.notna(r.get("away_cs_odds")) else float(np.exp(-h_xg_odds) * 100.0)
+        raw_hx = r.get("home_xg_odds")
+        raw_ax = r.get("away_xg_odds")
+        has_odds_xg = pd.notna(raw_hx) and pd.notna(raw_ax)
+        h_xg_odds = round(float(raw_hx), 2) if has_odds_xg else None
+        a_xg_odds = round(float(raw_ax), 2) if has_odds_xg else None
+        h_delta = round(float(r["home_delta"]), 2) if has_odds_xg and pd.notna(r.get("home_delta")) else None
+        a_delta = round(float(r["away_delta"]), 2) if has_odds_xg and pd.notna(r.get("away_delta")) else None
+        if has_odds_xg:
+            h_cs = float(r["home_cs_odds"]) if pd.notna(r.get("home_cs_odds")) else float(np.exp(-float(raw_ax)) * 100.0)
+            a_cs = float(r["away_cs_odds"]) if pd.notna(r.get("away_cs_odds")) else float(np.exp(-float(raw_hx)) * 100.0)
+            h_cs_val, a_cs_val = round(h_cs, 1), round(a_cs, 1)
+        elif pd.notna(r.get("home_cs")) and pd.notna(r.get("away_cs")):
+            h_cs_val, a_cs_val = round(float(r["home_cs"]), 1), round(float(r["away_cs"]), 1)
+        else:
+            h_cs_val, a_cs_val = None, None
         gw_val = r.get("gw")
         orig_gw_val = r.get("orig_gw")
         round_label = ""
@@ -732,12 +743,12 @@ def build_bundle(
             "score": score,
             "home_xg": round(float(r["home_xg"]), 2),
             "away_xg": round(float(r["away_xg"]), 2),
-            "home_xg_odds": round(h_xg_odds, 2),
-            "away_xg_odds": round(a_xg_odds, 2),
-            "home_delta": round(float(r.get("home_delta", 0.0)), 2),
-            "away_delta": round(float(r.get("away_delta", 0.0)), 2),
-            "home_cs": round(h_cs, 1),
-            "away_cs": round(a_cs, 1),
+            "home_xg_odds": h_xg_odds,
+            "away_xg_odds": a_xg_odds,
+            "home_delta": h_delta,
+            "away_delta": a_delta,
+            "home_cs": h_cs_val,
+            "away_cs": a_cs_val,
             "round_label": round_label,
         }
 
@@ -3008,9 +3019,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       const arrow = (c) => state.sortRatingCol === c ? (state.sortRatingAsc ? " ▲" : " ▼") : "";
 
-      const allXgs = activeMatches.flatMap(m => [m.home_xg, m.away_xg, m.home_xg_odds, m.away_xg_odds]);
+      const allXgs = activeMatches.flatMap(m => [m.home_xg, m.away_xg, m.home_xg_odds, m.away_xg_odds]).filter(v => v != null && Number.isFinite(v));
       const xgScale = buildHeatScale(allXgs, { reverse: false });
-      const allCs = activeMatches.flatMap(m => [m.home_cs, m.away_cs]);
+      const allCs = activeMatches.flatMap(m => [m.home_cs, m.away_cs]).filter(v => v != null && Number.isFinite(v));
       const csScale = buildHeatScale(allCs, { reverse: false });
 
       return `
@@ -3104,25 +3115,28 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                             </span>
                           </td>
                           <td>
+                            ${m.home_xg_odds != null && m.away_xg_odds != null ? `
                             <span class="match-pair">
                               <span class="hm-pill" style="background:${heatBgScaled(m.home_xg_odds, xgScale)};">${m.home_xg_odds.toFixed(2)}</span>
                               <span class="pair-sep">–</span>
                               <span class="hm-pill" style="background:${heatBgScaled(m.away_xg_odds, xgScale)};">${m.away_xg_odds.toFixed(2)}</span>
-                            </span>
+                            </span>` : `<span style="color:var(--muted);">—</span>`}
                           </td>
                           <td>
+                            ${m.home_delta != null && m.away_delta != null ? `
                             <span class="match-pair">
                               <span class="hm-pill" style="background:${deltaBg(m.home_delta)};">${m.home_delta >= 0 ? "+" : ""}${m.home_delta.toFixed(2)}</span>
                               <span class="pair-sep">/</span>
                               <span class="hm-pill" style="background:${deltaBg(m.away_delta)};">${m.away_delta >= 0 ? "+" : ""}${m.away_delta.toFixed(2)}</span>
-                            </span>
+                            </span>` : `<span style="color:var(--muted);">—</span>`}
                           </td>
                           <td>
+                            ${m.home_cs != null && m.away_cs != null ? `
                             <span class="match-pair">
                               <span class="hm-pill" style="background:${heatBgScaled(m.home_cs, csScale)};">${m.home_cs.toFixed(1)}%</span>
                               <span class="pair-sep">/</span>
                               <span class="hm-pill" style="background:${heatBgScaled(m.away_cs, csScale)};">${m.away_cs.toFixed(1)}%</span>
-                            </span>
+                            </span>` : `<span style="color:var(--muted);">—</span>`}
                           </td>
                         </tr>
                       `;
@@ -3146,9 +3160,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                         <span class="mob-team-a">${crestHTML(m.away_code, 16, 0)}<span class="mob-team-name">${mobTeamName(m.away)}</span></span>
                       </div>
                       <div class="mob-mc-bot">
-                        <span>Odds: <b>${m.home_xg_odds.toFixed(2)}–${m.away_xg_odds.toFixed(2)}</b></span>
-                        <span>Δ: <b>${m.home_delta >= 0 ? "+" : ""}${m.home_delta.toFixed(2)}</b> / <b>${m.away_delta >= 0 ? "+" : ""}${m.away_delta.toFixed(2)}</b></span>
-                        <span>CS: <b>${m.home_cs.toFixed(0)}%</b> / <b>${m.away_cs.toFixed(0)}%</b></span>
+                        <span>Odds: <b>${m.home_xg_odds != null && m.away_xg_odds != null ? `${m.home_xg_odds.toFixed(2)}–${m.away_xg_odds.toFixed(2)}` : "—"}</b></span>
+                        <span>Δ: <b>${m.home_delta != null && m.away_delta != null ? `${m.home_delta >= 0 ? "+" : ""}${m.home_delta.toFixed(2)} / ${m.away_delta >= 0 ? "+" : ""}${m.away_delta.toFixed(2)}` : "—"}</b></span>
+                        <span>CS: <b>${m.home_cs != null && m.away_cs != null ? `${m.home_cs.toFixed(0)}% / ${m.away_cs.toFixed(0)}%` : "—"}</b></span>
                       </div>
                     </div>
                   `;
