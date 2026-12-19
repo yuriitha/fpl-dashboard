@@ -1693,7 +1693,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (s.pos) ui.pos = s.pos;
         if (s.team) ui.team = s.team;
         if (typeof s.search === "string") ui.search = s.search;
-        if (s.sortCol) ui.sortCol = s.sortCol;
+        if (s.sortCol) ui.sortCol = (s.sortCol === "sel") ? "t10k" : s.sortCol;
         if (typeof s.sortAsc === "boolean") ui.sortAsc = s.sortAsc;
         if (typeof s.showAll === "boolean") ui.showAll = s.showAll;
         if (Number(s.histViewVer || 0) >= 2 && (s.histView === "daily" || s.histView === "gw" || s.histView === "season")) ui.histView = s.histView;
@@ -2229,7 +2229,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             <td class="num tabular hide-md ${p.in24 > 0 ? "c-green" : ""}">${fmtNum(p.in24)}</td>
             <td class="num tabular hide-md ${p.out24 > 0 ? "c-red" : ""}">${fmtNum(p.out24)}</td>
             <td class="num tabular hide-md ${netCls}" style="font-weight:700;">${fmtSignedInt(p.net24)}</td>
-            <td class="num tabular hide-md">${p.sel.toFixed(1)}%</td>
+            <td class="num tabular hide-md">${p.t10k.toFixed(1)}%</td>
             <td class="num tabular hide-md">${p.t100k.toFixed(1)}%</td>
           </tr>
         `;
@@ -2271,7 +2271,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           ${thSort("in24", "In 24", "num hide-md")}
           ${thSort("out24", "Out 24", "num hide-md")}
           ${thSort("net24", "Net 24", "num hide-md")}
-          ${thSort("sel", "Sel%", "num hide-md")}
+          ${thSort("t10k", "Top 10k", "num hide-md")}
           ${thSort("t100k", "Top 100k", "num hide-md")}
         </tr>
       `;
