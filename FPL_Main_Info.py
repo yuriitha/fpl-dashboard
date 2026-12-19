@@ -1246,7 +1246,16 @@ HTML_TEMPLATE = r"""<!doctype html>
     .cs-chip { font-size: 9.4px; padding: 0.5px 4px; min-width: 28px; }
     table.mini-tbl th, table.mini-tbl td { padding: 5px 5px; font-size: 11px; }
     table.mini-tbl th.l, table.mini-tbl td.l { padding-left: 8px; }
-    table.runs-tbl th, table.runs-tbl td { width: auto; }
+    .sec-hdr { padding: 6px 8px; font-size: 10.2px; letter-spacing: 0.02em; gap: 6px; flex-wrap: nowrap; }
+    .sec-hdr > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sec-hdr .seg { flex-shrink: 0; }
+    .sec-hdr .seg button { padding: 2.5px 7px; font-size: 10.2px; }
+    table.runs-tbl { table-layout: fixed; width: 100%; }
+    table.runs-tbl th:first-child, table.runs-tbl td:first-child { width: 34%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    table.runs-tbl td:first-child .p-cell { min-width: 0; overflow: hidden; }
+    table.runs-tbl td:first-child .p-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    table.runs-tbl th:nth-child(2), table.runs-tbl td:nth-child(2) { width: 14%; text-align: center; white-space: nowrap; }
+    table.runs-tbl th:last-child, table.runs-tbl td:last-child { width: 52%; text-align: left; }
     table.runs-tbl .crest-ico { width: 15px !important; height: 15px !important; }
     .run-pills { gap: 3px; }
     .run-pill { padding: 2.5px 2px; border-radius: 4.5px; }
