@@ -1564,6 +1564,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     const TEAMS = DATA.teams || {};
     const PH = DATA.price_history || {};
     const TRANSITIONS = PH.transitions || [];
+    const ACTIVE_TRS = TRANSITIONS.filter(tr => Number(tr.total || 0) > 0).sort((a, b) => b.to_md - a.to_md);
+    const LATEST_HIST_MD = ACTIVE_TRS.length ? String(ACTIVE_TRS[0].to_md) : "ALL";
     const FC_META = PH.forecast_next_md || {};
     const FC_SUMMARY = FC_META.summary || {};
     const ALGO = PH.algorithm_summary || {};
@@ -1601,7 +1603,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       pickPos: "ALL",
       pickTeam: "ALL",
       // Price history
-      histMd: "ALL",
+      histMd: LATEST_HIST_MD,
       histDir: "all",
       histPos: "ALL",
       histTeam: "ALL",
@@ -1650,6 +1652,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               if (Number(s.actModeVer || 0) >= 2 && (s.actMode === "hourly" || s.actMode === "cumulative" || (s.actMode === "fine15" && (actFine15.ts || []).length >= 2))) {
                 ui.actMode = s.actMode;
               }
+            } else if (k === "histMd") {
+              if (Number(s.histMdVer || 0) >= 2 && s.histMd !== undefined && (s.histMd === "ALL" || ACTIVE_TRS.some(tr => String(tr.to_md) === String(s.histMd)))) {
+                ui.histMd = String(s.histMd);
+              }
             } else if (k in s && k !== "isLight" && k !== "themeSig" && k !== "lastChartW" && s[k] !== undefined) {
               ui[k] = s[k];
             }
@@ -1660,7 +1666,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     function saveUi() {
       try {
-        const copy = { ...ui, actModeVer: 2 };
+        const copy = { ...ui, actModeVer: 2, histMdVer: 2 };
         delete copy.isLight;
         delete copy.themeSig;
         window.sessionStorage.setItem(UI_KEY, JSON.stringify(copy));
@@ -2356,11 +2362,24 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         }
         return true;
       }).sort((a, b) => {
+        const byChangeAndPrice = () =>
+          (Math.abs(Number(b.delta || 0)) - Math.abs(Number(a.delta || 0))) ||
+          (Number(b.delta || 0) - Number(a.delta || 0)) ||
+          (Number(b.new_price || 0) - Number(a.new_price || 0)) ||
+          (b.to_md - a.to_md) ||
+          (Number(b.sum2 || 0) - Number(a.sum2 || 0)) ||
+          String(a.name || "").localeCompare(String(b.name || ""));
         if (ui.histSort === "name") return ui.histAsc ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name);
+        if (ui.histSort === "delta") {
+          if (!ui.histAsc) return byChangeAndPrice();
+          const da = Number(a.delta || 0), db = Number(b.delta || 0);
+          if (da !== db) return da - db;
+          return (Number(b.new_price || 0) - Number(a.new_price || 0)) || (b.to_md - a.to_md) || (Number(b.sum2 || 0) - Number(a.sum2 || 0));
+        }
         const va = Number(a[ui.histSort] || 0);
         const vb = Number(b[ui.histSort] || 0);
         if (va !== vb) return ui.histAsc ? va - vb : vb - va;
-        return b.to_md - a.to_md || b.sum2 - a.sum2;
+        return byChangeAndPrice();
       });
 
       const totalR02 = activeTrs.reduce((s, t) => s + Number(t.rises_02 || 0), 0);

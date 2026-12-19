@@ -1646,7 +1646,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       showAll: false,
       expandedId: null,
       // Price history
-      histView: (phRoot.daily_events && phRoot.daily_events.length > 0) ? "daily" : "gw",
+      histView: "daily",
       histGw: defGw ? String(defGw) : "",
       histDir: "all",
       histSearch: "",
@@ -1674,7 +1674,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (s.sortCol) ui.sortCol = s.sortCol;
         if (typeof s.sortAsc === "boolean") ui.sortAsc = s.sortAsc;
         if (typeof s.showAll === "boolean") ui.showAll = s.showAll;
-        if (s.histView === "daily" || s.histView === "gw") ui.histView = s.histView;
+        if (Number(s.histViewVer || 0) >= 2 && (s.histView === "daily" || s.histView === "gw" || s.histView === "season")) ui.histView = s.histView;
         if (typeof s.histGw === "string" && s.histGw) ui.histGw = s.histGw;
         if (s.histDir) ui.histDir = s.histDir;
         if (typeof s.histSearch === "string") ui.histSearch = s.histSearch;
@@ -1704,6 +1704,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           sortAsc: ui.sortAsc,
           showAll: ui.showAll,
           histView: ui.histView,
+          histViewVer: 2,
           histGw: ui.histGw,
           histDir: ui.histDir,
           histSearch: ui.histSearch,
@@ -2489,8 +2490,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           const dates = Object.keys(byDate).sort().reverse();
           contentHtml = dates.map(d => {
             const evs = byDate[d];
-            const rises = evs.filter(x => x.delta > 0);
-            const falls = evs.filter(x => x.delta < 0);
+            const sortByPriceDesc = (a, b) =>
+              (Number(b.new_cost ?? b.now_cost ?? 0) - Number(a.new_cost ?? a.now_cost ?? 0)) ||
+              String(a.web_name || "").localeCompare(String(b.web_name || ""));
+            const rises = evs.filter(x => x.delta > 0).sort(sortByPriceDesc);
+            const falls = evs.filter(x => x.delta < 0).sort(sortByPriceDesc);
             return `
               <div class="card hist-day-card">
                 <div class="hist-day-hdr">
