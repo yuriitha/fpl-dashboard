@@ -176,12 +176,22 @@ def _inject_page_chrome_css() -> None:
             border-radius: 12px !important;
             box-shadow: var(--tr-shadow) !important;
             padding: 7px 12px !important;
+            min-height: 0 !important;
             max-width: 1560px !important;
             margin: 0 auto 6px auto !important;
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif !important;
         }
-        .st-key-utr_nav_bar [data-testid="stVerticalBlock"] {
+        .st-key-utr_nav_bar [data-testid="stVerticalBlock"],
+        .st-key-utr_nav_bar [data-testid="stElementContainer"],
+        .st-key-utr_nav_bar [data-testid="stLayoutWrapper"],
+        .st-key-utr_tabs_row,
+        .st-key-utr_tabs_row [data-testid="stColumn"],
+        .st-key-utr_tabs_row [data-testid="stButton"] {
             gap: 0 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            min-height: 0 !important;
+            line-height: 1 !important;
         }
         .st-key-utr_tabs_row [data-testid="stHorizontalBlock"] {
             display: inline-flex !important;
@@ -207,9 +217,9 @@ def _inject_page_chrome_css() -> None:
             border: none !important;
             border-radius: 7.5px !important;
             padding: 0 14px !important;
-            min-height: 30px !important;
-            height: 30px !important;
-            line-height: 1.3 !important;
+            min-height: 28px !important;
+            height: 28px !important;
+            line-height: 1.25 !important;
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif !important;
             font-size: 12.6px !important;
             font-weight: 800 !important;
@@ -224,7 +234,7 @@ def _inject_page_chrome_css() -> None:
             justify-content: center !important;
             margin: 0 !important;
             padding: 0 !important;
-            line-height: 1.3 !important;
+            line-height: 1.25 !important;
             overflow: visible !important;
         }
         .st-key-utr_tabs_row button[kind="secondary"],
@@ -258,7 +268,7 @@ def _inject_page_chrome_css() -> None:
             font-weight: 800 !important;
             margin: 0 !important;
             padding: 0 !important;
-            line-height: 1.3 !important;
+            line-height: 1.25 !important;
             overflow: visible !important;
             display: flex !important;
             align-items: center !important;
@@ -460,7 +470,7 @@ def _inject_page_chrome_css() -> None:
             .fpl-nav-title { font-size: 14.2px; }
             .fpl-nav-pill { font-size: 10px; padding: 1.5px 7px; }
             .fpl-upd-meta { font-size: 10.2px; }
-            .st-key-utr_nav_bar { padding: 5px 7px !important; margin-bottom: 5px !important; }
+            .st-key-utr_nav_bar { padding: 5px 8px !important; margin-bottom: 5px !important; }
             .st-key-utr_tabs_row [data-testid="stHorizontalBlock"] {
                 display: grid !important;
                 grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
@@ -479,12 +489,14 @@ def _inject_page_chrome_css() -> None:
             }
             .st-key-utr_tabs_row button {
                 padding: 0 6px !important;
-                min-height: 28px !important;
-                height: 28px !important;
-                font-size: 11.2px !important;
+                min-height: 26px !important;
+                height: 26px !important;
+                font-size: 11px !important;
+                line-height: 1.25 !important;
             }
             .st-key-utr_tabs_row button p {
-                font-size: 11.2px !important;
+                font-size: 11px !important;
+                line-height: 1.25 !important;
             }
             .st-key-utr_myteam_bar [data-testid="stFormSubmitButton"] button {
                 min-height: 32px !important;

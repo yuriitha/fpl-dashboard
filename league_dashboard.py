@@ -1255,7 +1255,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     box-shadow: var(--shadow);
   }
   .nav-bar {
-    padding: 8px 12px;
+    padding: 7px 12px;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -1263,27 +1263,37 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     gap: 8px;
   }
   .tabs-wrap {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
+    display: inline-flex;
+    flex-wrap: nowrap;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 3px;
+    gap: 3px;
   }
   .tab-btn {
-    border: 1px solid var(--border);
-    background: var(--card-2);
+    border: none;
+    background: transparent;
     color: var(--muted);
-    padding: 7px 14px;
-    border-radius: 8px;
-    font-size: 13px;
-    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 28px;
+    padding: 0 14px;
+    border-radius: 7.5px;
+    font-family: inherit;
+    font-size: 12.6px;
+    font-weight: 800;
+    line-height: 1.25;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: all 0.14s ease;
     white-space: nowrap;
   }
-  .tab-btn:hover { color: var(--text); border-color: var(--primary); }
+  .tab-btn:hover { color: var(--text); }
   .tab-btn.active {
     background: var(--primary);
     color: var(--primary-fg);
-    border-color: var(--primary);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
   }
   .nav-right {
     display: flex;
@@ -2225,9 +2235,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .r-team-abbr { display: inline !important; }
     .pill { white-space: normal; }
     .shell { gap: 8px; padding: 2px 0 10px 0; }
-    .nav-bar { padding: 7px 8px; gap: 6px; }
-    .tabs-wrap { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
-    .tab-btn { padding: 6px 6px; font-size: 11.2px; text-align: center; }
+    .nav-bar { padding: 5px 8px; gap: 6px; }
+    .tabs-wrap { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; padding: 3px; }
+    .tab-btn { height: 26px; padding: 0 6px; font-size: 11px; text-align: center; }
     .nav-right { width: 100%; justify-content: space-between; flex-wrap: nowrap; gap: 4px; }
     .season-pill-grp, .gw-pill-grp { height: 24px; box-sizing: border-box; padding: 1px 2px; gap: 0; flex-shrink: 0; }
     select.sel-season-inline, select.sel-gw-inline { font-size: 10.5px; padding: 1px 0; }

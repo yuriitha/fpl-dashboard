@@ -239,13 +239,17 @@ HTML_TEMPLATE = r"""<!doctype html>
     flex-wrap: nowrap;
   }
   .main-tabs button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 28px;
     border: none;
     background: transparent;
     color: var(--muted);
     font-family: inherit;
     font-size: 12.6px;
     font-weight: 800;
-    padding: 6px 15px;
+    padding: 0 14px;
     border-radius: 7.5px;
     cursor: pointer;
     white-space: nowrap;
@@ -536,7 +540,7 @@ HTML_TEMPLATE = r"""<!doctype html>
     .upd-meta { font-size: 10.5px; }
     .tabs-bar { padding: 5px 8px; }
     .main-tabs { width: 100%; }
-    .main-tabs button { flex: 1 1 0; padding: 5.5px 6px; font-size: 11.4px; }
+    .main-tabs button { flex: 1 1 0; height: 26px; padding: 0 4px; font-size: 11px; text-align: center; }
     .toolbar { padding: 7px 9px; gap: 5px; }
     .mob-row { display: flex; align-items: center; gap: 5px; width: 100%; flex-wrap: nowrap; }
     .mob-row .seg { height: 28px; align-items: stretch; flex-shrink: 0; }
