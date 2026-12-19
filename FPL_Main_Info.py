@@ -1202,14 +1202,26 @@ HTML_TEMPLATE = r"""<!doctype html>
     .grid-2 { grid-template-columns: 1fr; }
     .fx-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .sp-split { grid-template-columns: 1fr; }
-    .sp-half:first-child { border-right: none; border-bottom: 1px solid var(--border); }
+    .sp-half:first-child { border-right: none; border-bottom: none; }
+    .sp-half:first-child table.sp-tbl tbody tr:last-child td { border-bottom: 1px solid var(--border); }
+    .sp-half:nth-child(2) thead { display: none; }
   }
   @media (max-width: 640px) {
     .inj-grid { grid-template-columns: 1fr; gap: 6px; padding: 8px; }
     .inj-card { padding: 7.5px 9px; gap: 4px; }
-    table.sp-tbl { table-layout: auto; }
+    .sp-half { overflow-x: hidden; }
+    table.sp-tbl { table-layout: fixed; width: 100%; }
     table.sp-tbl th, table.sp-tbl td { padding: 5px 5px; }
-    .sp-chip { font-size: 9.6px; padding: 1px 4.5px; }
+    table.sp-tbl th:first-child, table.sp-tbl td:first-child { padding-left: 8px; }
+    table.sp-tbl th:last-child, table.sp-tbl td:last-child { padding-right: 8px; }
+    table.sp-tbl tbody tr { height: 30px; }
+    col.sp-col-club { width: 21%; }
+    col.sp-col-pk { width: 29%; }
+    col.sp-col-ck { width: 25%; }
+    col.sp-col-fk { width: 25%; }
+    .sp-wrap { max-width: 100%; }
+    .sp-wrap .sp-chip:not(:first-child) { display: none; }
+    .sp-chip { font-size: 10px; padding: 1.5px 5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
     .sp-taker { font-size: 10.8px; }
     .hide-sm { display: none !important; }
     .nav-bar { padding: 7px 10px; gap: 6px 8px; min-height: 36px; }
@@ -1746,7 +1758,7 @@ HTML_TEMPLATE = r"""<!doctype html>
               <tbody>
                 ${list.map(sp => `
                   <tr>
-                    <td class="l"><div class="p-cell">${crestHTML(sp.team, 17)}<span class="p-name">${esc(TEAMS[sp.team]?.name || sp.team)}</span></div></td>
+                    <td class="l"><div class="p-cell">${crestHTML(sp.team, 17)}<span class="p-name fx-full">${esc(TEAMS[sp.team]?.name || sp.team)}</span><span class="p-name fx-abbr">${esc(sp.team)}</span></div></td>
                     <td class="l">${renderPkHtml(sp.pk || [])}</td>
                     <td class="l">${renderTakerText(sp.ck || [])}</td>
                     <td class="l">${renderTakerText(sp.fk || [])}</td>
