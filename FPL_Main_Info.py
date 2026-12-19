@@ -1135,9 +1135,21 @@ HTML_TEMPLATE = r"""<!doctype html>
   }
   .sp-half { min-width: 0; overflow-x: auto; }
   .sp-half:first-child { border-right: 1px solid var(--border); }
-  table.sp-tbl th, table.sp-tbl td { padding: 6px 8px; }
-  table.sp-tbl th:first-child, table.sp-tbl td:first-child { padding-left: 12px; }
-  table.sp-tbl th:last-child, table.sp-tbl td:last-child { padding-right: 12px; }
+  table.sp-tbl { table-layout: fixed; width: 100%; }
+  table.sp-tbl th, table.sp-tbl td {
+    padding: 6px 10px;
+    vertical-align: middle;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  table.sp-tbl tbody tr { height: 34px; }
+  table.sp-tbl th:first-child, table.sp-tbl td:first-child { padding-left: 14px; }
+  table.sp-tbl th:last-child, table.sp-tbl td:last-child { padding-right: 14px; }
+  col.sp-col-club { width: 24%; }
+  col.sp-col-pk { width: 40%; }
+  col.sp-col-ck { width: 18%; }
+  col.sp-col-fk { width: 18%; }
   .sp-wrap { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 3.5px; }
   .sp-chip {
     font-size: 10.6px;
@@ -1195,6 +1207,7 @@ HTML_TEMPLATE = r"""<!doctype html>
   @media (max-width: 640px) {
     .inj-grid { grid-template-columns: 1fr; gap: 6px; padding: 8px; }
     .inj-card { padding: 7.5px 9px; gap: 4px; }
+    table.sp-tbl { table-layout: auto; }
     table.sp-tbl th, table.sp-tbl td { padding: 5px 5px; }
     .sp-chip { font-size: 9.6px; padding: 1px 4.5px; }
     .sp-taker { font-size: 10.8px; }
@@ -1718,6 +1731,12 @@ HTML_TEMPLATE = r"""<!doctype html>
         const renderSpTable = (list) => `
           <div class="sp-half">
             <table class="mini-tbl sp-tbl">
+              <colgroup>
+                <col class="sp-col-club" />
+                <col class="sp-col-pk" />
+                <col class="sp-col-ck" />
+                <col class="sp-col-fk" />
+              </colgroup>
               <thead><tr>
                 <th class="l">Club</th>
                 <th class="l">Penalties</th>
@@ -1914,7 +1933,7 @@ HTML_TEMPLATE = r"""<!doctype html>
                 <button type="button" class="${ui.injScope === "rel" ? "active" : ""}" data-isc="rel">Relevant</button>
                 <button type="button" class="${ui.injScope === "you" ? "active" : ""}" data-isc="you">My Squad (${squadFlagged.length})</button>
               </div>
-            ` : `<span class="c-muted hide-sm">Official FPL API Order</span>`}
+            ` : ""}
           </div>
           ${bottomBodyHtml}
         </section>
