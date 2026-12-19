@@ -121,7 +121,7 @@ def _inject_page_chrome_css() -> None:
         @media (max-width: 640px) {
             .block-container,
             [data-testid="stMainBlockContainer"] {
-                padding-top: 3.4rem !important;
+                padding-top: 3.3rem !important;
                 padding-left: 0.35rem !important;
                 padding-right: 0.35rem !important;
             }
@@ -144,11 +144,12 @@ def _inject_page_chrome_css() -> None:
             border-radius: 12px;
             box-shadow: var(--tr-shadow);
             padding: 8px 14px;
+            min-height: 42px;
             display: flex;
             align-items: center;
             justify-content: space-between;
             flex-wrap: wrap;
-            gap: 6px 14px;
+            gap: 8px 14px;
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
             font-variant-numeric: tabular-nums;
         }
@@ -177,6 +178,7 @@ def _inject_page_chrome_css() -> None:
             letter-spacing: -0.02em;
             color: var(--tr-text);
             line-height: 1.2;
+            white-space: nowrap;
         }
         .fpl-nav-pill {
             font-size: 11px;
@@ -187,6 +189,7 @@ def _inject_page_chrome_css() -> None:
             border: 1px solid var(--tr-border);
             color: var(--tr-muted);
             line-height: 1.3;
+            white-space: nowrap;
         }
         .fpl-upd-meta {
             font-size: 11.5px;
@@ -415,7 +418,8 @@ def _inject_page_chrome_css() -> None:
         @media (max-width: 640px) {
             .fpl-unified-nav {
                 padding: 7px 10px;
-                gap: 4px 8px;
+                gap: 6px 8px;
+                min-height: 36px;
                 margin-bottom: 5px;
             }
             .fpl-pl-emblem {
@@ -430,7 +434,7 @@ def _inject_page_chrome_css() -> None:
                 padding: 1.5px 7px;
             }
             .fpl-upd-meta {
-                font-size: 10.2px;
+                font-size: 10.5px;
             }
             .st-key-tr_nav_bar {
                 padding: 5px 7px !important;

@@ -4,6 +4,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.colors as mcolors
 import json
+import urllib.request
 
 st.set_page_config(
     page_title="FPL Players Form",
@@ -14,23 +15,168 @@ import os as _os, sys as _sys
 _ROOT_DIR = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
 if _ROOT_DIR not in _sys.path:
     _sys.path.insert(0, _ROOT_DIR)
+import sidebar_icons
 from sidebar_icons import inject_sidebar_icons
 inject_sidebar_icons()
+
+PL_ICON_URI = f"data:image/png;base64,{sidebar_icons._PL_MASK_B64}"
+
+
+@st.cache_data(ttl=180)
+def load_fpl_updated_ts() -> str:
+    try:
+        with urllib.request.urlopen("http://198.244.151.163:8000/fpl_metadata", timeout=4) as resp:
+            meta = json.loads(resp.read().decode("utf-8"))
+        raw_ts = meta.get("last_updated") or meta.get("updated_at")
+        if not raw_ts:
+            return ""
+        return pd.to_datetime(raw_ts).strftime("%a, %d %b %H:%M")
+    except Exception:
+        return ""
 
 
 
 st.markdown("""
     <style>
+        :root {
+            --tr-card: #ffffff;
+            --tr-card-2: #f8fafc;
+            --tr-border: rgba(15, 23, 42, 0.11);
+            --tr-text: #0f172a;
+            --tr-muted: #64748b;
+            --tr-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --tr-card: #161b26;
+                --tr-card-2: #1e2536;
+                --tr-border: rgba(255, 255, 255, 0.11);
+                --tr-text: #f1f5f9;
+                --tr-muted: #94a3b8;
+                --tr-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+            }
+        }
         html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"], [data-testid="stDataFrame"] {
             overscroll-behavior: none !important;
         }
         [data-testid="stHeaderActionElements"], a.header-anchor {
             display: none !important;
         }
-        .block-container {
-            padding-top: 1.5rem !important;
+        .block-container,
+        [data-testid="stMainBlockContainer"] {
+            padding-top: 2.8rem !important;
             padding-bottom: 1rem !important;
+            padding-left: 1.5rem !important;
+            padding-right: 1.5rem !important;
             max-width: 100% !important;
+        }
+        @media (min-width: 641px) {
+            header[data-testid="stHeader"] {
+                background: transparent !important;
+                height: 2.5rem !important;
+                pointer-events: none !important;
+            }
+            header[data-testid="stHeader"] button,
+            header[data-testid="stHeader"] a,
+            [data-testid="stToolbar"],
+            [data-testid="stSidebarCollapsedControl"] {
+                pointer-events: auto !important;
+            }
+        }
+        @media (max-width: 640px) {
+            .block-container,
+            [data-testid="stMainBlockContainer"] {
+                padding-top: 3.3rem !important;
+                padding-left: 0.35rem !important;
+                padding-right: 0.35rem !important;
+            }
+        }
+        .fpl-unified-nav {
+            max-width: 1560px;
+            margin: 0 auto 10px auto;
+            background: var(--tr-card);
+            border: 1px solid var(--tr-border);
+            border-radius: 12px;
+            box-shadow: var(--tr-shadow);
+            padding: 8px 14px;
+            min-height: 42px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px 14px;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+            font-variant-numeric: tabular-nums;
+        }
+        .fpl-nav-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .fpl-pl-emblem {
+            width: 24px;
+            height: 24px;
+            display: inline-block;
+            background-color: var(--tr-text);
+            -webkit-mask-size: contain;
+            mask-size: contain;
+            -webkit-mask-repeat: no-repeat;
+            mask-repeat: no-repeat;
+            -webkit-mask-position: center;
+            mask-position: center;
+            flex-shrink: 0;
+        }
+        .fpl-nav-title {
+            font-size: 16.5px;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            color: var(--tr-text);
+            line-height: 1.2;
+            white-space: nowrap;
+        }
+        .fpl-nav-pill {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 999px;
+            background: var(--tr-card-2);
+            border: 1px solid var(--tr-border);
+            color: var(--tr-muted);
+            line-height: 1.3;
+            white-space: nowrap;
+        }
+        .fpl-upd-meta {
+            font-size: 11.5px;
+            color: var(--tr-muted);
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        .fpl-upd-meta b {
+            color: var(--tr-text);
+            font-weight: 700;
+        }
+        @media (max-width: 640px) {
+            .fpl-unified-nav {
+                padding: 7px 10px;
+                gap: 6px 8px;
+                min-height: 36px;
+                margin-bottom: 6px;
+            }
+            .fpl-pl-emblem {
+                width: 20px;
+                height: 20px;
+            }
+            .fpl-nav-title {
+                font-size: 14.2px;
+            }
+            .fpl-nav-pill {
+                font-size: 10px;
+                padding: 1.5px 7px;
+            }
+            .fpl-upd-meta {
+                font-size: 10.5px;
+            }
         }
         [data-testid="stTable"] th, [data-testid="stDataFrame"] th {
             text-align: center !important;
@@ -676,7 +822,21 @@ styled_df = filtered_df[existing_cols].style\
     .apply(soft_green_gradient, subset=[c for c in ['scoring_potential', 'creative_potential', 'nxP_90', 'pct_goals_1y', 'pct_xg_1y', 'pct_xgot_1y', 'pct_assists_1y', 'pct_xa_1y', 'pct_goals_3y', 'pct_xg_3y', 'pct_xgot_3y', 'pct_assists_3y', 'pct_xa_3y'] if c in existing_cols])\
     .apply(soft_blue_gradient, subset=[c for c in ['defensive_potential', 'pct_clearances_1y', 'pct_blocks_1y', 'pct_interceptions_1y', 'pct_tackles_1y', 'pct_recoveries_1y', 'pct_clearances_3y', 'pct_blocks_3y', 'pct_interceptions_3y', 'pct_tackles_3y', 'pct_recoveries_3y'] if c in existing_cols])
 
-st.subheader(f"FPL Players Form: {len(filtered_df)} players", anchor=False)
+_updated_str = load_fpl_updated_ts()
+_upd_html = f'<div class="fpl-upd-meta">Updated: <b>{_updated_str}</b></div>' if _updated_str else ""
+st.markdown(
+    f"""
+    <div class="fpl-unified-nav">
+      <div class="fpl-nav-left">
+        <span class="fpl-pl-emblem" style="-webkit-mask-image:url('{PL_ICON_URI}');mask-image:url('{PL_ICON_URI}');"></span>
+        <span class="fpl-nav-title">FPL Players Form</span>
+        <span class="fpl-nav-pill tabular">{len(filtered_df)} players</span>
+      </div>
+      {_upd_html}
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 base_widths = {}
 for col in existing_cols:

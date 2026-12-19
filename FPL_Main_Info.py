@@ -660,6 +660,8 @@ HTML_TEMPLATE = r"""<!doctype html>
     -webkit-font-smoothing: antialiased;
   }
   .ov-root {
+    max-width: 1560px;
+    margin: 0 auto;
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -681,6 +683,7 @@ HTML_TEMPLATE = r"""<!doctype html>
     flex-wrap: wrap;
     gap: 8px 14px;
     padding: 8px 14px;
+    min-height: 42px;
   }
   .nav-left {
     display: flex;
@@ -705,15 +708,20 @@ HTML_TEMPLATE = r"""<!doctype html>
     font-size: 16.5px;
     font-weight: 800;
     letter-spacing: -0.02em;
+    line-height: 1.2;
     color: var(--text);
+    white-space: nowrap;
   }
   .nav-pill {
     font-size: 11px;
-    font-weight: 800;
-    padding: 2.5px 8px;
+    font-weight: 700;
+    padding: 2px 8px;
     border-radius: 999px;
-    background: var(--primary-soft);
-    color: var(--primary);
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    line-height: 1.3;
+    white-space: nowrap;
   }
   .nav-right {
     display: inline-flex;
@@ -721,7 +729,7 @@ HTML_TEMPLATE = r"""<!doctype html>
     gap: 10px;
     flex-wrap: wrap;
   }
-  .upd-meta { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+  .upd-meta { font-size: 11.5px; color: var(--muted); font-weight: 600; white-space: nowrap; }
   .upd-meta b { color: var(--text); font-weight: 700; }
 
   .tid-inline {
@@ -729,10 +737,10 @@ HTML_TEMPLATE = r"""<!doctype html>
     align-items: center;
     background: var(--card-2);
     border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 2px;
+    border-radius: 7px;
+    padding: 1.5px;
     gap: 2px;
-    height: 28px;
+    height: 24px;
   }
   .tid-inline:focus-within { border-color: var(--primary); }
   .tid-inline input {
@@ -740,11 +748,12 @@ HTML_TEMPLATE = r"""<!doctype html>
     background: transparent;
     color: var(--text);
     font-family: inherit;
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 700;
     width: 72px;
     padding: 0 6px;
     outline: none;
+    line-height: 1;
     font-variant-numeric: tabular-nums;
   }
   .tid-inline input::placeholder { color: var(--muted); opacity: 0.8; font-weight: 600; }
@@ -753,12 +762,12 @@ HTML_TEMPLATE = r"""<!doctype html>
     background: var(--card);
     color: var(--text);
     font-family: inherit;
-    font-size: 11px;
+    font-size: 10.5px;
     font-weight: 700;
-    padding: 2px 7px;
-    border-radius: 6px;
+    padding: 0 7px;
+    border-radius: 5px;
     cursor: pointer;
-    height: 22px;
+    height: 19px;
     line-height: 1;
     white-space: nowrap;
   }
@@ -1190,9 +1199,11 @@ HTML_TEMPLATE = r"""<!doctype html>
     .sp-chip { font-size: 9.6px; padding: 1px 4.5px; }
     .sp-taker { font-size: 10.8px; }
     .hide-sm { display: none !important; }
-    .nav-bar { padding: 7px 10px; gap: 6px; }
-    .nav-title { font-size: 14.5px; }
+    .nav-bar { padding: 7px 10px; gap: 6px 8px; min-height: 36px; }
+    .nav-title { font-size: 14.2px; }
     .pl-emblem { width: 20px; height: 20px; }
+    .nav-pill { font-size: 10px; padding: 1.5px 7px; }
+    .upd-meta { font-size: 10.5px; }
     .kpi-grid { gap: 6px; }
     .kpi-card { padding: 7.5px 9px; gap: 2px; border-radius: 10px; }
     .kpi-lbl { font-size: 9.2px; letter-spacing: 0.04em; }

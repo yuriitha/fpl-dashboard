@@ -388,10 +388,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   :root {
     --bg: #ffffff;
     --card: #ffffff;
-    --card-2: #f1f4f9;
-    --border: rgba(49, 51, 63, 0.16);
-    --text: #1e293b;
-    --muted: #555867;
+    --card-2: #f8fafc;
+    --border: rgba(15, 23, 42, 0.11);
+    --text: #0f172a;
+    --muted: #64748b;
     --primary: #0284c7;
     --primary-fg: #ffffff;
     --primary-soft: rgba(2, 132, 199, 0.12);
@@ -401,13 +401,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     --amber-soft: rgba(180, 83, 9, 0.13);
     --red: #be123c;
     --red-soft: rgba(190, 18, 60, 0.13);
-    --shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+    --shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
     background: transparent;
     color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
     font-size: 13px;
     line-height: 1.4;
     -webkit-font-smoothing: antialiased;
@@ -431,16 +431,18 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   /* Top Header Nav Bar */
   .nav-bar {
     padding: 8px 14px;
+    min-height: 42px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 8px 14px;
     flex-wrap: wrap;
   }
   .nav-left {
-    display: inline-flex;
+    display: flex;
     align-items: center;
-    gap: 9px;
+    gap: 10px;
+    flex-wrap: wrap;
     min-width: 0;
   }
   .pl-emblem {
@@ -457,16 +459,18 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     flex-shrink: 0;
   }
   .nav-title {
-    font-size: 16px;
+    font-size: 16.5px;
     font-weight: 800;
-    letter-spacing: -0.015em;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
     color: var(--text);
     white-space: nowrap;
   }
   .nav-count-pill {
     font-size: 11px;
-    font-weight: 800;
+    font-weight: 700;
     padding: 2px 8px;
+    line-height: 1.3;
     border-radius: 999px;
     background: var(--card-2);
     border: 1px solid var(--border);
@@ -474,8 +478,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     white-space: nowrap;
   }
   .upd-meta {
-    font-size: 12px;
+    font-size: 11.5px;
     color: var(--muted);
+    font-weight: 600;
     white-space: nowrap;
   }
   .upd-meta b { color: var(--text); font-weight: 700; }
@@ -1053,10 +1058,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   @media (max-width: 640px) {
     .hide-sm { display: none !important; }
-    .nav-bar { padding: 7px 10px; gap: 6px; }
-    .nav-title { font-size: 14px; }
+    .nav-bar { padding: 7px 10px; gap: 6px 8px; min-height: 36px; }
+    .nav-title { font-size: 14.2px; }
     .pl-emblem { width: 20px; height: 20px; }
-    .upd-meta { font-size: 10.8px; }
+    .nav-count-pill { font-size: 10px; padding: 1.5px 7px; }
+    .upd-meta { font-size: 10.5px; }
     .toolbar { padding: 7px 9px; gap: 5px; }
     .seg button { padding: 3.5px 6.5px; font-size: 10.6px; }
     .pill-btn { padding: 3.5px 7px; font-size: 10.8px; }
@@ -1314,25 +1320,30 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       const r = document.documentElement.style;
       const cardCol = info.isLight ? "#ffffff" : "#161b26";
-      const borderCol = info.isLight ? "rgba(49, 51, 63, 0.16)" : "rgba(250, 250, 250, 0.16)";
-      const mutedCol = info.isLight ? "#555867" : "#94a3b8";
+      const card2Col = info.isLight ? "#f8fafc" : "#1e2536";
+      const borderCol = info.isLight ? "rgba(15, 23, 42, 0.11)" : "rgba(255, 255, 255, 0.11)";
+      const textCol = info.isLight ? "#0f172a" : "#f1f5f9";
+      const mutedCol = info.isLight ? "#64748b" : "#94a3b8";
+      const shadowVal = info.isLight ? "0 1px 3px rgba(15, 23, 42, 0.05)" : "0 1px 3px rgba(0, 0, 0, 0.25)";
       const priCol = info.isLight ? "#0284c7" : "#38bdf8";
       const priFg = info.isLight ? "#ffffff" : "#082f49";
       r.setProperty("--bg", info.bgStr);
-      r.setProperty("--text", info.textStr);
-      r.setProperty("--card-2", info.secStr);
+      r.setProperty("--text", textCol);
+      r.setProperty("--card-2", card2Col);
       r.setProperty("--card", cardCol);
       r.setProperty("--border", borderCol);
       r.setProperty("--muted", mutedCol);
+      r.setProperty("--shadow", shadowVal);
       r.setProperty("--primary", priCol);
       r.setProperty("--primary-fg", priFg);
       try {
         const pr = window.parent.document.documentElement.style;
         pr.setProperty("--tr-card", cardCol);
-        pr.setProperty("--tr-card-2", info.secStr);
+        pr.setProperty("--tr-card-2", card2Col);
         pr.setProperty("--tr-border", borderCol);
-        pr.setProperty("--tr-text", info.textStr);
+        pr.setProperty("--tr-text", textCol);
         pr.setProperty("--tr-muted", mutedCol);
+        pr.setProperty("--tr-shadow", shadowVal);
         pr.setProperty("--tr-primary", priCol);
         pr.setProperty("--tr-primary-fg", priFg);
       } catch (_) {}

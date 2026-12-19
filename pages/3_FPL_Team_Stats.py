@@ -154,6 +154,8 @@ HTML_TEMPLATE = r"""<!doctype html>
     -webkit-font-smoothing: antialiased;
   }
   .ts-root {
+    max-width: 1560px;
+    margin: 0 auto;
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -175,6 +177,7 @@ HTML_TEMPLATE = r"""<!doctype html>
     flex-wrap: wrap;
     gap: 8px 14px;
     padding: 8px 14px;
+    min-height: 42px;
   }
   .nav-left {
     display: flex;
@@ -199,18 +202,22 @@ HTML_TEMPLATE = r"""<!doctype html>
     font-size: 16.5px;
     font-weight: 800;
     letter-spacing: -0.02em;
+    line-height: 1.2;
     color: var(--text);
+    white-space: nowrap;
   }
   .nav-count-pill {
     font-size: 11px;
     font-weight: 700;
     padding: 2px 8px;
+    line-height: 1.3;
     border-radius: 999px;
     background: var(--card-2);
     border: 1px solid var(--border);
     color: var(--muted);
+    white-space: nowrap;
   }
-  .upd-meta { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+  .upd-meta { font-size: 11.5px; color: var(--muted); font-weight: 600; white-space: nowrap; }
   .upd-meta b { color: var(--text); font-weight: 700; }
 
   /* Tabs Bar */
@@ -522,10 +529,11 @@ HTML_TEMPLATE = r"""<!doctype html>
 
   @media (max-width: 640px) {
     .hide-sm { display: none !important; }
-    .nav-bar { padding: 7px 10px; gap: 6px; }
-    .nav-title { font-size: 14px; }
+    .nav-bar { padding: 7px 10px; gap: 6px 8px; min-height: 36px; }
+    .nav-title { font-size: 14.2px; }
     .pl-emblem { width: 20px; height: 20px; }
-    .upd-meta { font-size: 10.6px; }
+    .nav-count-pill { font-size: 10px; padding: 1.5px 7px; }
+    .upd-meta { font-size: 10.5px; }
     .tabs-bar { padding: 5px 8px; }
     .main-tabs { width: 100%; }
     .main-tabs button { flex: 1 1 0; padding: 5.5px 6px; font-size: 11.4px; }
