@@ -230,6 +230,14 @@ _FLAG_ICONS = {
         '<rect width="24" height="6" y="12" fill="#ffce00"/>'
         '</svg>'
     ),
+    # France flag
+    "fra": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="8" height="18" x="0" fill="#002395"/>'
+        '<rect width="8" height="18" x="8" fill="#ffffff"/>'
+        '<rect width="8" height="18" x="16" fill="#ed2939"/>'
+        '</svg>'
+    ),
 }
 
 _PAGE_ICONS = [
@@ -256,6 +264,9 @@ _PAGE_ICONS = [
     ("Bundesliga", "ger"),
     ("2._Bundesliga", "ger"),
     ("Bundesliga_2", "ger"),
+    ("3._Liga", "ger"),
+    ("Ligue_1", "fra"),
+    ("Ligue_2", "fra"),
 ]
 
 _PL_FIRST_SELECTORS = (
