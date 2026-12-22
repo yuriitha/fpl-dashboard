@@ -372,8 +372,13 @@ def _build_season_archive(df_all: pd.DataFrame, current_season: str, df_hist_cal
         return round(float(val), nd) if pd.notna(val) else default
 
     all_seasons_asc = sorted(df_all["season"].dropna().astype(str).unique().tolist())
+    df_reg_all = (
+        df_all[~df_all["is_cross_tier"].fillna(False).astype(bool)]
+        if "is_cross_tier" in df_all.columns
+        else df_all
+    )
     season_teams_map: dict[str, set[str]] = {}
-    for s_val, grp in df_all.groupby(df_all["season"].astype(str)):
+    for s_val, grp in df_reg_all.groupby(df_reg_all["season"].astype(str)):
         codes = set(grp["home_team_code"].dropna().astype(str)) | set(grp["away_team_code"].dropna().astype(str))
         season_teams_map[str(s_val)] = codes
 
@@ -462,38 +467,53 @@ def _build_season_archive(df_all: pd.DataFrame, current_season: str, df_hist_cal
         if len(df_to_cal) / max(len(df_rows), 1) < 0.80:
             continue
 
-        # Season-opening post-preseason pre-match ratings per team (before GW 1)
+        # Season-opening post-preseason pre-match ratings per regular-season team (before GW 1)
+        s_team_set = season_teams_map[s]
         start_ratings: dict[str, list[float]] = {}
         for r in df_rows:
+            if bool(r.get("is_cross_tier", False)):
+                continue
             hc = str(r.get("home_team_code", "")).strip()
             ac = str(r.get("away_team_code", "")).strip()
-            if hc and hc not in start_ratings and pd.notna(r.get("home_rating_att")) and pd.notna(r.get("home_rating_def")):
+            if hc and hc in s_team_set and hc not in start_ratings and pd.notna(r.get("home_rating_att")) and pd.notna(r.get("home_rating_def")):
                 ha = float(r["home_rating_att"])
                 hd = float(r["home_rating_def"])
                 start_ratings[hc] = [round(ha, 3), round(hd, 3), round(ha - hd, 3)]
-            if ac and ac not in start_ratings and pd.notna(r.get("away_rating_att")) and pd.notna(r.get("away_rating_def")):
+            if ac and ac in s_team_set and ac not in start_ratings and pd.notna(r.get("away_rating_att")) and pd.notna(r.get("away_rating_def")):
                 aa = float(r["away_rating_att"])
                 ad = float(r["away_rating_def"])
                 start_ratings[ac] = [round(aa, 3), round(ad, 3), round(aa - ad, 3)]
 
+        # Latest regular-season match date (used to route unmatched post-season play-offs into "PO")
+        max_reg_dt = None
+        for d_idx, c_idx in df_to_cal.items():
+            if str(cal_rows[c_idx].get("event", "")).strip().isdigit():
+                dt_v = df_rows[d_idx]["match_dt"]
+                if max_reg_dt is None or dt_v > max_reg_dt:
+                    max_reg_dt = dt_v
+
         # Promoted / new-to-division clubs vs immediately preceding season in df_all
         s_pos = all_seasons_asc.index(s) if s in all_seasons_asc else -1
         prev_s_codes = season_teams_map.get(all_seasons_asc[s_pos - 1], set()) if s_pos > 0 else set()
-        s_codes = sorted(season_teams_map[s])
+        s_codes = sorted(s_team_set)
         promoted = sorted([c for c in s_codes if prev_s_codes and c not in prev_s_codes]) if prev_s_codes else s_codes
 
         gws_seen: set[str] = set()
         compact_matches = []
         for d_idx, r in enumerate(df_rows):
-            if d_idx not in df_to_cal:
+            if d_idx in df_to_cal:
+                cr = cal_rows[df_to_cal[d_idx]]
+                ev = str(cr.get("event", "")).strip()
+                if not ev:
+                    continue
+                r_lbl = str(cr.get("round_label", "") or "").strip()
+                if ev != "PO" and r_lbl == f"GW {ev}":
+                    r_lbl = ""
+            elif bool(r.get("is_cross_tier", False)) or (max_reg_dt is not None and r["match_dt"] > max_reg_dt):
+                ev = "PO"
+                r_lbl = "Play-off"
+            else:
                 continue
-            cr = cal_rows[df_to_cal[d_idx]]
-            ev = str(cr.get("event", "")).strip()
-            if not ev:
-                continue
-            r_lbl = str(cr.get("round_label", "") or "").strip()
-            if ev != "PO" and r_lbl == f"GW {ev}":
-                r_lbl = ""
             gws_seen.add(ev)
 
             dt = r["match_dt"]
@@ -562,7 +582,8 @@ def build_bundle(
     df_hist_cal: pd.DataFrame | None = None,
     df_snapshots: pd.DataFrame | None = None,
 ) -> dict:
-    df_pl = df_all[df_all["league"] == league_name].copy()
+    df_league_all = df_all[df_all["league"] == league_name].copy()
+    df_pl = df_league_all.copy()
     if "is_cross_tier" in df_pl.columns:
         df_pl = df_pl[~df_pl["is_cross_tier"].fillna(False).astype(bool)].copy()
     df_pl["match_date"] = pd.to_datetime(df_pl["match_date"])
@@ -919,6 +940,48 @@ def build_bundle(
             }
 
     default_gw = min(unplayed_gws) if unplayed_gws else (max(gw_list) if gw_list else 1)
+
+    # Expose current-season cross-tier play-offs under "PO" tab without polluting teams table
+    if current_season and "is_cross_tier" in df_league_all.columns:
+        df_ct_curr = df_league_all[
+            (df_league_all["season"] == current_season)
+            & df_league_all["is_cross_tier"].fillna(False).astype(bool)
+        ].copy()
+        if not df_ct_curr.empty:
+            df_ct_curr["match_date"] = pd.to_datetime(df_ct_curr["match_date"])
+            df_ct_curr = df_ct_curr.sort_values(["match_date", "home_team", "away_team"])
+            po_rows = [dict(format_match_row(r), round_label="Play-off") for _, r in df_ct_curr.iterrows()]
+            gw_matches["PO"] = po_rows
+            last_reg_key = str(max(gw_list)) if gw_list else None
+            last_teams_snap = (
+                list(gw_ratings[last_reg_key]["teams"])
+                if last_reg_key and last_reg_key in gw_ratings
+                else [
+                    {
+                        "code": t["code"],
+                        "name": t["name"],
+                        "att": t["att"],
+                        "def": t["def"],
+                        "overall": t["overall"],
+                        "ovr_rank": t["ovr_rank"],
+                        "att_rank": t["att_rank"],
+                        "def_rank": t["def_rank"],
+                        "d7": t["d7"],
+                        "d14": t["d14"],
+                        "d30": t["d30"],
+                    }
+                    for t in teams
+                ]
+            )
+            gw_ratings["PO"] = {
+                "as_of": df_ct_curr["match_date"].max().strftime("%d/%m/%Y"),
+                "played": int(df_ct_curr["match_result"].notna().sum()),
+                "total": int(len(df_ct_curr)),
+                "teams": last_teams_snap,
+            }
+            if "PO" not in gw_list:
+                gw_list.append("PO")
+
     matches = gw_matches.get(str(default_gw), [])
 
     # Calendar fixtures from fpl_fixtures_model (keep whole active GW until all its matches finish)
@@ -1107,7 +1170,35 @@ def build_bundle(
 
     history_teams = sorted(hist_only_meta.values(), key=lambda x: x["name"])
 
-    season_archive = _build_season_archive(df_all, str(current_season or ""), df_hist_cal)
+    # External cross-tier play-off opponents (for name/color/logo lookup in PO matches ONLY)
+    ext_teams: dict[str, dict] = {}
+    if "is_cross_tier" in df_league_all.columns:
+        df_ct_all = df_league_all[df_league_all["is_cross_tier"].fillna(False).astype(bool)]
+        known_codes = curr_code_set | set(hist_only_meta.keys())
+        for _, r in df_ct_all.iterrows():
+            for side in ("home", "away"):
+                c_raw = r.get(f"{side}_team_code")
+                if pd.isna(c_raw):
+                    continue
+                c = str(c_raw).strip()
+                if not c or c in known_codes or c in ext_teams:
+                    continue
+                tname = str(r.get(f"{side}_team", c)) if pd.notna(r.get(f"{side}_team")) else c
+                cl_v, cd_v = resolve_team_colors(
+                    c,
+                    str(r.get(f"{side}_color_light")) if pd.notna(r.get(f"{side}_color_light")) else "#2563eb",
+                    str(r.get(f"{side}_color_dark")) if pd.notna(r.get(f"{side}_color_dark")) else "#38bdf8",
+                    color_overrides=color_overrides,
+                )
+                ext_teams[c] = {
+                    "code": c,
+                    "name": tname,
+                    "color_light": cl_v,
+                    "color_dark": cd_v,
+                    "logo": team_logo_url(tname, c, fotmob_by_name, fotmob_by_code),
+                }
+
+    season_archive = _build_season_archive(df_league_all, str(current_season or ""), df_hist_cal)
     cur_s_str = str(current_season or "")
 
     # Append daily end-of-day live snapshots between matchdays + per-run 7d live history
@@ -1227,6 +1318,7 @@ def build_bundle(
         "season_archive": season_archive,
         "teams": teams,
         "history_teams": history_teams,
+        "ext_teams": ext_teams,
         "live_history": live_history,
         "matches": matches,
         "gw_list": gw_list,
@@ -2380,7 +2472,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       ? BUNDLE.available_seasons.map(String)
       : (CURRENT_SEASON ? [CURRENT_SEASON] : []);
     const TEAM_MAP = Object.fromEntries(TEAMS.map(t => [t.code, t]));
-    const ALL_TEAM_MAP = Object.fromEntries(ALL_HIST_TEAMS.map(t => [t.code, t]));
+    const ALL_TEAM_MAP = {
+      ...(BUNDLE.ext_teams || {}),
+      ...Object.fromEntries(ALL_HIST_TEAMS.map(t => [t.code, t])),
+    };
 
     function gwLabel(g) {
       return String(g) === "PO" ? "Play-offs" : ("GW " + g);
