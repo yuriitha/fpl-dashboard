@@ -1,4 +1,5 @@
 import json
+import math
 import os
 import re
 from datetime import datetime, timezone
@@ -361,6 +362,20 @@ def load_ratings_snapshots(version_key: str | None = None) -> pd.DataFrame:
         return pd.DataFrame()
 
 
+def _extract_neutral_sc(df_src: pd.DataFrame | None, fallback: float = 0.75) -> float:
+    if df_src is None or df_src.empty:
+        return fallback
+    if "home_scaling" not in df_src.columns or "away_scaling" not in df_src.columns:
+        return fallback
+    hs = pd.to_numeric(df_src["home_scaling"], errors="coerce")
+    as_ = pd.to_numeric(df_src["away_scaling"], errors="coerce")
+    valid = (hs > 0) & (as_ > 0)
+    if not valid.any():
+        return fallback
+    last_idx = valid[valid].index[-1]
+    return round(math.sqrt(float(hs.loc[last_idx]) * float(as_.loc[last_idx])), 4)
+
+
 def _build_season_archive(df_all: pd.DataFrame, current_season: str, df_hist_cal: pd.DataFrame | None) -> dict:
     """Build compact per-season archives for historical seasons present in FotMob calendars."""
     if df_hist_cal is None or df_hist_cal.empty or df_all is None or df_all.empty:
@@ -559,12 +574,20 @@ def _build_season_archive(df_all: pd.DataFrame, current_season: str, df_hist_cal
         num_gws = sorted([g for g in gws_seen if g.isdigit()], key=int)
         gws_ordered = num_gws + (["PO"] if "PO" in gws_seen else [])
 
+        df_s_reg = (
+            df_s[~df_s["is_cross_tier"].fillna(False).astype(bool)]
+            if "is_cross_tier" in df_s.columns
+            else df_s
+        )
+        neutral_sc = _extract_neutral_sc(df_s_reg, fallback=0.75)
+
         archive[s] = {
             "teams": s_codes,
             "gws": gws_ordered,
             "start": start_ratings,
             "start_date": df_rows[0]["match_dt"].strftime("%Y-%m-%d"),
             "promoted": promoted,
+            "neutral_sc": neutral_sc,
             "m": compact_matches,
         }
 
@@ -803,6 +826,10 @@ def build_bundle(
         }
 
     latest_played_dt = df_played["match_date"].max() if not df_played.empty else pd.Timestamp.now()
+    current_neutral_sc = _extract_neutral_sc(
+        curr_season_df.sort_values("match_date") if not curr_season_df.empty else curr_season_df,
+        fallback=_extract_neutral_sc(df_played, fallback=0.75),
+    )
     for t in teams:
         t.update(compute_window_deltas(t["code"], t["att"], t["def"], latest_played_dt))
 
@@ -914,6 +941,7 @@ def build_bundle(
                 "as_of": as_of_dt.strftime("%d/%m/%Y"),
                 "played": int(len(played_g)),
                 "total": int(len(g_df)),
+                "neutral_sc": _extract_neutral_sc(played_g, fallback=current_neutral_sc),
                 "teams": snap_teams,
             }
         else:
@@ -921,6 +949,7 @@ def build_bundle(
                 "as_of": latest_played_dt.strftime("%d/%m/%Y"),
                 "played": 0,
                 "total": int(len(g_df)),
+                "neutral_sc": current_neutral_sc,
                 "teams": [
                     {
                         "code": t["code"],
@@ -977,6 +1006,7 @@ def build_bundle(
                 "as_of": df_ct_curr["match_date"].max().strftime("%d/%m/%Y"),
                 "played": int(df_ct_curr["match_result"].notna().sum()),
                 "total": int(len(df_ct_curr)),
+                "neutral_sc": current_neutral_sc,
                 "teams": last_teams_snap,
             }
             if "PO" not in gw_list:
@@ -1319,6 +1349,7 @@ def build_bundle(
         "teams": teams,
         "history_teams": history_teams,
         "ext_teams": ext_teams,
+        "neutral_sc": current_neutral_sc,
         "live_history": live_history,
         "matches": matches,
         "gw_list": gw_list,
@@ -2535,6 +2566,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             gwMatches: GW_MATCHES,
             gwRatings: GW_RATINGS,
             calendar: CALENDAR,
+            neutralSc: Number(BUNDLE.neutral_sc || 0.75),
             lastUpdated: BUNDLE.last_updated,
           };
         }
@@ -2749,6 +2781,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         gwMatches,
         gwRatings,
         calendar: histCalendar,
+        neutralSc: Number(arch.neutral_sc || 0.75),
         lastUpdated: (gwRatings[defaultGw] && gwRatings[defaultGw].as_of) || sKey,
       };
       SEASON_CACHE[sKey] = built;
@@ -2761,6 +2794,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       selectedSeason: CURRENT_SEASON,
       selectedGw: DEFAULT_GW_STR,
       deltaWindow: "14d", // 7d | 14d | 30d
+      ratingMode: "raw", // raw | xg
       sortRatingCol: "overall",
       sortRatingAsc: false,
       hlTeam: null,
@@ -2811,6 +2845,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           selectedSeason: state.selectedSeason,
           selectedGw: state.selectedGw,
           deltaWindow: state.deltaWindow,
+          ratingMode: state.ratingMode,
           sortRatingCol: state.sortRatingCol,
           sortRatingAsc: state.sortRatingAsc,
           hlTeam: state.hlTeam,
@@ -2853,6 +2888,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           state.selectedGw = sdRestore.defaultGw;
         }
         if (["7d", "14d", "30d"].includes(s.deltaWindow)) state.deltaWindow = s.deltaWindow;
+        if (["raw", "xg"].includes(s.ratingMode)) state.ratingMode = s.ratingMode;
         if (typeof s.sortRatingCol === "string") state.sortRatingCol = s.sortRatingCol;
         if (typeof s.sortRatingAsc === "boolean") state.sortRatingAsc = s.sortRatingAsc;
         if (s.hlTeam === null || sdRestore.teamMap[s.hlTeam]) state.hlTeam = s.hlTeam;
@@ -3139,11 +3175,35 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const activeMatches = sd.gwMatches[gwKey] || [];
       const dwKey = state.deltaWindow === "14d" ? "d14" : (state.deltaWindow === "30d" ? "d30" : "d7");
 
-      const attScale = buildHeatScale(activeTeams.map(t => t.att), { reverse: false });
-      const defScale = buildHeatScale(activeTeams.map(t => t.def), { reverse: true });
-      const ovrScale = buildHeatScale(activeTeams.map(t => t.overall), { reverse: false, center: 0 });
+      const isXgMode = state.ratingMode === "xg";
+      const sNeut = Number((snap && snap.neutral_sc) || sd.neutralSc || 0.75);
+      const meanR = activeTeams.length
+        ? activeTeams.reduce((acc, t) => acc + 0.5 * (t.att + t.def), 0) / activeTeams.length
+        : 1.35;
+      const kScale = isXgMode ? (meanR * sNeut) : 1.0;
+      const leagueAvgXg = meanR * (meanR * sNeut);
 
-      const sortedTeams = [...activeTeams].sort((a, b) => {
+      const displayTeams = isXgMode
+        ? activeTeams.map(t => {
+            const att = t.att * kScale;
+            const def = t.def * kScale;
+            const dwRaw = t[dwKey] || null;
+            const dwScaled = dwRaw
+              ? {
+                  att: dwRaw.att != null ? dwRaw.att * kScale : null,
+                  def: dwRaw.def != null ? dwRaw.def * kScale : null,
+                  ovr: dwRaw.ovr != null ? dwRaw.ovr * kScale : null,
+                }
+              : null;
+            return { ...t, att, def, overall: att - def, [dwKey]: dwScaled };
+          })
+        : activeTeams;
+
+      const attScale = buildHeatScale(displayTeams.map(t => t.att), { reverse: false });
+      const defScale = buildHeatScale(displayTeams.map(t => t.def), { reverse: true });
+      const ovrScale = buildHeatScale(displayTeams.map(t => t.overall), { reverse: false, center: 0 });
+
+      const sortedTeams = [...displayTeams].sort((a, b) => {
         const col = state.sortRatingCol;
         let cmp = 0;
         if (col === "name") cmp = a.name.localeCompare(b.name);
@@ -3162,8 +3222,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         <div class="overview-grid">
           <div class="card panel ratings-panel">
             <div class="panel-head">
-              <div class="panel-title">Team Ratings</div>
+              <div class="panel-title">Team Ratings${isXgMode ? `<span style="font-size:11.5px;font-weight:600;color:var(--muted);margin-left:6px;">(avg ${leagueAvgXg.toFixed(2)})</span>` : ""}</div>
               <div class="ctrl-group">
+                <div class="seg" title="Scale: Base model ratings or Expected Goals vs league-average opponent">
+                  <button type="button" class="${state.ratingMode === "raw" ? "active" : ""}" data-rmode="raw">Base</button>
+                  <button type="button" class="${state.ratingMode === "xg" ? "active" : ""}" data-rmode="xg">xG Avg</button>
+                </div>
                 <div class="seg" title="Delta vs prior rating">
                   <button type="button" class="${state.deltaWindow === "7d" ? "active" : ""}" data-dw="7d">7d</button>
                   <button type="button" class="${state.deltaWindow === "14d" ? "active" : ""}" data-dw="14d">14d</button>
@@ -4495,6 +4559,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     let calGwTapTimer = null, calGwTapKey = null;
     document.addEventListener("click", (e) => {
+      const rmBtn = e.target.closest("[data-rmode]");
+      if (rmBtn) { state.ratingMode = rmBtn.dataset.rmode; render(); return; }
+
       const dwBtn = e.target.closest("[data-dw]");
       if (dwBtn) { state.deltaWindow = dwBtn.dataset.dw; render(); return; }
 
