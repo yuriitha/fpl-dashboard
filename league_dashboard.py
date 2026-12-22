@@ -75,17 +75,37 @@ def resolve_team_colors(
     return cl, cd
 
 
+def _team_colors_file_sig() -> tuple[str, int, int]:
+    """Return (path, mtime_int, size) for active team_colors.csv to auto-invalidate cache."""
+    base_dir = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
+    for p in [
+        os.path.join(base_dir, "team_colors.csv"),
+        os.path.join(base_dir, "..", "team_colors.csv"),
+        os.path.join(base_dir, "..", "..", "streamlit", "team_colors.csv"),
+        os.path.join(base_dir, "..", "..", "Team Strength Model", "team_colors.csv"),
+    ]:
+        if os.path.exists(p):
+            st_info = os.stat(p)
+            return (p, int(st_info.st_mtime), int(st_info.st_size))
+    return ("", 0, 0)
+
+
 def team_logo_url(team_name: str, code: str, by_name: dict, by_code: dict) -> str:
-    fid = by_name.get(str(team_name).strip()) or by_code.get(str(code).strip())
+    t_str = str(team_name).strip()
+    fid = by_name.get(t_str) or by_name.get(t_str.lower()) or by_code.get(str(code).strip().upper())
     if fid:
         return f"https://images.fotmob.com/image_resources/logo/teamlogo/{int(fid)}.png"
     return ""
 
 
 @st.cache_data(ttl=86400)
-def load_fotmob_team_ids(_ver: int = 1, fallback_ids: tuple[tuple[str, int], ...] = ()):
-    by_name = {}
-    by_code = dict(fallback_ids)
+def load_fotmob_team_ids(
+    _ver: int = 2,
+    fallback_ids: tuple[tuple[str, int], ...] = (),
+    _file_sig: tuple[str, int, int] = ("", 0, 0),
+):
+    by_name: dict[str, int] = {}
+    abbr_fids: dict[str, set[int]] = {}
     base_dir = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
     for p in [
         os.path.join(base_dir, "team_colors.csv"),
@@ -109,12 +129,21 @@ def load_fotmob_team_ids(_ver: int = 1, fallback_ids: tuple[tuple[str, int], ...
                         abbr = str(r.get("abbr", "")).strip().upper()
                         if t_name:
                             by_name[t_name] = fid
+                            by_name[t_name.lower()] = fid
                         if abbr:
-                            by_code.setdefault(abbr, fid)
+                            abbr_fids.setdefault(abbr, set()).add(fid)
                     if by_name:
                         break
             except Exception:
                 pass
+    # Only populate global by_code for unambiguous abbreviations (single distinct fotmob_id)
+    by_code: dict[str, int] = {
+        ab: next(iter(fids))
+        for ab, fids in abbr_fids.items()
+        if len(fids) == 1
+    }
+    for k, v in fallback_ids:
+        by_code[str(k).strip().upper()] = int(v)
     return by_name, by_code
 
 
@@ -585,7 +614,7 @@ def build_bundle(
     first_unplayed_away = df_unplayed.groupby("away_team_code").first()[["match_date", "away_rating_att", "away_rating_def"]]
 
     fb_tuple = tuple(sorted(fallback_fotmob_ids.items())) if fallback_fotmob_ids else ()
-    fotmob_by_name, fotmob_by_code = load_fotmob_team_ids(1, fb_tuple)
+    fotmob_by_name, fotmob_by_code = load_fotmob_team_ids(2, fb_tuple, _team_colors_file_sig())
     teams = []
     for t_code in current_codes:
         uh = first_unplayed_home.loc[t_code] if t_code in first_unplayed_home.index else None
@@ -4862,9 +4891,9 @@ def render_league_page(
 
     cur_ver = _fetch_league_strength_version(div_key, fixtures_endpoint)
     try:
-        df_raw, last_update_str = load_data(league_name, div_key, cache_ver=2)
+        df_raw, last_update_str = load_data(league_name, div_key, cache_ver=4)
         df_fixtures = load_fixtures_model(fixtures_endpoint, fixtures_local_filename)
-        df_hist_cal = load_historical_calendar(historical_slug, cache_ver=2) if historical_slug else pd.DataFrame()
+        df_hist_cal = load_historical_calendar(historical_slug, cache_ver=3) if historical_slug else pd.DataFrame()
         df_snapshots = load_ratings_snapshots(cur_ver)
         bundle = build_bundle(
             df_raw,
