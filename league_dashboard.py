@@ -747,6 +747,65 @@ def build_bundle(
         ]
     all_played_team_rows = all_played_team_rows.sort_values("match_date")
 
+    # Merge daily end-of-day live snapshots into team_lookup so 7d/14d/30d deltas stay aligned with live intervals
+    latest_snap_dt = pd.NaT
+    if df_snapshots is not None and not df_snapshots.empty and "league" in df_snapshots.columns:
+        snap_lg = df_snapshots[df_snapshots["league"] == league_name].copy()
+        if not snap_lg.empty and {"timestamp", "att_live", "def_live"}.issubset(snap_lg.columns):
+            snap_lg["ts"] = pd.to_datetime(snap_lg["timestamp"], errors="coerce")
+            snap_lg = snap_lg.dropna(subset=["ts", "att_live", "def_live"]).sort_values("ts")
+            if not snap_lg.empty:
+                latest_snap_dt = snap_lg["ts"].max()
+                # Map team_id / team_name -> team_code for current league teams
+                tid_to_code_d: dict[str, str] = {}
+                tname_to_code_d: dict[str, str] = {v: k for k, v in code_to_name.items()}
+                for _, r_m in curr_season_df.iterrows():
+                    if pd.notna(r_m.get("home_team_id")) and pd.notna(r_m.get("home_team_code")):
+                        tid_to_code_d[str(r_m["home_team_id"]).strip()] = str(r_m["home_team_code"]).strip()
+                    if pd.notna(r_m.get("away_team_id")) and pd.notna(r_m.get("away_team_code")):
+                        tid_to_code_d[str(r_m["away_team_id"]).strip()] = str(r_m["away_team_code"]).strip()
+                snap_lg["code"] = [
+                    tid_to_code_d.get(str(tid).strip()) or tname_to_code_d.get(str(tn).strip())
+                    for tid, tn in zip(
+                        snap_lg.get("team_id", pd.Series("", index=snap_lg.index)),
+                        snap_lg.get("team_name", pd.Series("", index=snap_lg.index)),
+                    )
+                ]
+                snap_lg = snap_lg[snap_lg["code"].isin(current_codes)].copy()
+                if not snap_lg.empty:
+                    snap_lg["d_str"] = snap_lg["ts"].dt.strftime("%Y-%m-%d")
+                    snap_daily = snap_lg.drop_duplicates(subset=["code", "d_str"], keep="last")
+                    # Exclude dates where a team actually played a match (closing post-match rating takes priority)
+                    played_pairs = set(
+                        zip(
+                            all_played_team_rows["code"].astype(str),
+                            all_played_team_rows["match_date"].dt.strftime("%Y-%m-%d"),
+                        )
+                    )
+                    keep_mask = [
+                        (str(c), str(ds)) not in played_pairs
+                        for c, ds in zip(snap_daily["code"], snap_daily["d_str"])
+                    ]
+                    snap_daily = snap_daily[keep_mask]
+                    if not snap_daily.empty:
+                        snap_add = pd.DataFrame({
+                            "match_date": snap_daily["ts"],
+                            "season": current_season,
+                            "code": snap_daily["code"].astype(str),
+                            "att": pd.to_numeric(snap_daily["att_live"], errors="coerce"),
+                            "def": pd.to_numeric(snap_daily["def_live"], errors="coerce"),
+                        }).dropna(subset=["att", "def"])
+                        if promoted_codes and current_season is not None:
+                            cur_s_min_dt = curr_season_df["match_date"].min() if not curr_season_df.empty else pd.NaT
+                            if pd.notna(cur_s_min_dt):
+                                snap_add = snap_add[
+                                    (~snap_add["code"].isin(promoted_codes)) | (snap_add["match_date"] >= cur_s_min_dt)
+                                ]
+                        if not snap_add.empty:
+                            all_played_team_rows = pd.concat(
+                                [all_played_team_rows, snap_add], ignore_index=True
+                            ).sort_values("match_date")
+
     team_lookup = {}
     for code, grp in all_played_team_rows.groupby("code"):
         dates_arr = list(grp["match_date"])
@@ -826,12 +885,17 @@ def build_bundle(
         }
 
     latest_played_dt = df_played["match_date"].max() if not df_played.empty else pd.Timestamp.now()
+    latest_live_as_of_dt = (
+        max(latest_played_dt, latest_snap_dt)
+        if pd.notna(latest_snap_dt)
+        else latest_played_dt
+    )
     current_neutral_sc = _extract_neutral_sc(
         curr_season_df.sort_values("match_date") if not curr_season_df.empty else curr_season_df,
         fallback=_extract_neutral_sc(df_played, fallback=0.75),
     )
     for t in teams:
-        t.update(compute_window_deltas(t["code"], t["att"], t["def"], latest_played_dt))
+        t.update(compute_window_deltas(t["code"], t["att"], t["def"], latest_live_as_of_dt))
 
     # Map current season rows to Gameweek using df_fix
     pair_to_gw = {}
