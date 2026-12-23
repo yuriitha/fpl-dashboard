@@ -238,6 +238,31 @@ _FLAG_ICONS = {
         '<rect width="8" height="18" x="16" fill="#ed2939"/>'
         '</svg>'
     ),
+    # Portugal flag
+    "por": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="9.6" height="18" x="0" fill="#006600"/>'
+        '<rect width="14.4" height="18" x="9.6" fill="#ff0000"/>'
+        '<circle cx="9.6" cy="9" r="3.4" fill="#ffcc00"/>'
+        '<rect x="8.1" y="7.1" width="3" height="3.6" rx="0.8" fill="#ffffff" stroke="#d91023" stroke-width="0.9"/>'
+        '</svg>'
+    ),
+    # Belgium flag
+    "bel": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="8" height="18" x="0" fill="#111111"/>'
+        '<rect width="8" height="18" x="8" fill="#fdda24"/>'
+        '<rect width="8" height="18" x="16" fill="#ef3340"/>'
+        '</svg>'
+    ),
+    # Netherlands flag
+    "ned": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="6" y="0" fill="#ae1c28"/>'
+        '<rect width="24" height="6" y="6" fill="#ffffff"/>'
+        '<rect width="24" height="6" y="12" fill="#21468b"/>'
+        '</svg>'
+    ),
 }
 
 _PAGE_ICONS = [
@@ -267,6 +292,9 @@ _PAGE_ICONS = [
     ("3._Liga", "ger"),
     ("Ligue_1", "fra"),
     ("Ligue_2", "fra"),
+    ("Liga_Portugal", "por"),
+    ("Jupiler_Pro_League", "bel"),
+    ("Eredivisie", "ned"),
 ]
 
 _PL_FIRST_SELECTORS = (
