@@ -101,9 +101,9 @@ def team_logo_url(team_name: str, code: str, by_name: dict, by_code: dict) -> st
 
 @st.cache_data(ttl=86400)
 def load_fotmob_team_ids(
-    _ver: int = 2,
+    ver: int = 3,
     fallback_ids: tuple[tuple[str, int], ...] = (),
-    _file_sig: tuple[str, int, int] = ("", 0, 0),
+    file_sig: tuple[str, int, int] = ("", 0, 0),
 ):
     by_name: dict[str, int] = {}
     abbr_fids: dict[str, set[int]] = {}
@@ -658,7 +658,7 @@ def build_bundle(
     first_unplayed_away = df_unplayed.groupby("away_team_code").first()[["match_date", "away_rating_att", "away_rating_def"]]
 
     fb_tuple = tuple(sorted(fallback_fotmob_ids.items())) if fallback_fotmob_ids else ()
-    fotmob_by_name, fotmob_by_code = load_fotmob_team_ids(2, fb_tuple, _team_colors_file_sig())
+    fotmob_by_name, fotmob_by_code = load_fotmob_team_ids(3, fb_tuple, _team_colors_file_sig())
     teams = []
     for t_code in current_codes:
         uh = first_unplayed_home.loc[t_code] if t_code in first_unplayed_home.index else None
@@ -5117,7 +5117,7 @@ def render_league_page(
 
     cur_ver = _fetch_league_strength_version(div_key, fixtures_endpoint)
     try:
-        df_raw, last_update_str = load_data(league_name, div_key, cache_ver=4)
+        df_raw, last_update_str = load_data(league_name, div_key, cache_ver=5)
         df_fixtures = load_fixtures_model(fixtures_endpoint, fixtures_local_filename)
         df_hist_cal = load_historical_calendar(historical_slug, cache_ver=3) if historical_slug else pd.DataFrame()
         df_snapshots = load_ratings_snapshots(cur_ver)
