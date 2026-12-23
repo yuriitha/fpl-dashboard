@@ -263,6 +263,36 @@ _FLAG_ICONS = {
         '<rect width="24" height="6" y="12" fill="#21468b"/>'
         '</svg>'
     ),
+    # Turkey flag
+    "tur": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="18" fill="#e30a17"/>'
+        '<circle cx="9.2" cy="9" r="4.5" fill="#ffffff"/>'
+        '<circle cx="10.4" cy="9" r="3.6" fill="#e30a17"/>'
+        '<polygon points="15.2,9 17.1,9.6 15.9,8 15.9,10 17.1,8.4" fill="#ffffff"/>'
+        '</svg>'
+    ),
+    # Greece flag
+    "gre": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="18" fill="#0d5eaf"/>'
+        '<rect y="2" width="24" height="2" fill="#ffffff"/>'
+        '<rect y="6" width="24" height="2" fill="#ffffff"/>'
+        '<rect y="10" width="24" height="2" fill="#ffffff"/>'
+        '<rect y="14" width="24" height="2" fill="#ffffff"/>'
+        '<rect width="10" height="10" fill="#0d5eaf"/>'
+        '<rect x="4" width="2" height="10" fill="#ffffff"/>'
+        '<rect y="4" width="10" height="2" fill="#ffffff"/>'
+        '</svg>'
+    ),
+    # Czech Republic flag
+    "cze": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="9" y="0" fill="#ffffff"/>'
+        '<rect width="24" height="9" y="9" fill="#d7141a"/>'
+        '<polygon points="0,0 12,9 0,18" fill="#11457e"/>'
+        '</svg>'
+    ),
 }
 
 _PAGE_ICONS = [
@@ -295,6 +325,10 @@ _PAGE_ICONS = [
     ("Liga_Portugal", "por"),
     ("Jupiler_Pro_League", "bel"),
     ("Eredivisie", "ned"),
+    ("League_Two", "eng"),
+    ("Super_Lig", "tur"),
+    ("Super_League", "gre"),
+    ("Chance_Liga", "cze"),
 ]
 
 _PL_FIRST_SELECTORS = (
