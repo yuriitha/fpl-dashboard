@@ -313,7 +313,7 @@ def load_data(league_name: str, div_key: str, cache_ver: int = 3):
 
 
 @st.cache_data(ttl=300)
-def load_fixtures_model(fixtures_endpoint: str, fixtures_local_filename: str):
+def load_fixtures_model(fixtures_endpoint: str, fixtures_local_filename: str, version_key: str | None = None):
     try:
         return pd.read_parquet(f"{API_BASE}{fixtures_endpoint}")
     except Exception:
@@ -5118,7 +5118,7 @@ def render_league_page(
     cur_ver = _fetch_league_strength_version(div_key, fixtures_endpoint)
     try:
         df_raw, last_update_str = load_data(league_name, div_key, cache_ver=5)
-        df_fixtures = load_fixtures_model(fixtures_endpoint, fixtures_local_filename)
+        df_fixtures = load_fixtures_model(fixtures_endpoint, fixtures_local_filename, version_key=cur_ver)
         df_hist_cal = load_historical_calendar(historical_slug, cache_ver=5) if historical_slug else pd.DataFrame()
         df_snapshots = load_ratings_snapshots(cur_ver)
         bundle = build_bundle(
