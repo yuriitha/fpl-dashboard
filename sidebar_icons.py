@@ -293,6 +293,31 @@ _FLAG_ICONS = {
         '<polygon points="0,0 12,9 0,18" fill="#11457e"/>'
         '</svg>'
     ),
+    # Denmark flag
+    "den": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="18" fill="#c60c30"/>'
+        '<rect x="7" width="3" height="18" fill="#ffffff"/>'
+        '<rect y="7.5" width="24" height="3" fill="#ffffff"/>'
+        '</svg>'
+    ),
+    # Norway flag
+    "nor": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="18" fill="#ba0c2f"/>'
+        '<rect x="6.5" width="4.5" height="18" fill="#ffffff"/>'
+        '<rect y="6.75" width="24" height="4.5" fill="#ffffff"/>'
+        '<rect x="7.6" width="2.3" height="18" fill="#00205b"/>'
+        '<rect y="7.85" width="24" height="2.3" fill="#00205b"/>'
+        '</svg>'
+    ),
+    # Poland flag
+    "pol": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="9" y="0" fill="#ffffff"/>'
+        '<rect width="24" height="9" y="9" fill="#dc143c"/>'
+        '</svg>'
+    ),
 }
 
 _PAGE_ICONS = [
@@ -329,6 +354,9 @@ _PAGE_ICONS = [
     ("Super_Lig", "tur"),
     ("Super_League", "gre"),
     ("Chance_Liga", "cze"),
+    ("Superliga", "den"),
+    ("Eliteserien", "nor"),
+    ("Ekstraklasa", "pol"),
 ]
 
 _PL_FIRST_SELECTORS = (
