@@ -904,10 +904,9 @@ def build_bundle(
     for t in teams:
         t.update(compute_window_deltas(t["code"], t["att"], t["def"], latest_live_as_of_dt))
 
-    # Map current season rows to Gameweek using historical calendar when current_season is already archived
-    # (e.g. off-season rollover where FotMob's live fixtures point to the next season), otherwise use df_fix.
-    pair_to_gw = {}
-    pair_to_orig_gw = {}
+    # Map current season rows to Gameweek using greedy minimum-time-difference matching
+    # (so 3x round-robin / split-phase leagues where the same (H, A) pair plays twice never overwrite earlier rounds).
+    # Prefer historical calendar when current_season is already archived (e.g. off-season rollover), otherwise use df_fix.
     hist_cur = pd.DataFrame()
     if (
         current_season is not None
@@ -916,40 +915,99 @@ def build_bundle(
         and "season" in df_hist_cal.columns
     ):
         hist_cur = df_hist_cal[df_hist_cal["season"].astype(str) == str(current_season)]
+
+    cal_entries: list[tuple[str, str, int, int, int | None]] = []
     if not hist_cur.empty:
         has_orig_col = "orig_event" in hist_cur.columns
-        for _, hr in hist_cur.iterrows():
+        hc_ko = pd.to_datetime(hist_cur["kickoff_time"], errors="coerce", utc=True) if "kickoff_time" in hist_cur.columns else pd.Series(pd.NaT, index=hist_cur.index)
+        hc_ts = np.where(hc_ko.notna(), hc_ko.astype("int64") // 10**9, 0)
+        for (_, hr), kts in zip(hist_cur.iterrows(), hc_ts):
             ev_s = str(hr.get("event", "")).strip()
             hc = str(hr.get("team_h_code", "")).strip()
             ac = str(hr.get("team_a_code", "")).strip()
             if ev_s.isdigit() and hc and ac:
-                pair = (hc, ac)
-                pair_to_gw[pair] = int(ev_s)
+                orig_v: int | None = None
                 if has_orig_col:
                     orig_s = str(hr.get("orig_event", "")).strip()
                     if orig_s.isdigit():
-                        pair_to_orig_gw[pair] = int(orig_s)
+                        orig_v = int(orig_s)
+                cal_entries.append((hc, ac, int(kts), int(ev_s), orig_v))
     elif df_fix is not None and not df_fix.empty and "event" in df_fix.columns:
         has_orig_col = "orig_event" in df_fix.columns
-        for _, fr in df_fix.iterrows():
+        fx_ko = pd.to_datetime(df_fix["kickoff_time"], errors="coerce", utc=True) if "kickoff_time" in df_fix.columns else pd.Series(pd.NaT, index=df_fix.index)
+        fx_ts = np.where(fx_ko.notna(), fx_ko.astype("int64") // 10**9, 0)
+        for (_, fr), kts in zip(df_fix.iterrows(), fx_ts):
             if pd.notna(fr.get("event")) and pd.notna(fr.get("team_h_short")) and pd.notna(fr.get("team_a_short")):
-                pair = (str(fr["team_h_short"]).strip(), str(fr["team_a_short"]).strip())
-                pair_to_gw[pair] = int(fr["event"])
+                orig_v = None
                 if has_orig_col and pd.notna(fr.get("orig_event")):
                     try:
-                        pair_to_orig_gw[pair] = int(float(fr["orig_event"]))
+                        orig_v = int(float(fr["orig_event"]))
                     except (TypeError, ValueError):
-                        pass
+                        orig_v = None
+                cal_entries.append((
+                    str(fr["team_h_short"]).strip(),
+                    str(fr["team_a_short"]).strip(),
+                    int(kts),
+                    int(fr["event"]),
+                    orig_v,
+                ))
 
-    curr_rows = curr_season_df.copy().sort_values("match_date")
-    curr_rows["gw"] = [
-        pair_to_gw.get((str(h).strip(), str(a).strip()))
-        for h, a in zip(curr_rows["home_team_code"], curr_rows["away_team_code"])
-    ]
-    curr_rows["orig_gw"] = [
-        pair_to_orig_gw.get((str(h).strip(), str(a).strip()))
-        for h, a in zip(curr_rows["home_team_code"], curr_rows["away_team_code"])
-    ]
+    curr_rows = curr_season_df.copy().sort_values("match_date").reset_index(drop=True)
+    try:
+        cr_dt = pd.to_datetime(curr_rows["match_date"], errors="coerce")
+        if cr_dt.dt.tz is None:
+            cr_utc = cr_dt.dt.tz_localize("Europe/Kyiv", nonexistent="shift_forward", ambiguous="NaT").dt.tz_convert("UTC")
+        else:
+            cr_utc = cr_dt.dt.tz_convert("UTC")
+        cr_ts = np.where(cr_utc.notna(), cr_utc.astype("int64") // 10**9, 0)
+    except Exception:
+        cr_ts = np.zeros(len(curr_rows), dtype="int64")
+
+    pair_to_df_idx: dict[tuple[str, str], list[int]] = {}
+    for d_idx, (h, a) in enumerate(zip(curr_rows["home_team_code"], curr_rows["away_team_code"])):
+        pair_to_df_idx.setdefault((str(h).strip(), str(a).strip()), []).append(d_idx)
+
+    pair_to_cal_idx: dict[tuple[str, str], list[int]] = {}
+    candidates = []
+    for c_idx, (hc, ac, kts, _, _) in enumerate(cal_entries):
+        pair = (hc, ac)
+        pair_to_cal_idx.setdefault(pair, []).append(c_idx)
+        for d_idx in pair_to_df_idx.get(pair, []):
+            dts = int(cr_ts[d_idx])
+            diff = abs(kts - dts) if (kts and dts) else (10**12)
+            candidates.append((diff, c_idx, d_idx))
+    candidates.sort(key=lambda x: x[0])
+
+    used_cal: set[int] = set()
+    used_df: set[int] = set()
+    df_to_cal: dict[int, int] = {}
+    for _, c_idx, d_idx in candidates:
+        if c_idx in used_cal or d_idx in used_df:
+            continue
+        used_cal.add(c_idx)
+        used_df.add(d_idx)
+        df_to_cal[d_idx] = c_idx
+
+    gw_assigned: list[int | None] = []
+    orig_gw_assigned: list[int | None] = []
+    for d_idx, (h, a) in enumerate(zip(curr_rows["home_team_code"], curr_rows["away_team_code"])):
+        c_idx = df_to_cal.get(d_idx)
+        if c_idx is None:
+            cands = pair_to_cal_idx.get((str(h).strip(), str(a).strip()), [])
+            unused = [ci for ci in cands if ci not in used_cal]
+            if unused:
+                c_idx = unused[0]
+            elif cands:
+                c_idx = cands[0]
+        if c_idx is not None:
+            gw_assigned.append(cal_entries[c_idx][3])
+            orig_gw_assigned.append(cal_entries[c_idx][4])
+        else:
+            gw_assigned.append(None)
+            orig_gw_assigned.append(None)
+
+    curr_rows["gw"] = gw_assigned
+    curr_rows["orig_gw"] = orig_gw_assigned
     curr_rows_gw = curr_rows.dropna(subset=["gw"]).copy()
     curr_rows_gw["gw"] = curr_rows_gw["gw"].astype(int)
 
