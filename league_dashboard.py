@@ -897,10 +897,32 @@ def build_bundle(
     for t in teams:
         t.update(compute_window_deltas(t["code"], t["att"], t["def"], latest_live_as_of_dt))
 
-    # Map current season rows to Gameweek using df_fix
+    # Map current season rows to Gameweek using historical calendar when current_season is already archived
+    # (e.g. off-season rollover where FotMob's live fixtures point to the next season), otherwise use df_fix.
     pair_to_gw = {}
     pair_to_orig_gw = {}
-    if df_fix is not None and not df_fix.empty and "event" in df_fix.columns:
+    hist_cur = pd.DataFrame()
+    if (
+        current_season is not None
+        and df_hist_cal is not None
+        and not df_hist_cal.empty
+        and "season" in df_hist_cal.columns
+    ):
+        hist_cur = df_hist_cal[df_hist_cal["season"].astype(str) == str(current_season)]
+    if not hist_cur.empty:
+        has_orig_col = "orig_event" in hist_cur.columns
+        for _, hr in hist_cur.iterrows():
+            ev_s = str(hr.get("event", "")).strip()
+            hc = str(hr.get("team_h_code", "")).strip()
+            ac = str(hr.get("team_a_code", "")).strip()
+            if ev_s.isdigit() and hc and ac:
+                pair = (hc, ac)
+                pair_to_gw[pair] = int(ev_s)
+                if has_orig_col:
+                    orig_s = str(hr.get("orig_event", "")).strip()
+                    if orig_s.isdigit():
+                        pair_to_orig_gw[pair] = int(orig_s)
+    elif df_fix is not None and not df_fix.empty and "event" in df_fix.columns:
         has_orig_col = "orig_event" in df_fix.columns
         for _, fr in df_fix.iterrows():
             if pd.notna(fr.get("event")) and pd.notna(fr.get("team_h_short")) and pd.notna(fr.get("team_a_short")):
