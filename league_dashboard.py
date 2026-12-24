@@ -257,7 +257,7 @@ def _format_updated_ts(dt_raw) -> str:
     return f"{dt_rounded.strftime('%a')}, {dt_rounded.day} {dt_rounded.strftime('%b %H:%M')}"
 
 
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=300, max_entries=6)
 def load_data(league_name: str, div_key: str, cache_ver: int = 3):
     slug = _league_slug_from_div_key(div_key, league_name)
     df = None
@@ -315,7 +315,7 @@ def load_data(league_name: str, div_key: str, cache_ver: int = 3):
     return df, last_update_str or "Recent"
 
 
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=300, max_entries=8)
 def load_fixtures_model(fixtures_endpoint: str, fixtures_local_filename: str, version_key: str | None = None):
     try:
         return pd.read_parquet(f"{API_BASE}{fixtures_endpoint}")
@@ -330,7 +330,7 @@ def load_fixtures_model(fixtures_endpoint: str, fixtures_local_filename: str, ve
         return pd.DataFrame()
 
 
-@st.cache_data(ttl=86400)
+@st.cache_data(ttl=86400, max_entries=6)
 def load_historical_calendar(historical_slug: str, cache_ver: int = 6) -> pd.DataFrame:
     if not historical_slug:
         return pd.DataFrame()
@@ -348,7 +348,7 @@ def load_historical_calendar(historical_slug: str, cache_ver: int = 6) -> pd.Dat
         return pd.DataFrame()
 
 
-@st.cache_data(ttl=900)
+@st.cache_data(ttl=900, max_entries=2)
 def load_ratings_snapshots(version_key: str | None = None) -> pd.DataFrame:
     try:
         return pd.read_parquet(f"{API_BASE}/ratings_snapshots")
@@ -5149,7 +5149,8 @@ def render_league_page(
         df_raw, last_update_str = load_data(league_name, div_key, cache_ver=5)
         df_fixtures = load_fixtures_model(fixtures_endpoint, fixtures_local_filename, version_key=cur_ver)
         df_hist_cal = load_historical_calendar(historical_slug, cache_ver=6) if historical_slug else pd.DataFrame()
-        df_snapshots = load_ratings_snapshots(cur_ver)
+        snap_ver = cur_ver.get("model_updated_at") if isinstance(cur_ver, dict) else None
+        df_snapshots = load_ratings_snapshots(snap_ver)
         bundle = build_bundle(
             df_raw,
             df_fixtures,

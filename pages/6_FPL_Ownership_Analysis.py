@@ -904,8 +904,8 @@ def load_pl_bookmaker_odds() -> dict[tuple[str, str], tuple[tuple[float, float],
     ]
     df_m = pd.DataFrame()
     for src in (
-        f"{API_BASE}/team_strength_model",
-        os.path.join(LOCAL_STREAMLIT_DIR, "team_strength_model_v2.parquet"),
+        f"{API_BASE}/team_strength_model/england_premier_league",
+        os.path.join(LOCAL_STREAMLIT_DIR, "team_strength_leagues", "england_premier_league.parquet"),
     ):
         if src.startswith("/") and not os.path.exists(src):
             continue
