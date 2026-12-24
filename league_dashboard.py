@@ -290,6 +290,9 @@ def load_data(league_name: str, div_key: str, cache_ver: int = 3):
                 raise
 
     df = df[df["league"] == league_name].copy()
+    _dk_country = str(div_key).split("__")[0] if div_key else ""
+    if _dk_country and "country" in df.columns:
+        df = df[df["country"] == _dk_country].copy()
     df = apply_team_code_and_color_fallbacks(df)
 
     last_update_str = ""
@@ -751,6 +754,10 @@ def build_bundle(
     latest_snap_dt = pd.NaT
     if df_snapshots is not None and not df_snapshots.empty and "league" in df_snapshots.columns:
         snap_lg = df_snapshots[df_snapshots["league"] == league_name].copy()
+        if "country" in snap_lg.columns and not curr_season_df.empty and "country" in curr_season_df.columns:
+            _cur_c_vals = curr_season_df["country"].dropna()
+            if not _cur_c_vals.empty:
+                snap_lg = snap_lg[snap_lg["country"].astype(str) == str(_cur_c_vals.iloc[0])].copy()
         if not snap_lg.empty and {"timestamp", "att_live", "def_live"}.issubset(snap_lg.columns):
             snap_lg["ts"] = pd.to_datetime(snap_lg["timestamp"], errors="coerce")
             snap_lg = snap_lg.dropna(subset=["ts", "att_live", "def_live"]).sort_values("ts")

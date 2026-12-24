@@ -318,6 +318,31 @@ _FLAG_ICONS = {
         '<rect width="24" height="9" y="9" fill="#dc143c"/>'
         '</svg>'
     ),
+    # Switzerland flag
+    "sui": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="18" fill="#ff0000"/>'
+        '<rect x="10.2" y="3.6" width="3.6" height="10.8" fill="#ffffff"/>'
+        '<rect x="6.6" y="7.2" width="10.8" height="3.6" fill="#ffffff"/>'
+        '</svg>'
+    ),
+    # Austria flag
+    "aut": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="6" y="0" fill="#ed2939"/>'
+        '<rect width="24" height="6" y="6" fill="#ffffff"/>'
+        '<rect width="24" height="6" y="12" fill="#ed2939"/>'
+        '</svg>'
+    ),
+    # Cyprus flag
+    "cyp": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="18" fill="#ffffff"/>'
+        '<path d="M5.5 10.6 L8.2 9.4 L11 7.6 L13.8 6.8 L16.2 5.9 L19.4 4.2 L17.3 6.8 L16.1 8.8 L13.3 10.2 L10.2 10.8 L7.1 11.1 Z" fill="#d57800"/>'
+        '<path d="M7.5 13.6 Q10 14.9 11.7 13.1" fill="none" stroke="#4e5b31" stroke-width="1.3" stroke-linecap="round"/>'
+        '<path d="M16.5 13.6 Q14 14.9 12.3 13.1" fill="none" stroke="#4e5b31" stroke-width="1.3" stroke-linecap="round"/>'
+        '</svg>'
+    ),
 }
 
 _PAGE_ICONS = [
@@ -357,6 +382,9 @@ _PAGE_ICONS = [
     ("Superliga", "den"),
     ("Eliteserien", "nor"),
     ("Ekstraklasa", "pol"),
+    ("Swiss_Super_League", "sui"),
+    ("Austrian_Bundesliga", "aut"),
+    ("Cyprus_League", "cyp"),
 ]
 
 _PL_FIRST_SELECTORS = (
