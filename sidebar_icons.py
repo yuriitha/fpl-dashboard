@@ -343,6 +343,43 @@ _FLAG_ICONS = {
         '<path d="M16.5 13.6 Q14 14.9 12.3 13.1" fill="none" stroke="#4e5b31" stroke-width="1.3" stroke-linecap="round"/>'
         '</svg>'
     ),
+    # Scotland flag (Saltire)
+    "sco": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="18" fill="#005eb8"/>'
+        '<path d="M0 0 L24 18 M24 0 L0 18" stroke="#ffffff" stroke-width="3.6"/>'
+        '</svg>'
+    ),
+    # Sweden flag
+    "swe": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="18" fill="#006aa7"/>'
+        '<rect x="7" width="3.6" height="18" fill="#fecc00"/>'
+        '<rect y="7.2" width="24" height="3.6" fill="#fecc00"/>'
+        '</svg>'
+    ),
+    # Croatia flag
+    "cro": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="6" y="0" fill="#ff0000"/>'
+        '<rect width="24" height="6" y="6" fill="#ffffff"/>'
+        '<rect width="24" height="6" y="12" fill="#171796"/>'
+        '<rect x="9.6" y="6.2" width="4.8" height="5.6" rx="0.8" fill="#ffffff" stroke="#ff0000" stroke-width="0.6"/>'
+        '<rect x="9.9" y="6.5" width="1.4" height="1.4" fill="#ff0000"/>'
+        '<rect x="12.7" y="6.5" width="1.4" height="1.4" fill="#ff0000"/>'
+        '<rect x="11.3" y="7.9" width="1.4" height="1.4" fill="#ff0000"/>'
+        '<rect x="9.9" y="9.3" width="1.4" height="1.4" fill="#ff0000"/>'
+        '<rect x="12.7" y="9.3" width="1.4" height="1.4" fill="#ff0000"/>'
+        '</svg>'
+    ),
+    # Hungary flag
+    "hun": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="6" y="0" fill="#cd2a3e"/>'
+        '<rect width="24" height="6" y="6" fill="#ffffff"/>'
+        '<rect width="24" height="6" y="12" fill="#436f4d"/>'
+        '</svg>'
+    ),
 }
 
 _PAGE_ICONS = [
@@ -385,6 +422,10 @@ _PAGE_ICONS = [
     ("Swiss_Super_League", "sui"),
     ("Austrian_Bundesliga", "aut"),
     ("Cyprus_League", "cyp"),
+    ("Premiership", "sco"),
+    ("Allsvenskan", "swe"),
+    ("HNL", "cro"),
+    ("NB_I", "hun"),
 ]
 
 _PL_FIRST_SELECTORS = (
