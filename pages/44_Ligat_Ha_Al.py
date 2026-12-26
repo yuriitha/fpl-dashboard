@@ -13,10 +13,17 @@ _ROOT_DIR = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
 if _ROOT_DIR not in _sys.path:
     _sys.path.insert(0, _ROOT_DIR)
 
-from sidebar_icons import inject_sidebar_icons
+import importlib as _importlib
+import sidebar_icons as _sidebar_icons
 from league_dashboard import render_league_page
 
-inject_sidebar_icons()
+try:
+    _si_mtime = _os.path.getmtime(_sidebar_icons.__file__)
+except OSError:
+    _si_mtime = None
+if _si_mtime is not None and getattr(_sidebar_icons, "_LOADED_MTIME", None) != _si_mtime:
+    _importlib.reload(_sidebar_icons)
+_sidebar_icons.inject_sidebar_icons()
 
 render_league_page(
     league_name="Ligat Ha Al",

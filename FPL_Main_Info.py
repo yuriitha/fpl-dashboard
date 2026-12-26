@@ -22,7 +22,11 @@ if _ROOT_DIR not in sys.path:
 
 import sidebar_icons
 
-if "height: 32px !important;" not in getattr(sidebar_icons, "_SIDEBAR_ICONS_CSS", ""):
+try:
+    _si_mtime = os.path.getmtime(sidebar_icons.__file__)
+except OSError:
+    _si_mtime = None
+if _si_mtime is not None and getattr(sidebar_icons, "_LOADED_MTIME", None) != _si_mtime:
     importlib.reload(sidebar_icons)
 sidebar_icons.inject_sidebar_icons()
 

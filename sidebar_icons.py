@@ -1,3 +1,6 @@
+import importlib
+import os
+import sys
 from urllib.parse import quote
 import streamlit as st
 
@@ -534,7 +537,6 @@ def _build_css() -> str:
             ' background-position: center; background-repeat: no-repeat;'
             ' box-shadow: 0 0 0 0.6px rgba(128, 128, 128, 0.35); flex-shrink: 0; }'
         ),
-        _emblem_mask_rule(_PL_FIRST_SELECTORS, tournament_uris["pl"]),
         f"{_PL_FIRST_TEXT_SELECTORS} {{ display: none !important; }}",
         (
             f'{_PL_FIRST_TEXT_AFTER_SELECTORS} {{'
@@ -546,8 +548,12 @@ def _build_css() -> str:
         f"{_PL_FIRST_TEXT_AFTER_ACTIVE_SELECTORS} {{ font-weight: 600 !important; }}",
     ]
 
+    grouped_selectors: dict[str, list[str]] = {"pl": [_PL_FIRST_SELECTORS]}
     for slug, icon_key in _PAGE_ICONS:
-        selectors = _slug_selectors(slug)
+        grouped_selectors.setdefault(icon_key, []).append(_slug_selectors(slug))
+
+    for icon_key, sel_list in grouped_selectors.items():
+        selectors = ",".join(sel_list)
         if icon_key in tournament_uris:
             rules.append(_emblem_mask_rule(selectors, tournament_uris[icon_key]))
         else:
@@ -556,9 +562,22 @@ def _build_css() -> str:
     return "<style>\n" + "\n".join(rules) + "\n</style>"
 
 
+try:
+    _LOADED_MTIME = os.path.getmtime(__file__)
+except OSError:
+    _LOADED_MTIME = 0.0
+
 _SIDEBAR_ICONS_CSS = _build_css()
 
 
 def inject_sidebar_icons() -> None:
     """Inject cross-platform official tournament logos and country flags into the Streamlit sidebar."""
+    try:
+        cur_mtime = os.path.getmtime(__file__)
+    except OSError:
+        cur_mtime = _LOADED_MTIME
+    if cur_mtime != _LOADED_MTIME:
+        mod = importlib.reload(sys.modules[__name__])
+        mod.inject_sidebar_icons()
+        return
     st.html(_SIDEBAR_ICONS_CSS)
