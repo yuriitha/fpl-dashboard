@@ -380,6 +380,49 @@ _FLAG_ICONS = {
         '<rect width="24" height="6" y="12" fill="#436f4d"/>'
         '</svg>'
     ),
+    # Romania flag
+    "rou": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="8" height="18" x="0" fill="#002b7f"/>'
+        '<rect width="8" height="18" x="8" fill="#fcd116"/>'
+        '<rect width="8" height="18" x="16" fill="#ce1126"/>'
+        '</svg>'
+    ),
+    # Ukraine flag
+    "ukr": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="9" y="0" fill="#005bbb"/>'
+        '<rect width="24" height="9" y="9" fill="#ffd500"/>'
+        '</svg>'
+    ),
+    # Israel flag
+    "isr": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="18" fill="#ffffff"/>'
+        '<rect width="24" height="2.6" y="1.6" fill="#0038b8"/>'
+        '<rect width="24" height="2.6" y="13.8" fill="#0038b8"/>'
+        '<polygon points="12,5.6 15,10.8 9,10.8" fill="none" stroke="#0038b8" stroke-width="0.9"/>'
+        '<polygon points="12,12.4 15,7.2 9,7.2" fill="none" stroke="#0038b8" stroke-width="0.9"/>'
+        '</svg>'
+    ),
+    # Slovenia flag
+    "svn": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="6" y="0" fill="#ffffff"/>'
+        '<rect width="24" height="6" y="6" fill="#005ce6"/>'
+        '<rect width="24" height="6" y="12" fill="#ed1c24"/>'
+        '<path d="M4.2 4.2 H7.2 V7.0 Q5.7 8.4 4.2 7.0 Z" fill="#005ce6" stroke="#ffffff" stroke-width="0.4"/>'
+        '<path d="M4.6 6.8 L5.3 5.6 L5.7 6.2 L6.1 5.2 L6.8 6.8 Z" fill="#ffffff"/>'
+        '</svg>'
+    ),
+    # Bulgaria flag
+    "bul": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="6" y="0" fill="#ffffff"/>'
+        '<rect width="24" height="6" y="6" fill="#00966e"/>'
+        '<rect width="24" height="6" y="12" fill="#d62612"/>'
+        '</svg>'
+    ),
 }
 
 _PAGE_ICONS = [
@@ -426,6 +469,11 @@ _PAGE_ICONS = [
     ("Allsvenskan", "swe"),
     ("HNL", "cro"),
     ("NB_I", "hun"),
+    ("Romanian_Superliga", "rou"),
+    ("Ukrainian_Premier_League", "ukr"),
+    ("Ligat_Ha_Al", "isr"),
+    ("Prva_Liga", "svn"),
+    ("efbet_League", "bul"),
 ]
 
 _PL_FIRST_SELECTORS = (
