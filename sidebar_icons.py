@@ -426,6 +426,59 @@ _FLAG_ICONS = {
         '<rect width="24" height="6" y="12" fill="#d62612"/>'
         '</svg>'
     ),
+    # Azerbaijan flag
+    "aze": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="6" y="0" fill="#00b5e2"/>'
+        '<rect width="24" height="6" y="6" fill="#ef3340"/>'
+        '<rect width="24" height="6" y="12" fill="#509e2f"/>'
+        '<circle cx="11.4" cy="9" r="2.2" fill="#ffffff"/>'
+        '<circle cx="12.0" cy="9" r="1.75" fill="#ef3340"/>'
+        '<polygon points="13.7,7.7 14.0,8.5 14.9,8.5 14.2,9.0 14.5,9.8 13.7,9.3 13.0,9.8 13.3,9.0 12.6,8.5 13.4,8.5" fill="#ffffff"/>'
+        '</svg>'
+    ),
+    # Serbia flag
+    "srb": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="6" y="0" fill="#c6363c"/>'
+        '<rect width="24" height="6" y="6" fill="#0c4076"/>'
+        '<rect width="24" height="6" y="12" fill="#ffffff"/>'
+        '<path d="M6.2 5.4 H10.0 V9.8 Q8.1 11.7 6.2 9.8 Z" fill="#c6363c" stroke="#edb92e" stroke-width="0.6"/>'
+        '<rect x="7.5" y="6.8" width="1.2" height="3.0" fill="#ffffff"/>'
+        '<rect x="6.7" y="7.8" width="2.8" height="1.0" fill="#ffffff"/>'
+        '</svg>'
+    ),
+    # Slovakia flag
+    "svk": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="6" y="0" fill="#ffffff"/>'
+        '<rect width="24" height="6" y="6" fill="#0b4ea2"/>'
+        '<rect width="24" height="6" y="12" fill="#ee1c25"/>'
+        '<path d="M5.4 5.0 H9.6 V9.2 Q7.5 11.4 5.4 9.2 Z" fill="#ee1c25" stroke="#ffffff" stroke-width="0.6"/>'
+        '<rect x="7.1" y="5.9" width="0.8" height="3.5" fill="#ffffff"/>'
+        '<rect x="6.4" y="6.6" width="2.2" height="0.65" fill="#ffffff"/>'
+        '<rect x="6.2" y="7.7" width="2.6" height="0.65" fill="#ffffff"/>'
+        '<path d="M5.9 9.7 Q7.5 8.5 9.1 9.7 Q7.5 11.0 5.9 9.7 Z" fill="#0b4ea2"/>'
+        '</svg>'
+    ),
+    # Iceland flag
+    "isl": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="18" fill="#02529c"/>'
+        '<rect x="6.5" width="4.4" height="18" fill="#ffffff"/>'
+        '<rect y="6.8" width="24" height="4.4" fill="#ffffff"/>'
+        '<rect x="7.6" width="2.2" height="18" fill="#dc1e35"/>'
+        '<rect y="7.9" width="24" height="2.2" fill="#dc1e35"/>'
+        '</svg>'
+    ),
+    # Ireland flag
+    "irl": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="8" height="18" x="0" fill="#169b62"/>'
+        '<rect width="8" height="18" x="8" fill="#ffffff"/>'
+        '<rect width="8" height="18" x="16" fill="#ff883e"/>'
+        '</svg>'
+    ),
 }
 
 _PAGE_ICONS = [
@@ -477,6 +530,11 @@ _PAGE_ICONS = [
     ("Ligat_Ha_Al", "isr"),
     ("Prva_Liga", "svn"),
     ("efbet_League", "bul"),
+    ("Azerbaijan_Premier_League", "aze"),
+    ("Serbian_Super_Liga", "srb"),
+    ("Slovakia_Nike_Liga", "svk"),
+    ("Besta_deild_karla", "isl"),
+    ("Ireland_Premier_Division", "irl"),
 ]
 
 _PL_FIRST_SELECTORS = (
