@@ -162,7 +162,7 @@ def _format_updated_ts(raw_ts: str | None) -> str:
         return str(raw_ts)
 
 
-@st.cache_data(ttl=86400)
+@st.cache_data(ttl=86400, max_entries=2)
 def load_team_meta() -> dict[str, dict]:
     by_code: dict[str, dict] = {}
     candidates = [
@@ -206,7 +206,7 @@ def load_team_meta() -> dict[str, dict]:
     return by_code
 
 
-@st.cache_data(ttl=180)
+@st.cache_data(ttl=180, max_entries=2)
 def load_fpl_metadata() -> dict:
     try:
         r = requests.get(f"{API_BASE}/fpl_metadata", timeout=8)
@@ -224,7 +224,7 @@ def load_fpl_metadata() -> dict:
     return {}
 
 
-@st.cache_data(ttl=180)
+@st.cache_data(ttl=180, max_entries=2)
 def load_players_df() -> pd.DataFrame:
     try:
         df = pd.read_parquet(f"{API_BASE}/fpl_players")
@@ -247,7 +247,7 @@ def load_players_df() -> pd.DataFrame:
     return df
 
 
-@st.cache_data(ttl=180)
+@st.cache_data(ttl=180, max_entries=2)
 def load_xgi_windows() -> dict:
     try:
         r = requests.get(f"{API_BASE}/fpl_xgi_rating_windows", timeout=15)
@@ -265,7 +265,7 @@ def load_xgi_windows() -> dict:
     return {}
 
 
-@st.cache_data(ttl=120)
+@st.cache_data(ttl=120, max_entries=4)
 def load_my_team(entry_id: int) -> tuple[dict | None, str | None]:
     try:
         r = requests.get(f"{API_BASE}/fpl_my_team/{entry_id}", timeout=12)

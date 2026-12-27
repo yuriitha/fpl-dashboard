@@ -161,7 +161,7 @@ def _format_updated_ts(raw_ts: str | None) -> str:
         return str(raw_ts)
 
 
-@st.cache_data(ttl=86400)
+@st.cache_data(ttl=86400, max_entries=2)
 def load_team_meta() -> dict[str, dict]:
     by_code: dict[str, dict] = {}
     candidates = [
@@ -205,7 +205,7 @@ def load_team_meta() -> dict[str, dict]:
     return by_code
 
 
-@st.cache_data(ttl=120)
+@st.cache_data(ttl=120, max_entries=2)
 def load_fpl_metadata() -> dict:
     try:
         r = requests.get(f"{API_BASE}/fpl_metadata", timeout=8)
@@ -223,7 +223,7 @@ def load_fpl_metadata() -> dict:
     return {}
 
 
-@st.cache_data(ttl=180)
+@st.cache_data(ttl=180, max_entries=2)
 def load_players_df() -> pd.DataFrame:
     try:
         return pd.read_parquet(f"{API_BASE}/fpl_players")
@@ -234,7 +234,7 @@ def load_players_df() -> pd.DataFrame:
         raise
 
 
-@st.cache_data(ttl=180)
+@st.cache_data(ttl=180, max_entries=2)
 def load_player_stats_meta() -> dict[int, dict]:
     data = {}
     try:
@@ -259,7 +259,7 @@ def load_player_stats_meta() -> dict[int, dict]:
     return out
 
 
-@st.cache_data(ttl=180)
+@st.cache_data(ttl=180, max_entries=2)
 def load_fixtures_model() -> pd.DataFrame:
     try:
         return pd.read_parquet(f"{API_BASE}/fpl_fixtures_model")
@@ -270,7 +270,7 @@ def load_fixtures_model() -> pd.DataFrame:
         return pd.DataFrame()
 
 
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=300, max_entries=2)
 def load_pl_bookmaker_odds() -> dict[tuple[str, str], tuple[tuple[float, float], tuple[float, float]]]:
     cols = [
         "country", "league", "match_result",
@@ -321,7 +321,7 @@ def load_pl_bookmaker_odds() -> dict[tuple[str, str], tuple[tuple[float, float],
     return out
 
 
-@st.cache_data(ttl=120)
+@st.cache_data(ttl=120, max_entries=4)
 def load_my_team(entry_id: int) -> tuple[dict | None, str | None]:
     try:
         r = requests.get(f"{API_BASE}/fpl_my_team/{entry_id}", timeout=12)

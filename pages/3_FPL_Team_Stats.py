@@ -89,7 +89,7 @@ def _format_updated_ts(raw_ts: str | None) -> str:
         return str(raw_ts)
 
 
-@st.cache_data(ttl=180)
+@st.cache_data(ttl=180, max_entries=2)
 def load_fpl_metadata() -> dict:
     try:
         r = requests.get(f"{API_BASE}/fpl_metadata", timeout=8)
@@ -107,7 +107,7 @@ def load_fpl_metadata() -> dict:
     return {}
 
 
-@st.cache_data(ttl=180)
+@st.cache_data(ttl=180, max_entries=2)
 def load_team_stats_bundle() -> dict:
     try:
         r = requests.get(f"{API_BASE}/fpl_team_stats", timeout=15)

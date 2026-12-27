@@ -274,7 +274,7 @@ def _fetch_predictor_version():
     return None
 
 
-@st.cache_data(ttl=60)
+@st.cache_data(ttl=60, max_entries=2)
 def load_all_predictor_bundle():
     manifest = None
     try:

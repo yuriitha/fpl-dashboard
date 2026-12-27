@@ -671,7 +671,7 @@ def _safe_str(val, default: str = "") -> str:
     return default if s.lower() in ("none", "nan", "nat") else s
 
 
-@st.cache_data(ttl=86400)
+@st.cache_data(ttl=86400, max_entries=2)
 def load_team_meta() -> dict[str, dict]:
     by_code: dict[str, dict] = {}
     candidates = [
@@ -715,7 +715,7 @@ def load_team_meta() -> dict[str, dict]:
     return by_code
 
 
-@st.cache_data(ttl=180)
+@st.cache_data(ttl=180, max_entries=2)
 def load_fpl_metadata() -> dict:
     try:
         r = requests.get(f"{API_BASE}/fpl_metadata", timeout=8)
@@ -733,7 +733,7 @@ def load_fpl_metadata() -> dict:
     return {}
 
 
-@st.cache_data(ttl=180)
+@st.cache_data(ttl=180, max_entries=2)
 def load_players_df() -> pd.DataFrame:
     try:
         df = pd.read_parquet(f"{API_BASE}/fpl_players")
@@ -773,7 +773,7 @@ def load_players_df() -> pd.DataFrame:
     return df
 
 
-@st.cache_data(ttl=120)
+@st.cache_data(ttl=120, max_entries=4)
 def load_my_team(entry_id: int, _v: int = 4) -> tuple[dict | None, str | None]:
     try:
         r = requests.get(f"{API_BASE}/fpl_my_team/{entry_id}", timeout=15)
@@ -788,7 +788,7 @@ def load_my_team(entry_id: int, _v: int = 4) -> tuple[dict | None, str | None]:
         return None, str(e)
 
 
-@st.cache_data(ttl=1800)
+@st.cache_data(ttl=1800, max_entries=4)
 def load_minileague_ownership(league_id: int, gw: int | None = None, _v: int = 2) -> tuple[dict | None, str | None]:
     try:
         params = {"gw": int(gw)} if gw else {}
@@ -804,7 +804,7 @@ def load_minileague_ownership(league_id: int, gw: int | None = None, _v: int = 2
         return None, str(e)
 
 
-@st.cache_data(ttl=90)
+@st.cache_data(ttl=90, max_entries=4)
 def load_gw_points(gw: int | None = None) -> tuple[int, dict[int, int]]:
     target_gw = int(gw) if gw and int(gw) > 0 else 0
     try:
@@ -877,7 +877,7 @@ def build_players_payload(df: pd.DataFrame, gw_pts_map: dict[int, int] | None = 
     return players, has_global_eo
 
 
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=300, max_entries=2)
 def load_fixtures_model_df() -> pd.DataFrame:
     try:
         return pd.read_parquet(f"{API_BASE}/fpl_fixtures_model")
@@ -894,7 +894,7 @@ def load_fixtures_model_df() -> pd.DataFrame:
     return pd.DataFrame()
 
 
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=300, max_entries=2)
 def load_pl_bookmaker_odds() -> dict[tuple[str, str], tuple[tuple[float, float], tuple[float, float]]]:
     cols = [
         "country", "league", "match_result",

@@ -1,8 +1,11 @@
+import gc
 import json
 import math
 import os
 import re
+import time
 from datetime import datetime, timezone
+from urllib.parse import urlencode
 
 import numpy as np
 import pandas as pd
@@ -257,15 +260,66 @@ def _format_updated_ts(dt_raw) -> str:
     return f"{dt_rounded.strftime('%a')}, {dt_rounded.day} {dt_rounded.strftime('%b %H:%M')}"
 
 
-@st.cache_data(ttl=300, max_entries=6)
+_LEAGUE_PARQUET_COLS = [
+    "match_date", "country", "league", "season",
+    "home_team", "home_team_id", "away_team", "away_team_id",
+    "match_result", "venue", "city", "is_cross_tier", "anchor",
+    "home_cs_odds", "away_cs_odds",
+    "home_rating_att", "home_rating_def", "away_rating_att", "away_rating_def",
+    "home_scaling", "away_scaling",
+    "home_rating_att_post", "home_rating_def_post", "away_rating_att_post", "away_rating_def_post",
+    "home_xg", "away_xg", "home_xg_odds", "away_xg_odds",
+    "home_delta", "away_delta", "home_cs", "away_cs",
+]
+
+_SNAPSHOT_PARQUET_COLS = [
+    "timestamp", "country", "league", "team_id", "team_name",
+    "att_live", "def_live", "overall_live",
+]
+
+
+def _release_pyarrow_memory() -> None:
+    try:
+        import pyarrow as pa
+        pa.default_memory_pool().release_unused()
+    except Exception:
+        pass
+
+
+def _downcast_floats(df: pd.DataFrame) -> pd.DataFrame:
+    if df is not None and not df.empty:
+        f64_cols = df.select_dtypes(include=["float64"]).columns
+        if len(f64_cols) > 0:
+            df[f64_cols] = df[f64_cols].astype("float32")
+    return df
+
+
+def _read_parquet_pruned(source, columns: list[str]) -> pd.DataFrame:
+    try:
+        df = pd.read_parquet(source, columns=columns)
+    except Exception:
+        df = pd.read_parquet(source)
+        keep = [c for c in columns if c in df.columns]
+        if keep:
+            df = df[keep].copy()
+    _downcast_floats(df)
+    _release_pyarrow_memory()
+    return df
+
+
+@st.cache_data(ttl=300, max_entries=3)
 def load_data(league_name: str, div_key: str, cache_ver: int = 3):
     slug = _league_slug_from_div_key(div_key, league_name)
     df = None
-    try:
-        if slug:
-            df = pd.read_parquet(f"{API_BASE}/team_strength_model/{slug}")
-    except Exception:
-        df = None
+    if slug:
+        for attempt in range(2):
+            try:
+                df = _read_parquet_pruned(f"{API_BASE}/team_strength_model/{slug}", _LEAGUE_PARQUET_COLS)
+                break
+            except Exception:
+                df = None
+                if attempt == 0:
+                    time.sleep(0.5)
     if df is None:
         base_dir = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
         for local_lp in (
@@ -274,20 +328,10 @@ def load_data(league_name: str, div_key: str, cache_ver: int = 3):
             f"/opt/streamlit/team_strength_leagues/{slug}.parquet",
         ):
             if slug and os.path.exists(local_lp):
-                df = pd.read_parquet(local_lp)
+                df = _read_parquet_pruned(local_lp, _LEAGUE_PARQUET_COLS)
                 break
     if df is None:
-        try:
-            df = pd.read_parquet(f"{API_BASE}/team_strength_model")
-        except Exception:
-            base_dir = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
-            local_path = os.path.join(base_dir, "..", "streamlit", "team_strength_model_v2.parquet")
-            if not os.path.exists(local_path):
-                local_path = os.path.join(base_dir, "..", "..", "streamlit", "team_strength_model_v2.parquet")
-            if os.path.exists(local_path):
-                df = pd.read_parquet(local_path)
-            else:
-                raise
+        raise RuntimeError(f"Could not load league parquet for {slug or league_name}")
 
     df = df[df["league"] == league_name].copy()
     _dk_country = str(div_key).split("__")[0] if div_key else ""
@@ -315,10 +359,12 @@ def load_data(league_name: str, div_key: str, cache_ver: int = 3):
     return df, last_update_str or "Recent"
 
 
-@st.cache_data(ttl=300, max_entries=8)
+@st.cache_data(ttl=300, max_entries=4)
 def load_fixtures_model(fixtures_endpoint: str, fixtures_local_filename: str, version_key: str | None = None):
     try:
-        return pd.read_parquet(f"{API_BASE}{fixtures_endpoint}")
+        df = pd.read_parquet(f"{API_BASE}{fixtures_endpoint}")
+        _release_pyarrow_memory()
+        return df
     except Exception:
         base_dir = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
         for rel in (
@@ -326,16 +372,20 @@ def load_fixtures_model(fixtures_endpoint: str, fixtures_local_filename: str, ve
             os.path.join(base_dir, "..", "..", "streamlit", fixtures_local_filename),
         ):
             if os.path.exists(rel):
-                return pd.read_parquet(rel)
+                df = pd.read_parquet(rel)
+                _release_pyarrow_memory()
+                return df
         return pd.DataFrame()
 
 
-@st.cache_data(ttl=86400, max_entries=6)
+@st.cache_data(ttl=86400, max_entries=3)
 def load_historical_calendar(historical_slug: str, cache_ver: int = 6) -> pd.DataFrame:
     if not historical_slug:
         return pd.DataFrame()
     try:
-        return pd.read_parquet(f"{API_BASE}/historical_calendar/{historical_slug}")
+        df = pd.read_parquet(f"{API_BASE}/historical_calendar/{historical_slug}")
+        _release_pyarrow_memory()
+        return df
     except Exception:
         base_dir = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
         for rel in (
@@ -344,14 +394,18 @@ def load_historical_calendar(historical_slug: str, cache_ver: int = 6) -> pd.Dat
             f"/opt/streamlit/historical_calendars/{historical_slug}_history.parquet",
         ):
             if os.path.exists(rel):
-                return pd.read_parquet(rel)
+                df = pd.read_parquet(rel)
+                _release_pyarrow_memory()
+                return df
         return pd.DataFrame()
 
 
-@st.cache_data(ttl=900, max_entries=2)
-def load_ratings_snapshots(version_key: str | None = None) -> pd.DataFrame:
+@st.cache_data(ttl=900, max_entries=3)
+def load_ratings_snapshots(country: str, league_name: str, version_key: str | None = None) -> pd.DataFrame:
+    qs = urlencode({"country": country, "league": league_name})
+    df = None
     try:
-        return pd.read_parquet(f"{API_BASE}/ratings_snapshots")
+        df = pd.read_parquet(f"{API_BASE}/ratings_snapshots?{qs}")
     except Exception:
         for rel in (
             "/opt/streamlit/ratings_snapshots.parquet",
@@ -359,10 +413,22 @@ def load_ratings_snapshots(version_key: str | None = None) -> pd.DataFrame:
         ):
             if os.path.exists(rel):
                 try:
-                    return pd.read_parquet(rel)
+                    df = pd.read_parquet(
+                        rel,
+                        columns=_SNAPSHOT_PARQUET_COLS,
+                        filters=[("country", "=", country), ("league", "=", league_name)],
+                    )
+                    break
                 except Exception:
                     pass
+    if df is None or df.empty:
+        _release_pyarrow_memory()
         return pd.DataFrame()
+    for col in ("att_live", "def_live", "overall_live"):
+        if col in df.columns:
+            df[col] = pd.to_numeric(df[col], errors="coerce").astype("float32")
+    _release_pyarrow_memory()
+    return df
 
 
 def _extract_neutral_sc(df_src: pd.DataFrame | None, fallback: float = 0.75) -> float:
@@ -1392,13 +1458,14 @@ def build_bundle(
 
     live_history: dict[str, list[dict]] = {}
     if cur_s_str and df_snapshots is not None and not df_snapshots.empty:
-        snap = df_snapshots.copy()
-        if "league" in snap.columns:
-            snap = snap[snap["league"].astype(str) == str(league_name)]
-        if "country" in snap.columns and not curr_season_df.empty and "country" in curr_season_df.columns:
+        _snap_mask = pd.Series(True, index=df_snapshots.index)
+        if "league" in df_snapshots.columns:
+            _snap_mask &= df_snapshots["league"].astype(str) == str(league_name)
+        if "country" in df_snapshots.columns and not curr_season_df.empty and "country" in curr_season_df.columns:
             cur_country = str(curr_season_df["country"].dropna().iloc[0]) if curr_season_df["country"].notna().any() else ""
             if cur_country:
-                snap = snap[snap["country"].astype(str) == cur_country]
+                _snap_mask &= df_snapshots["country"].astype(str) == cur_country
+        snap = df_snapshots.loc[_snap_mask].copy()
         if not snap.empty and "timestamp" in snap.columns:
             tid_to_code: dict[str, str] = {}
             for _, r in curr_season_df.iterrows():
@@ -5203,12 +5270,18 @@ def render_league_page(
     _inject_page_chrome_css()
 
     cur_ver = _fetch_league_strength_version(div_key, fixtures_endpoint)
+    country = str(div_key).split("__")[0] if div_key else ""
+    snap_ver = None
+    if cur_ver:
+        try:
+            snap_ver = json.loads(cur_ver).get("model_updated_at")
+        except Exception:
+            snap_ver = None
     try:
         df_raw, last_update_str = load_data(league_name, div_key, cache_ver=5)
         df_fixtures = load_fixtures_model(fixtures_endpoint, fixtures_local_filename, version_key=cur_ver)
         df_hist_cal = load_historical_calendar(historical_slug, cache_ver=6) if historical_slug else pd.DataFrame()
-        snap_ver = cur_ver.get("model_updated_at") if isinstance(cur_ver, dict) else None
-        df_snapshots = load_ratings_snapshots(snap_ver)
+        df_snapshots = load_ratings_snapshots(country, league_name, snap_ver)
         bundle = build_bundle(
             df_raw,
             df_fixtures,
@@ -5229,6 +5302,9 @@ def render_league_page(
     bundle_json = json.dumps(bundle, ensure_ascii=False).replace("</", "<\\/")
     rendered_html = HTML_TEMPLATE.replace("__BUNDLE_JSON__", bundle_json)
     components.html(rendered_html, height=900, scrolling=False)
+    del bundle, bundle_json, rendered_html
+    _release_pyarrow_memory()
+    gc.collect()
 
     @st.fragment(run_every=180)
     def _league_strength_auto_refresh():

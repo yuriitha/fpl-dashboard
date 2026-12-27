@@ -536,7 +536,7 @@ def _safe_str(val, default: str = "") -> str:
     return default if s.lower() in ("none", "nan", "nat") else s
 
 
-@st.cache_data(ttl=86400)
+@st.cache_data(ttl=86400, max_entries=2)
 def load_team_meta() -> dict[str, dict]:
     by_code: dict[str, dict] = {}
     candidates = [
@@ -580,7 +580,7 @@ def load_team_meta() -> dict[str, dict]:
     return by_code
 
 
-@st.cache_data(ttl=180)
+@st.cache_data(ttl=180, max_entries=2)
 def load_fpl_metadata() -> dict:
     try:
         r = requests.get(f"{API_BASE}/fpl_metadata", timeout=8)
@@ -598,7 +598,7 @@ def load_fpl_metadata() -> dict:
     return {}
 
 
-@st.cache_data(ttl=180)
+@st.cache_data(ttl=180, max_entries=2)
 def load_players_df() -> pd.DataFrame:
     try:
         df = pd.read_parquet(f"{API_BASE}/fpl_players")
@@ -637,7 +637,7 @@ def load_players_df() -> pd.DataFrame:
     return df
 
 
-@st.cache_data(ttl=180)
+@st.cache_data(ttl=180, max_entries=2)
 def load_transfers_history_df() -> pd.DataFrame:
     try:
         df = pd.read_parquet(f"{API_BASE}/fpl_transfers_history")
@@ -654,7 +654,7 @@ def load_transfers_history_df() -> pd.DataFrame:
     return pd.DataFrame(columns=["ts", "id", "tin", "tout", "cost", "pcp"])
 
 
-@st.cache_data(ttl=180)
+@st.cache_data(ttl=180, max_entries=2)
 def load_transfers_fine_df() -> pd.DataFrame:
     try:
         df = pd.read_parquet(f"{API_BASE}/fpl_transfers_history_fine")
@@ -671,7 +671,7 @@ def load_transfers_fine_df() -> pd.DataFrame:
     return pd.DataFrame(columns=["ts", "id", "tin", "tout", "cost", "pcp"])
 
 
-@st.cache_data(ttl=180)
+@st.cache_data(ttl=180, max_entries=2)
 def load_price_history() -> dict:
     try:
         r = requests.get(f"{API_BASE}/fpl_price_history", timeout=10)
@@ -708,7 +708,7 @@ def load_price_history() -> dict:
     return out
 
 
-@st.cache_data(ttl=120)
+@st.cache_data(ttl=120, max_entries=4)
 def load_my_team(entry_id: int, _v: int = 2) -> tuple[dict | None, str | None]:
     try:
         r = requests.get(f"{API_BASE}/fpl_my_team/{entry_id}", timeout=14)
@@ -723,7 +723,7 @@ def load_my_team(entry_id: int, _v: int = 2) -> tuple[dict | None, str | None]:
         return None, str(e)
 
 
-@st.cache_data(ttl=180)
+@st.cache_data(ttl=180, max_entries=2)
 def build_sparkline_map(fine_df: pd.DataFrame, hourly_df: pd.DataFrame) -> dict[int, list[list]]:
     src = fine_df if not fine_df.empty else hourly_df
     if src.empty or "pcp" not in src.columns:
@@ -817,7 +817,7 @@ def build_players_payload(df: pd.DataFrame, spark_map: dict[int, list[list]]) ->
     return players
 
 
-@st.cache_data(ttl=180)
+@st.cache_data(ttl=180, max_entries=2)
 def build_activity_series(hourly_df: pd.DataFrame, fine_df: pd.DataFrame) -> dict:
     # 1) Hourly 14d series
     hourly_out = {"ts": [], "series": {}}

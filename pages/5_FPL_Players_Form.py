@@ -22,7 +22,7 @@ inject_sidebar_icons()
 PL_ICON_URI = f"data:image/png;base64,{sidebar_icons._PL_MASK_B64}"
 
 
-@st.cache_data(ttl=180)
+@st.cache_data(ttl=180, max_entries=2)
 def load_fpl_updated_ts() -> str:
     try:
         with urllib.request.urlopen("http://198.244.151.163:8000/fpl_metadata", timeout=4) as resp:
@@ -204,7 +204,7 @@ st.markdown("""
     </style>
 """, unsafe_allow_html=True)
 
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=300, max_entries=2)
 def load_data():
     url = "http://198.244.151.163:8000/fpl_players"
     df = pd.read_parquet(url)

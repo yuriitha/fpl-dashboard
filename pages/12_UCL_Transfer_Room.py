@@ -564,7 +564,7 @@ def _deadline_iso_kyiv(meta: dict) -> str:
     return ""
 
 
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=300, max_entries=2)
 def load_ucl_metadata() -> dict:
     try:
         r = requests.get(f"{API_BASE}/ucl_metadata", timeout=8)
@@ -582,7 +582,7 @@ def load_ucl_metadata() -> dict:
     return {}
 
 
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=300, max_entries=2)
 def load_ucl_players_df() -> pd.DataFrame:
     try:
         return pd.read_parquet(f"{API_BASE}/ucl_players")
@@ -593,7 +593,7 @@ def load_ucl_players_df() -> pd.DataFrame:
         raise FileNotFoundError("Could not load ucl_players.parquet from API or local disk")
 
 
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=300, max_entries=2)
 def load_ucl_price_history() -> dict:
     try:
         r = requests.get(f"{API_BASE}/ucl_price_history", timeout=12)
@@ -611,7 +611,7 @@ def load_ucl_price_history() -> dict:
     return {"current_md": 7, "algorithm_summary": {}, "transitions": [], "forecast_next_md": {"players": {}, "summary": {}}}
 
 
-@st.cache_data(ttl=180)
+@st.cache_data(ttl=180, max_entries=2)
 def load_ucl_transfers_14d_df() -> pd.DataFrame:
     try:
         df = pd.read_parquet(f"{API_BASE}/ucl_transfers_history_14d")
@@ -628,7 +628,7 @@ def load_ucl_transfers_14d_df() -> pd.DataFrame:
     return pd.DataFrame(columns=["ts", "id", "tin", "tout"])
 
 
-@st.cache_data(ttl=180)
+@st.cache_data(ttl=180, max_entries=2)
 def load_ucl_transfers_fine_df() -> pd.DataFrame:
     try:
         df = pd.read_parquet(f"{API_BASE}/ucl_transfers_history_fine")
@@ -645,7 +645,7 @@ def load_ucl_transfers_fine_df() -> pd.DataFrame:
     return pd.DataFrame(columns=["ts", "id", "tin", "tout"])
 
 
-@st.cache_data(ttl=180)
+@st.cache_data(ttl=180, max_entries=2)
 def build_ucl_activity_series(hourly_df: pd.DataFrame, fine_df: pd.DataFrame) -> dict:
     # 1) Hourly up to 14d series
     hourly_out = {"ts": [], "series": {}}

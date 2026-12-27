@@ -54,7 +54,7 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=300, max_entries=2)
 def load_data():
     url = "http://198.244.151.163:8000/ucl_players"
     df = pd.read_parquet(url)
