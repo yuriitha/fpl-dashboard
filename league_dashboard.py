@@ -684,6 +684,43 @@ def build_bundle(
     prev_season = seasons[-2] if len(seasons) >= 2 else None
 
     curr_season_df = df_pl[df_pl["season"] == current_season] if current_season else df_pl
+
+    # Automatic season-end detection: stop rating lines and switch calendar to full-season view
+    # when all current-season matches are played AND FotMob has either rolled over to next season
+    # or marked every fixture finished.
+    curr_played_df = curr_season_df.dropna(subset=["match_result"]) if not curr_season_df.empty else pd.DataFrame()
+    curr_unplayed_df = curr_season_df[curr_season_df["match_result"].isna()] if not curr_season_df.empty else pd.DataFrame()
+    curr_played_max_dt = curr_played_df["match_date"].max() if not curr_played_df.empty else pd.NaT
+
+    fx_is_next_season = False
+    fx_all_finished = False
+    if df_fix is not None and not df_fix.empty:
+        if "kickoff_time" in df_fix.columns and pd.notna(curr_played_max_dt):
+            _fx_ko = pd.to_datetime(df_fix["kickoff_time"], errors="coerce", utc=True, format="mixed").dropna()
+            if not _fx_ko.empty:
+                _fx_min_naive = _fx_ko.min().tz_localize(None)
+                _pl_max_naive = (
+                    curr_played_max_dt.tz_localize(None)
+                    if getattr(curr_played_max_dt, "tzinfo", None) is not None
+                    else curr_played_max_dt
+                )
+                if _fx_min_naive > _pl_max_naive + pd.Timedelta(days=14):
+                    fx_is_next_season = True
+        if not fx_is_next_season and "finished" in df_fix.columns:
+            fx_all_finished = bool(df_fix["finished"].fillna(False).all())
+
+    season_finished = bool(
+        not curr_played_df.empty
+        and curr_unplayed_df.empty
+        and pd.notna(curr_played_max_dt)
+        and (fx_is_next_season or fx_all_finished)
+    )
+    season_end_dt = (
+        curr_played_max_dt.normalize() + pd.Timedelta(days=1) - pd.Timedelta(seconds=1)
+        if season_finished
+        else pd.NaT
+    )
+
     current_codes = sorted(
         set(curr_season_df["home_team_code"].dropna()).union(set(curr_season_df["away_team_code"].dropna()))
     )
@@ -827,6 +864,8 @@ def build_bundle(
         if not snap_lg.empty and {"timestamp", "att_live", "def_live"}.issubset(snap_lg.columns):
             snap_lg["ts"] = pd.to_datetime(snap_lg["timestamp"], errors="coerce")
             snap_lg = snap_lg.dropna(subset=["ts", "att_live", "def_live"]).sort_values("ts")
+            if season_finished and pd.notna(season_end_dt):
+                snap_lg = snap_lg[snap_lg["ts"] <= season_end_dt]
             if not snap_lg.empty:
                 latest_snap_dt = snap_lg["ts"].max()
                 # Map team_id / team_name -> team_code for current league teams
@@ -1231,9 +1270,91 @@ def build_bundle(
 
     matches = gw_matches.get(str(default_gw), [])
 
-    # Calendar fixtures from fpl_fixtures_model (keep whole active GW until all its matches finish)
+    # Calendar fixtures: when the season is finished (or FotMob already rolled over to next season),
+    # build the full-season calendar directly from curr_rows_gw so finished leagues show their actual
+    # season teams, dates, and GW 1..max_gw instead of next year's fixtures.
     calendar = {"active_gw": 1, "max_gw": 38, "fixtures": {}, "gw_dates": {}}
-    if df_fix is not None and not df_fix.empty and "event" in df_fix.columns:
+    if season_finished and not curr_rows_gw.empty:
+        num_gws = sorted(curr_rows_gw["gw"].dropna().astype(int).unique().tolist())
+        if num_gws:
+            calendar["active_gw"] = int(num_gws[0])
+            calendar["max_gw"] = int(num_gws[-1])
+            gw_dates = {}
+            for gw_val, grp in curr_rows_gw.groupby("gw"):
+                dts = grp["match_date"].dropna()
+                if not dts.empty:
+                    d0 = dts.min()
+                    d1 = dts.max()
+                    s0 = f"{d0.day} {d0.strftime('%b')}"
+                    s1 = f"{d1.day} {d1.strftime('%b')}"
+                    gw_dates[str(int(gw_val))] = s0 if d0.date() == d1.date() else f"{s0} - {s1}"
+            calendar["gw_dates"] = gw_dates
+
+            cal_map = {t["code"]: {} for t in teams}
+            sum_xg = {t["code"]: 0.0 for t in teams}
+            sum_cs = {t["code"]: 0.0 for t in teams}
+            cnt_fx = {t["code"]: 0 for t in teams}
+
+            for _, r in curr_rows_gw.sort_values(["gw", "match_date", "home_team", "away_team"]).iterrows():
+                gw_key = str(int(r["gw"]))
+                hc = str(r.get("home_team_code", "")).strip()
+                ac = str(r.get("away_team_code", "")).strip()
+                kd = r.get("match_date")
+                dt_str = f"{kd.day} {kd.strftime('%b')}" if pd.notna(kd) else ""
+
+                hx_m = float(r["home_xg"]) if pd.notna(r.get("home_xg")) else 0.0
+                ax_m = float(r["away_xg"]) if pd.notna(r.get("away_xg")) else 0.0
+                hc_m = float(r["home_cs"]) if pd.notna(r.get("home_cs")) else float(np.exp(-ax_m) * 100.0)
+                ac_m = float(r["away_cs"]) if pd.notna(r.get("away_cs")) else float(np.exp(-hx_m) * 100.0)
+
+                hx_o = r.get("home_xg_odds")
+                ax_o = r.get("away_xg_odds")
+                has_o = pd.notna(hx_o) and pd.notna(ax_o) and float(hx_o) > 0 and float(ax_o) > 0
+                if has_o:
+                    h_xg_v = round(float(hx_o), 2)
+                    a_xg_v = round(float(ax_o), 2)
+                    hc_o = r.get("home_cs_odds")
+                    ac_o = r.get("away_cs_odds")
+                    h_cs_v = round(float(hc_o), 1) if pd.notna(hc_o) else round(float(np.exp(-a_xg_v) * 100.0), 1)
+                    a_cs_v = round(float(ac_o), 1) if pd.notna(ac_o) else round(float(np.exp(-h_xg_v) * 100.0), 1)
+                else:
+                    h_xg_v = round(hx_m, 2)
+                    a_xg_v = round(ax_m, 2)
+                    h_cs_v = round(hc_m, 1)
+                    a_cs_v = round(ac_m, 1)
+
+                if hc in cal_map:
+                    entry_h = {"opp": ac, "home": True, "dt": dt_str, "xg": h_xg_v, "cs": h_cs_v, "has_odds": bool(has_o)}
+                    if has_o:
+                        entry_h["model_xg"] = round(hx_m, 2)
+                        entry_h["model_cs"] = round(hc_m, 1)
+                    cal_map[hc].setdefault(gw_key, []).append(entry_h)
+                    sum_xg[hc] += h_xg_v
+                    sum_cs[hc] += h_cs_v
+                    cnt_fx[hc] += 1
+
+                if ac in cal_map:
+                    entry_a = {"opp": hc, "home": False, "dt": dt_str, "xg": a_xg_v, "cs": a_cs_v, "has_odds": bool(has_o)}
+                    if has_o:
+                        entry_a["model_xg"] = round(ax_m, 2)
+                        entry_a["model_cs"] = round(ac_m, 1)
+                    cal_map[ac].setdefault(gw_key, []).append(entry_a)
+                    sum_xg[ac] += a_xg_v
+                    sum_cs[ac] += a_cs_v
+                    cnt_fx[ac] += 1
+
+            for tc, gw_dict in cal_map.items():
+                n = cnt_fx.get(tc, 0)
+                base_xg = (sum_xg[tc] / n) if n > 0 else 0.0
+                base_cs = (sum_cs[tc] / n) if n > 0 else 0.0
+                for entries in gw_dict.values():
+                    for e in entries:
+                        e["xg_rel"] = round(e["xg"] - base_xg, 2)
+                        e["cs_rel"] = round(e["cs"] - base_cs, 1)
+                        e["xg_fdr"] = round(e["xg"] / base_xg, 2) if base_xg > 0 else 1.0
+                        e["cs_fdr"] = round(e["cs"] / base_cs, 2) if base_cs > 0 else 1.0
+            calendar["fixtures"] = cal_map
+    elif df_fix is not None and not df_fix.empty and "event" in df_fix.columns:
         fix = df_fix.copy()
         fix["event"] = pd.to_numeric(fix["event"], errors="coerce")
         fix = fix.dropna(subset=["event"]).copy()
@@ -1481,6 +1602,8 @@ def build_bundle(
             ]
             snap["ts_dt"] = pd.to_datetime(snap["timestamp"], errors="coerce")
             snap = snap.dropna(subset=["code", "ts_dt", "att_live", "def_live"]).sort_values("ts_dt")
+            if season_finished and pd.notna(season_end_dt):
+                snap = snap[snap["ts_dt"] <= season_end_dt]
             if not snap.empty:
                 snap["code"] = snap["code"].astype(str)
                 snap["d_str"] = snap["ts_dt"].dt.strftime("%Y-%m-%d")
@@ -1514,29 +1637,30 @@ def build_bundle(
                             pts.append(pt)
 
                 # 2) Per-run live history for the last 7 days
-                max_ts = snap["ts_dt"].max()
-                snap_7d = snap[snap["ts_dt"] >= (max_ts - pd.Timedelta(days=7))]
-                snap_7d = snap_7d.drop_duplicates(subset=["code", "ts_min"], keep="last")
-                for c_str, grp_l in snap_7d.groupby("code"):
-                    c_str = str(c_str)
-                    live_history[c_str] = [
-                        {
-                            "d": str(sr["ts_min"]),
-                            "s": cur_s_str,
-                            "att": round(float(sr["att_live"]), 3),
-                            "def": round(float(sr["def_live"]), 3),
-                            "ovr": round(float(sr["overall_live"]) if pd.notna(sr.get("overall_live")) else (float(sr["att_live"]) - float(sr["def_live"])), 3),
-                            "live": True,
-                        }
-                        for _, sr in grp_l.iterrows()
-                    ]
+                if not season_finished:
+                    max_ts = snap["ts_dt"].max()
+                    snap_7d = snap[snap["ts_dt"] >= (max_ts - pd.Timedelta(days=7))]
+                    snap_7d = snap_7d.drop_duplicates(subset=["code", "ts_min"], keep="last")
+                    for c_str, grp_l in snap_7d.groupby("code"):
+                        c_str = str(c_str)
+                        live_history[c_str] = [
+                            {
+                                "d": str(sr["ts_min"]),
+                                "s": cur_s_str,
+                                "att": round(float(sr["att_live"]), 3),
+                                "def": round(float(sr["def_live"]), 3),
+                                "ovr": round(float(sr["overall_live"]) if pd.notna(sr.get("overall_live")) else (float(sr["att_live"]) - float(sr["def_live"])), 3),
+                                "live": True,
+                            }
+                            for _, sr in grp_l.iterrows()
+                        ]
 
     # Fallback: ensure today's live calibrated rating point (R_live) is present unless team played today
     try:
         live_d_str = pd.Timestamp.now(tz="Europe/Kyiv").strftime("%Y-%m-%d")
     except Exception:
         live_d_str = pd.Timestamp.now().strftime("%Y-%m-%d")
-    if cur_s_str:
+    if cur_s_str and not season_finished:
         for t in teams:
             c_str = str(t["code"])
             played_days = played_dates_by_code.get(c_str, set())
@@ -1561,6 +1685,12 @@ def build_bundle(
         "store_key": store_key,
         "last_updated": last_update_str,
         "current_season": cur_s_str,
+        "season_finished": season_finished,
+        "season_end_date": (
+            curr_played_max_dt.strftime("%Y-%m-%d")
+            if season_finished and pd.notna(curr_played_max_dt)
+            else None
+        ),
         "seasons": seasons_hist,
         "available_seasons": available_seasons,
         "season_archive": season_archive,
