@@ -2,16 +2,17 @@ name: Keep Streamlit App Alive
 
 on:
   schedule:
-    # Запуск кожні 4 години (6 разів на добу: 00:00, 04:00, 08:00, 12:00, 16:00, 20:00 UTC)
-    - cron: '0 */4 * * *'
+    # Запуск кожні 3 години на :17 (уникаємо пропусків GitHub Actions на :00)
+    - cron: '17 */3 * * *'
   workflow_dispatch: # Дозволяє запуск вручну
 
 jobs:
   wake-streamlit:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.11'
 
@@ -23,33 +24,101 @@ jobs:
       - name: Open App and Auto-Wake if Sleeping
         run: |
           python - << 'EOF'
-          from playwright.sync_api import sync_playwright
+          import sys
           import time
+          from playwright.sync_api import sync_playwright
 
           APP_URL = "https://yuriith-fantasy.streamlit.app"
+          WAKE_SELECTOR = (
+              'button:has-text("Yes, get this app back up"), '
+              'button[data-testid="wakeup-button-viewer"], '
+              'button:has-text("get this app back up"), '
+              'button:has-text("Wake app up"), '
+              'button:has-text("Wake")'
+          )
+          APP_READY_SELECTOR = '[data-testid="stAppViewContainer"]'
+
+
+          def find_app_ready(page) -> bool:
+              try:
+                  loc = page.locator(APP_READY_SELECTOR)
+                  if loc.count() > 0 and loc.first.is_visible():
+                      return True
+              except Exception:
+                  pass
+              try:
+                  iframe_loc = page.locator('iframe[title="streamlitApp"]')
+                  if iframe_loc.count() > 0:
+                      frame_app = iframe_loc.first.content_frame.locator(APP_READY_SELECTOR)
+                      if frame_app.count() > 0 and frame_app.first.is_visible():
+                          return True
+              except Exception:
+                  pass
+              for frame in page.frames:
+                  if frame == page.main_frame:
+                      continue
+                  try:
+                      floc = frame.locator(APP_READY_SELECTOR)
+                      if floc.count() > 0 and floc.first.is_visible():
+                          return True
+                  except Exception:
+                      pass
+              return False
+
+
+          def log_page_diagnostics(page) -> None:
+              try:
+                  title = page.title()
+              except Exception as exc:
+                  title = f"<unavailable: {exc}>"
+              try:
+                  text = (page.inner_text("body") or "").strip().replace("\n", " ")[:400]
+              except Exception as exc:
+                  text = f"<unavailable: {exc}>"
+              print(f"Page title: {title}", flush=True)
+              print(f"Visible text snippet: {text}", flush=True)
+
 
           with sync_playwright() as p:
-              browser = p.chromium.launch(headless=True)
-              page = browser.new_page()
-              print(f"Connecting to {APP_URL}...")
-              
+              browser = p.chromium.launch(
+                  headless=True,
+                  args=["--no-sandbox", "--disable-dev-shm-usage"],
+              )
               try:
-                  page.goto(APP_URL, wait_until="domcontentloaded", timeout=30000)
-                  time.sleep(4)
-                  
-                  # Шукаємо кнопку пробудження, якщо додаток спить
-                  wake_button = page.locator("button:has-text('Wake app up'), button:has-text('Wake')")
-                  
-                  if wake_button.count() > 0 and wake_button.first.is_visible():
-                      print("App was sleeping! Clicking 'Wake app up' button...")
-                      wake_button.first.click()
-                      time.sleep(10)
-                      print("App woke up successfully!")
-                  else:
-                      print("App is already awake and active!")
-              except Exception as e:
-                  print(f"Check finished: {e}")
+                  page = browser.new_page()
+                  print(f"Connecting to {APP_URL}...", flush=True)
+                  page.goto(APP_URL, wait_until="domcontentloaded", timeout=45000)
+
+                  state = None
+                  deadline = time.monotonic() + 20
+                  while time.monotonic() < deadline:
+                      if find_app_ready(page):
+                          state = "ready"
+                          break
+                      wake_btn = page.locator(WAKE_SELECTOR)
+                      if wake_btn.count() > 0 and wake_btn.first.is_visible():
+                          print("App was sleeping! Clicked wake button...", flush=True)
+                          wake_btn.first.click()
+                          state = "waking"
+                          break
+                      time.sleep(1)
+
+                  if state == "waking":
+                      wake_deadline = time.monotonic() + 90
+                      while time.monotonic() < wake_deadline:
+                          if find_app_ready(page):
+                              state = "ready"
+                              break
+                          time.sleep(2)
+
+                  if state != "ready":
+                      print(f"ERROR: App did not reach ready state (state={state}).", flush=True)
+                      log_page_diagnostics(page)
+                      sys.exit(1)
+
+                  print("App UI rendered (stAppViewContainer visible). Holding session for 8s...", flush=True)
+                  time.sleep(8)
+                  print("Keep-alive check succeeded!", flush=True)
               finally:
                   browser.close()
-                  print("Done!")
           EOF
