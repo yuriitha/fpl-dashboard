@@ -479,6 +479,53 @@ _FLAG_ICONS = {
         '<rect width="8" height="18" x="16" fill="#ff883e"/>'
         '</svg>'
     ),
+    # Finland flag
+    "fin": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="18" fill="#ffffff"/>'
+        '<rect x="6.5" width="4" height="18" fill="#003580"/>'
+        '<rect y="7" width="24" height="4" fill="#003580"/>'
+        '</svg>'
+    ),
+    # Armenia flag
+    "arm": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="6" y="0" fill="#d90012"/>'
+        '<rect width="24" height="6" y="6" fill="#0033a0"/>'
+        '<rect width="24" height="6" y="12" fill="#f2a800"/>'
+        '</svg>'
+    ),
+    # Kosovo flag
+    "kos": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="18" fill="#244aa5"/>'
+        '<path d="M12.2 6.2 L14.4 8.0 L13.8 11.4 L11.4 13.0 L9.6 10.6 L10.2 7.8 Z" fill="#d0a650"/>'
+        '<g fill="#ffffff">'
+        '<circle cx="7.4" cy="4.8" r="0.65"/><circle cx="9.2" cy="4.1" r="0.65"/><circle cx="11.1" cy="3.8" r="0.65"/>'
+        '<circle cx="12.9" cy="3.8" r="0.65"/><circle cx="14.8" cy="4.1" r="0.65"/><circle cx="16.6" cy="4.8" r="0.65"/>'
+        '</g>'
+        '</svg>'
+    ),
+    # Bosnia and Herzegovina flag
+    "bih": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="18" fill="#002395"/>'
+        '<polygon points="6,0 20,0 20,18" fill="#fecb00"/>'
+        '<g fill="#ffffff">'
+        '<circle cx="5.2" cy="1.6" r="0.85"/><circle cx="7.5" cy="4.5" r="0.85"/><circle cx="9.8" cy="7.4" r="0.85"/>'
+        '<circle cx="12.1" cy="10.3" r="0.85"/><circle cx="14.4" cy="13.2" r="0.85"/><circle cx="16.7" cy="16.1" r="0.85"/>'
+        '</g>'
+        '</svg>'
+    ),
+    # Kazakhstan flag
+    "kaz": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="18" fill="#00afca"/>'
+        '<rect x="1.2" y="1.5" width="1.6" height="15" rx="0.4" fill="#fec50c"/>'
+        '<circle cx="12.8" cy="8.4" r="3.1" fill="#fec50c"/>'
+        '<path d="M8.8 11.4 Q12.8 13.8 16.8 11.4 Q12.8 15.2 8.8 11.4 Z" fill="#fec50c"/>'
+        '</svg>'
+    ),
 }
 
 _PAGE_ICONS = [
@@ -535,6 +582,11 @@ _PAGE_ICONS = [
     ("Slovakia_Nike_Liga", "svk"),
     ("Besta_deild_karla", "isl"),
     ("Ireland_Premier_Division", "irl"),
+    ("Veikkausliiga", "fin"),
+    ("Armenia_Premier_League", "arm"),
+    ("Kosovo_Superliga", "kos"),
+    ("WWIN_Liga_BiH", "bih"),
+    ("Kazakhstan_Premier_League", "kaz"),
 ]
 
 _PL_FIRST_SELECTORS = (
