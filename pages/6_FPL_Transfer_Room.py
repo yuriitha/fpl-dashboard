@@ -26,11 +26,13 @@ if "FPL_Transfer_Room" not in getattr(sidebar_icons, "_SIDEBAR_ICONS_CSS", ""):
     importlib.reload(sidebar_icons)
 sidebar_icons.inject_sidebar_icons()
 
-API_BASE = os.getenv("FANTASY_API_BASE", "http://198.244.151.163:8000")
 LOCAL_STREAMLIT_DIR = "/opt/streamlit"
 PL_ICON_URI = f"data:image/png;base64,{sidebar_icons._PL_MASK_B64}"
 
 from fpl_common import (
+    API_BASE,
+    api_get,
+    api_read_parquet,
     PL_FOTMOB_IDS,
     PL_COLOR_OVERRIDES_EXT as PL_COLOR_OVERRIDES,
     load_team_meta as _shared_load_team_meta,
@@ -516,7 +518,7 @@ def load_team_meta() -> dict[str, dict]:
 @st.cache_data(ttl=180, max_entries=2)
 def load_fpl_metadata() -> dict:
     try:
-        r = requests.get(f"{API_BASE}/fpl_metadata", timeout=8)
+        r = api_get(f"{API_BASE}/fpl_metadata", timeout=8)
         if r.ok:
             return r.json()
     except Exception:
@@ -534,7 +536,7 @@ def load_fpl_metadata() -> dict:
 @st.cache_data(ttl=180, max_entries=2)
 def load_players_df() -> pd.DataFrame:
     try:
-        df = pd.read_parquet(f"{API_BASE}/fpl_players")
+        df = api_read_parquet(f"{API_BASE}/fpl_players")
     except Exception:
         local_paths = [
             os.path.join(_ROOT_DIR, "streamlit", "fpl_players.parquet"),
@@ -573,7 +575,7 @@ def load_players_df() -> pd.DataFrame:
 @st.cache_data(ttl=180, max_entries=2)
 def load_transfers_history_df() -> pd.DataFrame:
     try:
-        df = pd.read_parquet(f"{API_BASE}/fpl_transfers_history")
+        df = api_read_parquet(f"{API_BASE}/fpl_transfers_history")
         if df is not None:
             return df
     except Exception:
@@ -590,7 +592,7 @@ def load_transfers_history_df() -> pd.DataFrame:
 @st.cache_data(ttl=180, max_entries=2)
 def load_transfers_fine_df() -> pd.DataFrame:
     try:
-        df = pd.read_parquet(f"{API_BASE}/fpl_transfers_history_fine")
+        df = api_read_parquet(f"{API_BASE}/fpl_transfers_history_fine")
         if df is not None:
             return df
     except Exception:
@@ -607,7 +609,7 @@ def load_transfers_fine_df() -> pd.DataFrame:
 @st.cache_data(ttl=180, max_entries=2)
 def load_price_history() -> dict:
     try:
-        r = requests.get(f"{API_BASE}/fpl_price_history", timeout=10)
+        r = api_get(f"{API_BASE}/fpl_price_history", timeout=10)
         if r.ok:
             return r.json()
     except Exception:
@@ -644,7 +646,7 @@ def load_price_history() -> dict:
 @st.cache_data(ttl=120, max_entries=4)
 def load_my_team(entry_id: int, _v: int = 2) -> tuple[dict | None, str | None]:
     try:
-        r = requests.get(f"{API_BASE}/fpl_my_team/{entry_id}", timeout=14)
+        r = api_get(f"{API_BASE}/fpl_my_team/{entry_id}", timeout=14)
         if r.ok:
             return r.json(), None
         try:
@@ -3360,7 +3362,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
 def _fetch_latest_scraped_at() -> str:
     try:
-        r = requests.get(f"{API_BASE}/fpl_metadata", timeout=5)
+        r = api_get(f"{API_BASE}/fpl_metadata", timeout=5)
         if r.ok:
             return str((r.json() or {}).get("scraped_at") or "")
     except Exception:

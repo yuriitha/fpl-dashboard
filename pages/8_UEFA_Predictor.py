@@ -52,7 +52,7 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-API_BASE = "http://198.244.151.163:8000"
+from fpl_common import API_BASE, api_get
 POINT_TIERS = (0, 2, 3, 5, 6, 10, 15)
 
 
@@ -223,13 +223,13 @@ def ensure_enriched_match(match):
 
 def _fetch_single_md(tour, md):
     try:
-        r = requests.get(f"{API_BASE}/predictor/{tour.lower()}/{md}", timeout=5)
+        r = api_get(f"{API_BASE}/predictor/{tour.lower()}/{md}", timeout=5)
         if r.status_code == 200:
             return r.json()
     except Exception:
         pass
     try:
-        r = requests.get(f"{API_BASE}/predictor_{tour.lower()}", timeout=5)
+        r = api_get(f"{API_BASE}/predictor_{tour.lower()}", timeout=5)
         if r.status_code == 200:
             return r.json()
     except Exception:
@@ -258,7 +258,7 @@ def _format_updated_ts(dt_raw) -> str:
 
 def _fetch_predictor_version():
     try:
-        r = requests.get(f"{API_BASE}/predictor_manifest", timeout=4)
+        r = api_get(f"{API_BASE}/predictor_manifest", timeout=4)
         if r.status_code == 200:
             m = r.json()
             return json.dumps(
@@ -278,7 +278,7 @@ def _fetch_predictor_version():
 def load_all_predictor_bundle():
     manifest = None
     try:
-        r = requests.get(f"{API_BASE}/predictor_manifest", timeout=5)
+        r = api_get(f"{API_BASE}/predictor_manifest", timeout=5)
         if r.status_code == 200:
             manifest = r.json()
     except Exception:
@@ -294,7 +294,7 @@ def load_all_predictor_bundle():
         available_tournaments = []
         for t in ["UCL", "UEL", "UECL", "UWCL"]:
             try:
-                r = requests.get(f"{API_BASE}/predictor_{t.lower()}", timeout=3)
+                r = api_get(f"{API_BASE}/predictor_{t.lower()}", timeout=3)
                 if r.status_code == 200:
                     available_tournaments.append(t)
                     tournaments_meta[t] = {"matchdays": [1], "current_matchday": 1}

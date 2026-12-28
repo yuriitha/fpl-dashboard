@@ -17,6 +17,7 @@ if _ROOT_DIR not in _sys.path:
     _sys.path.insert(0, _ROOT_DIR)
 import sidebar_icons
 from sidebar_icons import inject_sidebar_icons
+from fpl_common import api_get, api_read_parquet
 inject_sidebar_icons()
 
 PL_ICON_URI = f"data:image/png;base64,{sidebar_icons._PL_MASK_B64}"
@@ -25,8 +26,9 @@ PL_ICON_URI = f"data:image/png;base64,{sidebar_icons._PL_MASK_B64}"
 @st.cache_data(ttl=180, max_entries=2)
 def load_fpl_updated_ts() -> str:
     try:
-        with urllib.request.urlopen("http://198.244.151.163:8000/fpl_metadata", timeout=4) as resp:
-            meta = json.loads(resp.read().decode("utf-8"))
+        r_meta = api_get("/fpl_metadata", timeout=4)
+        r_meta.raise_for_status()
+        meta = r_meta.json()
         raw_ts = meta.get("last_updated") or meta.get("updated_at")
         if not raw_ts:
             return ""
@@ -206,8 +208,7 @@ st.markdown("""
 
 @st.cache_data(ttl=300, max_entries=2)
 def load_data():
-    url = "http://198.244.151.163:8000/fpl_players"
-    df = pd.read_parquet(url)
+    df = api_read_parquet("/fpl_players")
 
     pct_cols = [
         'min_played_1y', 'min_played_3y',

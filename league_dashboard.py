@@ -64,7 +64,7 @@ def _inject_page_chrome_css():
 """, unsafe_allow_html=True)
 
 
-API_BASE = "http://198.244.151.163:8000"
+from fpl_common import API_BASE, api_get, api_head, api_read_parquet
 
 
 def resolve_team_colors(
@@ -220,7 +220,7 @@ def _league_slug_from_div_key(div_key: str, league_name: str = "") -> str:
 def _fetch_league_strength_version(div_key: str, fixtures_endpoint: str):
     ver = {}
     try:
-        meta_resp = requests.get(f"{API_BASE}/team_strength_metadata", timeout=4)
+        meta_resp = api_get(f"{API_BASE}/team_strength_metadata", timeout=4)
         if meta_resp.status_code == 200:
             meta_json = meta_resp.json()
             div_data = meta_json.get("divisions", {}).get(div_key, {})
@@ -233,7 +233,7 @@ def _fetch_league_strength_version(div_key: str, fixtures_endpoint: str):
     slug = _league_slug_from_div_key(div_key)
     if slug:
         try:
-            ts_resp = requests.head(f"{API_BASE}/team_strength_model/{slug}", timeout=3)
+            ts_resp = api_head(f"{API_BASE}/team_strength_model/{slug}", timeout=3)
             if ts_resp.status_code == 200:
                 ver["ts_etag"] = ts_resp.headers.get("ETag")
                 ver["ts_lm"] = ts_resp.headers.get("Last-Modified")
@@ -241,7 +241,7 @@ def _fetch_league_strength_version(div_key: str, fixtures_endpoint: str):
         except Exception:
             pass
     try:
-        fix_resp = requests.head(f"{API_BASE}{fixtures_endpoint}", timeout=3)
+        fix_resp = api_head(f"{API_BASE}{fixtures_endpoint}", timeout=3)
         if fix_resp.status_code == 200:
             ver["fix_etag"] = fix_resp.headers.get("ETag")
             ver["fix_lm"] = fix_resp.headers.get("Last-Modified")
@@ -295,13 +295,16 @@ def _downcast_floats(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _read_parquet_pruned(source, columns: list[str]) -> pd.DataFrame:
-    try:
-        df = pd.read_parquet(source, columns=columns)
-    except Exception:
-        df = pd.read_parquet(source)
-        keep = [c for c in columns if c in df.columns]
-        if keep:
-            df = df[keep].copy()
+    if isinstance(source, str) and source.startswith(("http://", "https://")):
+        df = api_read_parquet(source, columns=columns)
+    else:
+        try:
+            df = pd.read_parquet(source, columns=columns)
+        except Exception:
+            df = pd.read_parquet(source)
+            keep = [c for c in columns if c in df.columns]
+            if keep:
+                df = df[keep].copy()
     _downcast_floats(df)
     _release_pyarrow_memory()
     return df
@@ -341,7 +344,7 @@ def load_data(league_name: str, div_key: str, cache_ver: int = 3):
 
     last_update_str = ""
     try:
-        meta_resp = requests.get(f"{API_BASE}/team_strength_metadata", timeout=3)
+        meta_resp = api_get(f"{API_BASE}/team_strength_metadata", timeout=3)
         if meta_resp.status_code == 200:
             meta_json = meta_resp.json()
             div_data = meta_json.get("divisions", {}).get(div_key, {})
@@ -362,7 +365,7 @@ def load_data(league_name: str, div_key: str, cache_ver: int = 3):
 @st.cache_data(ttl=300, max_entries=4)
 def load_fixtures_model(fixtures_endpoint: str, fixtures_local_filename: str, version_key: str | None = None):
     try:
-        df = pd.read_parquet(f"{API_BASE}{fixtures_endpoint}")
+        df = api_read_parquet(f"{API_BASE}{fixtures_endpoint}")
         _release_pyarrow_memory()
         return df
     except Exception:
@@ -386,7 +389,7 @@ def load_historical_calendar(historical_slug: str, cache_ver: int = 6) -> pd.Dat
     if not historical_slug:
         return pd.DataFrame()
     try:
-        df = pd.read_parquet(f"{API_BASE}/historical_calendar/{historical_slug}")
+        df = api_read_parquet(f"{API_BASE}/historical_calendar/{historical_slug}")
         _release_pyarrow_memory()
         return df
     except Exception:
@@ -411,7 +414,7 @@ def load_ratings_snapshots(country: str, league_name: str, version_key: str | No
     qs = urlencode({"country": country, "league": league_name})
     df = None
     try:
-        df = pd.read_parquet(f"{API_BASE}/ratings_snapshots?{qs}")
+        df = api_read_parquet(f"{API_BASE}/ratings_snapshots?{qs}")
     except Exception:
         for rel in (
             "/opt/streamlit/ratings_snapshots.parquet",

@@ -25,11 +25,13 @@ if "FPL_Ownership_Analysis" not in getattr(sidebar_icons, "_SIDEBAR_ICONS_CSS", 
     importlib.reload(sidebar_icons)
 sidebar_icons.inject_sidebar_icons()
 
-API_BASE = os.getenv("FANTASY_API_BASE", "http://198.244.151.163:8000")
 LOCAL_STREAMLIT_DIR = "/opt/streamlit"
 PL_ICON_URI = f"data:image/png;base64,{sidebar_icons._PL_MASK_B64}"
 
 from fpl_common import (
+    API_BASE,
+    api_get,
+    api_read_parquet,
     PL_FOTMOB_IDS,
     PL_COLOR_OVERRIDES_EXT as PL_COLOR_OVERRIDES,
     load_team_meta as _shared_load_team_meta,
@@ -651,7 +653,7 @@ def load_team_meta() -> dict[str, dict]:
 @st.cache_data(ttl=180, max_entries=2)
 def load_fpl_metadata() -> dict:
     try:
-        r = requests.get(f"{API_BASE}/fpl_metadata", timeout=8)
+        r = api_get(f"{API_BASE}/fpl_metadata", timeout=8)
         if r.ok:
             return r.json()
     except Exception:
@@ -669,7 +671,7 @@ def load_fpl_metadata() -> dict:
 @st.cache_data(ttl=180, max_entries=2)
 def load_players_df() -> pd.DataFrame:
     try:
-        df = pd.read_parquet(f"{API_BASE}/fpl_players")
+        df = api_read_parquet(f"{API_BASE}/fpl_players")
     except Exception:
         local_paths = [
             os.path.join(_ROOT_DIR, "streamlit", "fpl_players.parquet"),
@@ -709,7 +711,7 @@ def load_players_df() -> pd.DataFrame:
 @st.cache_data(ttl=120, max_entries=4)
 def load_my_team(entry_id: int, _v: int = 4) -> tuple[dict | None, str | None]:
     try:
-        r = requests.get(f"{API_BASE}/fpl_my_team/{entry_id}", timeout=15)
+        r = api_get(f"{API_BASE}/fpl_my_team/{entry_id}", timeout=15)
         if r.ok:
             return r.json(), None
         try:
@@ -725,7 +727,7 @@ def load_my_team(entry_id: int, _v: int = 4) -> tuple[dict | None, str | None]:
 def load_minileague_ownership(league_id: int, gw: int | None = None, _v: int = 2) -> tuple[dict | None, str | None]:
     try:
         params = {"gw": int(gw)} if gw else {}
-        r = requests.get(f"{API_BASE}/fpl_minileague_ownership/{league_id}", params=params, timeout=30)
+        r = api_get(f"{API_BASE}/fpl_minileague_ownership/{league_id}", params=params, timeout=30)
         if r.ok:
             return r.json(), None
         try:
@@ -742,7 +744,7 @@ def load_gw_points(gw: int | None = None) -> tuple[int, dict[int, int]]:
     target_gw = int(gw) if gw and int(gw) > 0 else 0
     try:
         params = {"gw": target_gw} if target_gw else {}
-        r = requests.get(f"{API_BASE}/fpl_gw_points", params=params, timeout=10)
+        r = api_get(f"{API_BASE}/fpl_gw_points", params=params, timeout=10)
         if r.ok:
             data = r.json() or {}
             out_gw = int(data.get("gw") or target_gw)
@@ -813,7 +815,7 @@ def build_players_payload(df: pd.DataFrame, gw_pts_map: dict[int, int] | None = 
 @st.cache_data(ttl=300, max_entries=2)
 def load_fixtures_model_df() -> pd.DataFrame:
     try:
-        return pd.read_parquet(f"{API_BASE}/fpl_fixtures_model")
+        return api_read_parquet(f"{API_BASE}/fpl_fixtures_model")
     except Exception:
         for lp in [
             os.path.join(LOCAL_STREAMLIT_DIR, "calendars", "fpl_fixtures_model.parquet"),
@@ -845,11 +847,11 @@ def load_pl_bookmaker_odds() -> dict[tuple[str, str], tuple[tuple[float, float],
         if src.startswith("/") and not os.path.exists(src):
             continue
         try:
-            df_m = pd.read_parquet(src, columns=cols)
+            df_m = api_read_parquet(src, columns=cols) if src.startswith(("http://", "https://")) else pd.read_parquet(src, columns=cols)
             break
         except Exception:
             try:
-                df_m = pd.read_parquet(src)
+                df_m = api_read_parquet(src) if src.startswith(("http://", "https://")) else pd.read_parquet(src)
                 break
             except Exception:
                 continue
@@ -6114,7 +6116,7 @@ def _on_rival_select() -> None:
 
 def _fetch_latest_scraped_at() -> str:
     try:
-        r = requests.get(f"{API_BASE}/fpl_metadata", timeout=5)
+        r = api_get(f"{API_BASE}/fpl_metadata", timeout=5)
         if r.ok:
             return str((r.json() or {}).get("scraped_at") or "")
     except Exception:

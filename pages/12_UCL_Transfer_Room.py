@@ -28,7 +28,7 @@ if "UCL_Transfer_Room" not in getattr(sidebar_icons, "_SIDEBAR_ICONS_CSS", ""):
     importlib.reload(sidebar_icons)
 sidebar_icons.inject_sidebar_icons()
 
-API_BASE = os.getenv("FANTASY_API_BASE", "http://198.244.151.163:8000")
+from fpl_common import API_BASE, api_get, api_read_parquet
 LOCAL_STREAMLIT_DIR = "/opt/streamlit"
 UEFA_ICON_URI = f"data:image/png;base64,{sidebar_icons._UEFA_MASK_B64}"
 
@@ -567,7 +567,7 @@ def _deadline_iso_kyiv(meta: dict) -> str:
 @st.cache_data(ttl=300, max_entries=2)
 def load_ucl_metadata() -> dict:
     try:
-        r = requests.get(f"{API_BASE}/ucl_metadata", timeout=8)
+        r = api_get(f"{API_BASE}/ucl_metadata", timeout=8)
         if r.ok:
             return r.json()
     except Exception:
@@ -585,7 +585,7 @@ def load_ucl_metadata() -> dict:
 @st.cache_data(ttl=300, max_entries=2)
 def load_ucl_players_df() -> pd.DataFrame:
     try:
-        return pd.read_parquet(f"{API_BASE}/ucl_players")
+        return api_read_parquet(f"{API_BASE}/ucl_players")
     except Exception:
         local_p = os.path.join(LOCAL_STREAMLIT_DIR, "ucl_players.parquet")
         if os.path.exists(local_p):
@@ -596,7 +596,7 @@ def load_ucl_players_df() -> pd.DataFrame:
 @st.cache_data(ttl=300, max_entries=2)
 def load_ucl_price_history() -> dict:
     try:
-        r = requests.get(f"{API_BASE}/ucl_price_history", timeout=12)
+        r = api_get(f"{API_BASE}/ucl_price_history", timeout=12)
         if r.ok:
             return r.json()
     except Exception:
@@ -614,7 +614,7 @@ def load_ucl_price_history() -> dict:
 @st.cache_data(ttl=180, max_entries=2)
 def load_ucl_transfers_14d_df() -> pd.DataFrame:
     try:
-        df = pd.read_parquet(f"{API_BASE}/ucl_transfers_history_14d")
+        df = api_read_parquet(f"{API_BASE}/ucl_transfers_history_14d")
         if df is not None:
             return df
     except Exception:
@@ -631,7 +631,7 @@ def load_ucl_transfers_14d_df() -> pd.DataFrame:
 @st.cache_data(ttl=180, max_entries=2)
 def load_ucl_transfers_fine_df() -> pd.DataFrame:
     try:
-        df = pd.read_parquet(f"{API_BASE}/ucl_transfers_history_fine")
+        df = api_read_parquet(f"{API_BASE}/ucl_transfers_history_fine")
         if df is not None:
             return df
     except Exception:
@@ -726,7 +726,7 @@ def load_ucl_my_team(guid_or_url: str) -> dict:
     if not clean_guid:
         return {"ok": False, "error": "Could not find a valid 36-char UEFA GUID in your input or URL."}
     try:
-        r = requests.get(f"{API_BASE}/ucl_my_team/{clean_guid}", timeout=28)
+        r = api_get(f"{API_BASE}/ucl_my_team/{clean_guid}", timeout=28)
         if r.ok:
             return r.json()
         return {"ok": False, "error": f"HTTP {r.status_code}"}
@@ -739,7 +739,7 @@ def search_ucl_managers(query: str, limit: int = 12) -> dict:
     if len(q) < 2:
         return {"results": [], "total_indexed": 0, "error": "Enter at least 2 characters to search."}
     try:
-        r = requests.get(
+        r = api_get(
             f"{API_BASE}/ucl_managers_search",
             params={"q": q, "limit": int(limit)},
             timeout=12,
@@ -3200,7 +3200,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
 def _fetch_latest_scraped_at() -> str:
     try:
-        r = requests.get(f"{API_BASE}/ucl_metadata", timeout=5)
+        r = api_get(f"{API_BASE}/ucl_metadata", timeout=5)
         if r.ok:
             return str((r.json() or {}).get("scraped_at") or "")
     except Exception:

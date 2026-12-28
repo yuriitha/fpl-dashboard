@@ -25,11 +25,12 @@ if "FPL_Player_Stats" not in getattr(sidebar_icons, "_SIDEBAR_ICONS_CSS", ""):
     importlib.reload(sidebar_icons)
 sidebar_icons.inject_sidebar_icons()
 
-API_BASE = os.getenv("FANTASY_API_BASE", "http://198.244.151.163:8000")
 LOCAL_STREAMLIT_DIR = "/opt/streamlit"
 PL_ICON_URI = f"data:image/png;base64,{sidebar_icons._PL_MASK_B64}"
 
 from fpl_common import (
+    API_BASE,
+    api_get,
     PL_FOTMOB_IDS,
     PL_COLOR_OVERRIDES,
     load_team_meta as _shared_load_team_meta,
@@ -132,7 +133,7 @@ def load_team_meta() -> dict[str, dict]:
 @st.cache_data(ttl=180, max_entries=2)
 def load_fpl_metadata() -> dict:
     try:
-        r = requests.get(f"{API_BASE}/fpl_metadata", timeout=8)
+        r = api_get(f"{API_BASE}/fpl_metadata", timeout=8)
         if r.ok:
             return r.json()
     except Exception:
@@ -150,7 +151,7 @@ def load_fpl_metadata() -> dict:
 @st.cache_data(ttl=180, max_entries=2)
 def load_player_stats_bundle() -> dict:
     try:
-        r = requests.get(f"{API_BASE}/fpl_player_stats", timeout=15)
+        r = api_get(f"{API_BASE}/fpl_player_stats", timeout=15)
         if r.ok:
             return r.json()
     except Exception:
@@ -165,7 +166,7 @@ def load_player_stats_bundle() -> dict:
 @st.cache_data(ttl=120, max_entries=4)
 def load_my_team(entry_id: int) -> tuple[dict | None, str | None]:
     try:
-        r = requests.get(f"{API_BASE}/fpl_my_team/{entry_id}", timeout=12)
+        r = api_get(f"{API_BASE}/fpl_my_team/{entry_id}", timeout=12)
         if r.ok:
             data = r.json() or {}
             return {

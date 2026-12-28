@@ -2,15 +2,80 @@
 
 from __future__ import annotations
 
+import io
 import math
 import os
 
 import pandas as pd
+import requests
 import streamlit as st
 
-API_BASE = os.getenv("FANTASY_API_BASE", "http://198.244.151.163:8000")
+
+def _read_secret(name: str, default: str = "") -> str:
+    val = os.getenv(name, "").strip()
+    if val:
+        return val
+    try:
+        if name in st.secrets:
+            sv = str(st.secrets[name]).strip()
+            if sv:
+                return sv
+    except Exception:
+        pass
+    return default
+
+
+API_BASE = _read_secret("FANTASY_API_BASE", "http://198.244.151.163:8000").rstrip("/")
+API_KEY = _read_secret("FANTASY_API_KEY", "")
 _ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
 LOCAL_STREAMLIT_DIR = "/opt/streamlit"
+
+
+def _resolve_api_url(path_or_url: str) -> str:
+    if path_or_url.startswith(("http://", "https://")):
+        return path_or_url
+    return f"{API_BASE}/{path_or_url.lstrip('/')}"
+
+
+def api_headers(extra: dict[str, str] | None = None) -> dict[str, str]:
+    hdrs: dict[str, str] = {}
+    if API_KEY:
+        hdrs["X-API-Key"] = API_KEY
+    if extra:
+        hdrs.update(extra)
+    return hdrs
+
+
+def api_get(path_or_url: str, **kwargs) -> requests.Response:
+    url = _resolve_api_url(path_or_url)
+    hdrs = api_headers(kwargs.pop("headers", None))
+    return requests.get(url, headers=hdrs, **kwargs)
+
+
+def api_head(path_or_url: str, **kwargs) -> requests.Response:
+    url = _resolve_api_url(path_or_url)
+    hdrs = api_headers(kwargs.pop("headers", None))
+    return requests.head(url, headers=hdrs, **kwargs)
+
+
+def api_read_parquet(
+    path_or_url: str,
+    columns: list[str] | None = None,
+    timeout: int = 25,
+) -> pd.DataFrame:
+    url = _resolve_api_url(path_or_url)
+    r = requests.get(url, headers=api_headers(), timeout=timeout)
+    r.raise_for_status()
+    bio = io.BytesIO(r.content)
+    if columns is not None:
+        try:
+            return pd.read_parquet(bio, columns=columns)
+        except Exception:
+            bio.seek(0)
+            df = pd.read_parquet(bio)
+            keep = [c for c in columns if c in df.columns]
+            return df[keep].copy() if keep else df
+    return pd.read_parquet(bio)
 
 PL_FOTMOB_IDS: dict[str, int] = {
     "ARS": 9825,

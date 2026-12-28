@@ -30,11 +30,13 @@ if _si_mtime is not None and getattr(sidebar_icons, "_LOADED_MTIME", None) != _s
     importlib.reload(sidebar_icons)
 sidebar_icons.inject_sidebar_icons()
 
-API_BASE = os.getenv("FANTASY_API_BASE", "http://198.244.151.163:8000")
 LOCAL_STREAMLIT_DIR = "/opt/streamlit"
 PL_ICON_URI = f"data:image/png;base64,{sidebar_icons._PL_MASK_B64}"
 
 from fpl_common import (
+    API_BASE,
+    api_get,
+    api_read_parquet,
     PL_FOTMOB_IDS,
     PL_COLOR_OVERRIDES,
     load_team_meta as _shared_load_team_meta,
@@ -145,7 +147,7 @@ def load_team_meta() -> dict[str, dict]:
 @st.cache_data(ttl=120, max_entries=2)
 def load_fpl_metadata() -> dict:
     try:
-        r = requests.get(f"{API_BASE}/fpl_metadata", timeout=8)
+        r = api_get(f"{API_BASE}/fpl_metadata", timeout=8)
         if r.ok:
             return r.json()
     except Exception:
@@ -163,7 +165,7 @@ def load_fpl_metadata() -> dict:
 @st.cache_data(ttl=180, max_entries=2)
 def load_players_df() -> pd.DataFrame:
     try:
-        return pd.read_parquet(f"{API_BASE}/fpl_players")
+        return api_read_parquet(f"{API_BASE}/fpl_players")
     except Exception:
         local_p = os.path.join(LOCAL_STREAMLIT_DIR, "fpl_players.parquet")
         if os.path.exists(local_p):
@@ -175,7 +177,7 @@ def load_players_df() -> pd.DataFrame:
 def load_player_stats_meta() -> dict[int, dict]:
     data = {}
     try:
-        r = requests.get(f"{API_BASE}/fpl_player_stats", timeout=12)
+        r = api_get(f"{API_BASE}/fpl_player_stats", timeout=12)
         if r.ok:
             data = r.json() or {}
     except Exception:
@@ -199,7 +201,7 @@ def load_player_stats_meta() -> dict[int, dict]:
 @st.cache_data(ttl=180, max_entries=2)
 def load_fixtures_model() -> pd.DataFrame:
     try:
-        return pd.read_parquet(f"{API_BASE}/fpl_fixtures_model")
+        return api_read_parquet(f"{API_BASE}/fpl_fixtures_model")
     except Exception:
         for local_p in (
             os.path.join(LOCAL_STREAMLIT_DIR, "calendars", "fpl_fixtures_model.parquet"),
@@ -226,11 +228,11 @@ def load_pl_bookmaker_odds() -> dict[tuple[str, str], tuple[tuple[float, float],
         if src.startswith("/") and not os.path.exists(src):
             continue
         try:
-            df_m = pd.read_parquet(src, columns=cols)
+            df_m = api_read_parquet(src, columns=cols) if src.startswith(("http://", "https://")) else pd.read_parquet(src, columns=cols)
             break
         except Exception:
             try:
-                df_m = pd.read_parquet(src)
+                df_m = api_read_parquet(src) if src.startswith(("http://", "https://")) else pd.read_parquet(src)
                 break
             except Exception:
                 continue
@@ -264,7 +266,7 @@ def load_pl_bookmaker_odds() -> dict[tuple[str, str], tuple[tuple[float, float],
 @st.cache_data(ttl=120, max_entries=4)
 def load_my_team(entry_id: int) -> tuple[dict | None, str | None]:
     try:
-        r = requests.get(f"{API_BASE}/fpl_my_team/{entry_id}", timeout=12)
+        r = api_get(f"{API_BASE}/fpl_my_team/{entry_id}", timeout=12)
         if r.ok:
             data = r.json() or {}
             return {
