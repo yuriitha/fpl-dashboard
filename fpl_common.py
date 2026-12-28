@@ -11,36 +11,52 @@ import requests
 import streamlit as st
 
 
+_LEGACY_API_BASE = "http://198.244.151.163:8000"
+
+
 def _read_secret(name: str, default: str = "") -> str:
     val = os.getenv(name, "").strip()
     if val:
         return val
     try:
-        if name in st.secrets:
-            sv = str(st.secrets[name]).strip()
-            if sv:
-                return sv
+        sv = st.secrets.get(name, "")
+        if sv is not None:
+            sv_s = str(sv).strip()
+            if sv_s:
+                return sv_s
     except Exception:
         pass
     return default
 
 
-API_BASE = _read_secret("FANTASY_API_BASE", "http://198.244.151.163:8000").rstrip("/")
-API_KEY = _read_secret("FANTASY_API_KEY", "")
+def get_api_base() -> str:
+    return _read_secret("FANTASY_API_BASE", _LEGACY_API_BASE).rstrip("/")
+
+
+def get_api_key() -> str:
+    return _read_secret("FANTASY_API_KEY", "")
+
+
+API_BASE = get_api_base()
+API_KEY = get_api_key()
 _ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
 LOCAL_STREAMLIT_DIR = "/opt/streamlit"
 
 
 def _resolve_api_url(path_or_url: str) -> str:
+    base = get_api_base()
+    if path_or_url.startswith(_LEGACY_API_BASE):
+        return f"{base}{path_or_url[len(_LEGACY_API_BASE):]}"
     if path_or_url.startswith(("http://", "https://")):
         return path_or_url
-    return f"{API_BASE}/{path_or_url.lstrip('/')}"
+    return f"{base}/{path_or_url.lstrip('/')}"
 
 
 def api_headers(extra: dict[str, str] | None = None) -> dict[str, str]:
     hdrs: dict[str, str] = {}
-    if API_KEY:
-        hdrs["X-API-Key"] = API_KEY
+    key = get_api_key()
+    if key:
+        hdrs["X-API-Key"] = key
     if extra:
         hdrs.update(extra)
     return hdrs
