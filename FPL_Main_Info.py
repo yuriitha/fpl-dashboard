@@ -201,9 +201,12 @@ def load_fixtures_model() -> pd.DataFrame:
     try:
         return pd.read_parquet(f"{API_BASE}/fpl_fixtures_model")
     except Exception:
-        local_p = os.path.join(LOCAL_STREAMLIT_DIR, "fpl_fixtures_model.parquet")
-        if os.path.exists(local_p):
-            return pd.read_parquet(local_p)
+        for local_p in (
+            os.path.join(LOCAL_STREAMLIT_DIR, "calendars", "fpl_fixtures_model.parquet"),
+            os.path.join(LOCAL_STREAMLIT_DIR, "fpl_fixtures_model.parquet"),
+        ):
+            if os.path.exists(local_p):
+                return pd.read_parquet(local_p)
         return pd.DataFrame()
 
 

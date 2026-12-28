@@ -816,6 +816,8 @@ def load_fixtures_model_df() -> pd.DataFrame:
         return pd.read_parquet(f"{API_BASE}/fpl_fixtures_model")
     except Exception:
         for lp in [
+            os.path.join(LOCAL_STREAMLIT_DIR, "calendars", "fpl_fixtures_model.parquet"),
+            os.path.join(_ROOT_DIR, "streamlit", "calendars", "fpl_fixtures_model.parquet"),
             os.path.join(_ROOT_DIR, "streamlit", "fpl_fixtures_model.parquet"),
             os.path.join(LOCAL_STREAMLIT_DIR, "fpl_fixtures_model.parquet"),
         ]:

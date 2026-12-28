@@ -368,6 +368,9 @@ def load_fixtures_model(fixtures_endpoint: str, fixtures_local_filename: str, ve
     except Exception:
         base_dir = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
         for rel in (
+            f"/opt/streamlit/calendars/{fixtures_local_filename}",
+            os.path.join(base_dir, "..", "streamlit", "calendars", fixtures_local_filename),
+            os.path.join(base_dir, "..", "..", "streamlit", "calendars", fixtures_local_filename),
             os.path.join(base_dir, "..", "streamlit", fixtures_local_filename),
             os.path.join(base_dir, "..", "..", "streamlit", fixtures_local_filename),
         ):
@@ -389,6 +392,9 @@ def load_historical_calendar(historical_slug: str, cache_ver: int = 6) -> pd.Dat
     except Exception:
         base_dir = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
         for rel in (
+            f"/opt/streamlit/calendars/historical_calendars/{historical_slug}_history.parquet",
+            os.path.join(base_dir, "..", "streamlit", "calendars", "historical_calendars", f"{historical_slug}_history.parquet"),
+            os.path.join(base_dir, "..", "..", "streamlit", "calendars", "historical_calendars", f"{historical_slug}_history.parquet"),
             os.path.join(base_dir, "..", "streamlit", "historical_calendars", f"{historical_slug}_history.parquet"),
             os.path.join(base_dir, "..", "..", "streamlit", "historical_calendars", f"{historical_slug}_history.parquet"),
             f"/opt/streamlit/historical_calendars/{historical_slug}_history.parquet",
