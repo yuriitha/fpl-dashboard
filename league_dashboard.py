@@ -715,6 +715,20 @@ def build_bundle(
         and pd.notna(curr_played_max_dt)
         and (fx_is_next_season or fx_all_finished)
     )
+    # Guard against winter-break false positives in split-year seasons (e.g. "2026/27")
+    # when a BetExplorer-only fixtures feed contains played autumn rounds without spring fixtures.
+    if season_finished and current_season and "/" in str(current_season):
+        try:
+            _start_yr = int(str(current_season).split("/")[0].strip())
+            _pl_max_cmp = (
+                curr_played_max_dt.tz_localize(None)
+                if getattr(curr_played_max_dt, "tzinfo", None) is not None
+                else curr_played_max_dt
+            )
+            if _pl_max_cmp < pd.Timestamp(year=_start_yr + 1, month=4, day=1):
+                season_finished = False
+        except (TypeError, ValueError):
+            pass
     season_end_dt = (
         curr_played_max_dt.normalize() + pd.Timedelta(days=1) - pd.Timedelta(seconds=1)
         if season_finished
