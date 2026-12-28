@@ -166,7 +166,12 @@ def load_team_meta() -> dict[str, dict]:
                     if abbr in PL_FOTMOB_IDS:
                         fid = PL_FOTMOB_IDS[abbr]
                         raw_fid = r.get("fotmob_id")
-                        if pd.notna(raw_fid) and int(float(raw_fid)) != fid:
+                        if pd.isna(raw_fid) or str(raw_fid).strip() == "":
+                            continue
+                        try:
+                            if int(float(raw_fid)) != fid:
+                                continue
+                        except (TypeError, ValueError):
                             continue
                         color_rows[abbr] = (
                             _safe_str(r.get("team_name"), abbr),
