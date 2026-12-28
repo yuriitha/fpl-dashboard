@@ -102,7 +102,7 @@ def team_logo_url(team_name: str, code: str, by_name: dict, by_code: dict) -> st
     return ""
 
 
-@st.cache_data(ttl=86400)
+@st.cache_data(ttl=86400, max_entries=4)
 def load_fotmob_team_ids(
     ver: int = 3,
     fallback_ids: tuple[tuple[str, int], ...] = (),
