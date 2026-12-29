@@ -1668,10 +1668,21 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       "#be185d", "#0f766e", "#a16207", "#8b5a2b", "#475569"
     ];
 
+    function getStore() {
+      try {
+        if (window.parent && window.parent !== window && window.parent.sessionStorage) {
+          return window.parent.sessionStorage;
+        }
+      } catch (_) {}
+      try { return window.sessionStorage; } catch (_) {}
+      return null;
+    }
+
     let hasSavedActPlayers = false;
 
     try {
-      const rawUi = window.sessionStorage.getItem(UI_KEY);
+      const _st = getStore();
+      const rawUi = _st ? _st.getItem(UI_KEY) : null;
       if (rawUi) {
         const s = JSON.parse(rawUi);
         if (s && typeof s === "object") {
@@ -1696,11 +1707,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     } catch (_) {}
 
     function saveUi() {
+      const _st = getStore();
+      if (!_st) return;
       try {
         const copy = { ...ui, actModeVer: 2, histMdVer: 2 };
         delete copy.isLight;
         delete copy.themeSig;
-        window.sessionStorage.setItem(UI_KEY, JSON.stringify(copy));
+        _st.setItem(UI_KEY, JSON.stringify(copy));
       } catch (_) {}
     }
 
@@ -3289,12 +3302,14 @@ def main() -> None:
     updated_str = _format_updated_ts(meta.get("scraped_at"))
     render_data_health_banner(meta.get("scraped_at"), sla_minutes=45, label="UCL data")
 
-    qp_tab = st.query_params.get("tab", "prices")
-    if qp_tab not in TAB_KEYS:
-        qp_tab = "prices"
+    raw_qp_tab = st.query_params.get("utr_tab") or st.query_params.get("tab") or ""
+    qp_tab = raw_qp_tab if raw_qp_tab in TAB_KEYS else "prices"
     if "utr_active_tab" not in st.session_state or st.session_state["utr_active_tab"] not in TAB_KEYS:
         st.session_state["utr_active_tab"] = qp_tab
+    elif raw_qp_tab in TAB_KEYS and raw_qp_tab != st.session_state.get("_utr_last_qp_tab"):
+        st.session_state["utr_active_tab"] = raw_qp_tab
     active_tab = st.session_state["utr_active_tab"]
+    st.session_state["_utr_last_qp_tab"] = active_tab
 
     cur_md = _safe_int(meta.get("current_matchday"), 7)
     md_pill_html = f'<span class="fpl-nav-pill tabular">MD{cur_md}</span>'
@@ -3324,11 +3339,16 @@ def main() -> None:
                         type="primary" if active_tab == t_key else "secondary",
                     ):
                         st.session_state["utr_active_tab"] = t_key
-                        st.query_params["tab"] = t_key
+                        st.session_state["_utr_last_qp_tab"] = t_key
+                        st.query_params["utr_tab"] = t_key
+                        if "tab" in st.query_params:
+                            del st.query_params["tab"]
                         st.rerun()
 
-    if st.query_params.get("tab") != active_tab:
-        st.query_params["tab"] = active_tab
+    if st.query_params.get("utr_tab") != active_tab:
+        st.query_params["utr_tab"] = active_tab
+    if "tab" in st.query_params:
+        del st.query_params["tab"]
 
     try:
         tasks = {

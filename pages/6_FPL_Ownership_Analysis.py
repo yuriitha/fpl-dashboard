@@ -2437,9 +2437,21 @@ HTML_TEMPLATE = r"""<!doctype html>
       h2hExpandedClub: null,
     };
 
-    (function loadUi() {
+    function getStore() {
       try {
-        const raw = window.sessionStorage.getItem(STORE_KEY);
+        if (window.parent && window.parent !== window && window.parent.sessionStorage) {
+          return window.parent.sessionStorage;
+        }
+      } catch (_) {}
+      try { return window.sessionStorage; } catch (_) {}
+      return null;
+    }
+
+    (function loadUi() {
+      const store = getStore();
+      if (!store) return;
+      try {
+        const raw = store.getItem(STORE_KEY);
         if (!raw) return;
         const s = JSON.parse(raw);
         if (!s || typeof s !== "object") return;
@@ -2448,6 +2460,11 @@ HTML_TEMPLATE = r"""<!doctype html>
         if (s.filter) ui.filter = s.filter;
         if (s.pos) ui.pos = s.pos;
         if (s.club) ui.club = s.club;
+        if (typeof s.search === "string") ui.search = s.search;
+        if (Number.isFinite(Number(s.limit)) && Number(s.limit) >= 60) ui.limit = Number(s.limit);
+        if (s.expandedClub === null || typeof s.expandedClub === "string") ui.expandedClub = s.expandedClub;
+        if (s.fixExpandedClub === null || typeof s.fixExpandedClub === "string") ui.fixExpandedClub = s.fixExpandedClub;
+        if (s.h2hExpandedClub === null || typeof s.h2hExpandedClub === "string") ui.h2hExpandedClub = s.h2hExpandedClub;
         if (s.sortCol) ui.sortCol = s.sortCol;
         if (typeof s.sortAsc === "boolean") ui.sortAsc = s.sortAsc;
         if (s.clubScope) ui.clubScope = s.clubScope;
@@ -2481,13 +2498,20 @@ HTML_TEMPLATE = r"""<!doctype html>
     })();
 
     function saveUi() {
+      const store = getStore();
+      if (!store) return;
       try {
-        window.sessionStorage.setItem(STORE_KEY, JSON.stringify({
+        store.setItem(STORE_KEY, JSON.stringify({
           bench: ui.bench,
           mode: ui.mode,
           filter: ui.filter,
           pos: ui.pos,
           club: ui.club,
+          search: ui.search,
+          limit: ui.limit,
+          expandedClub: ui.expandedClub,
+          fixExpandedClub: ui.fixExpandedClub,
+          h2hExpandedClub: ui.h2hExpandedClub,
           sortCol: ui.sortCol,
           sortAsc: ui.sortAsc,
           clubScope: ui.clubScope,
@@ -6168,12 +6192,14 @@ def main() -> None:
     updated_str = _format_updated_ts(meta.get("scraped_at"))
     render_data_health_banner(meta.get("scraped_at"), sla_minutes=45, label="FPL data")
 
-    qp_tab = st.query_params.get("tab", "players")
-    if qp_tab not in TAB_KEYS:
-        qp_tab = "players"
+    raw_qp_tab = st.query_params.get("oa_tab") or st.query_params.get("tab") or ""
+    qp_tab = raw_qp_tab if raw_qp_tab in TAB_KEYS else "players"
     if "oa_active_tab" not in st.session_state or st.session_state["oa_active_tab"] not in TAB_KEYS:
         st.session_state["oa_active_tab"] = qp_tab
+    elif raw_qp_tab in TAB_KEYS and raw_qp_tab != st.session_state.get("_oa_last_qp_tab"):
+        st.session_state["oa_active_tab"] = raw_qp_tab
     active_tab = st.session_state["oa_active_tab"]
+    st.session_state["_oa_last_qp_tab"] = active_tab
 
     gw_num = meta.get("current_gameweek")
     gw_pill_html = f'<span class="fpl-nav-pill tabular">GW{int(gw_num)}</span>' if gw_num else ""
@@ -6202,11 +6228,16 @@ def main() -> None:
                         type="primary" if active_tab == t_key else "secondary",
                     ):
                         st.session_state["oa_active_tab"] = t_key
-                        st.query_params["tab"] = t_key
+                        st.session_state["_oa_last_qp_tab"] = t_key
+                        st.query_params["oa_tab"] = t_key
+                        if "tab" in st.query_params:
+                            del st.query_params["tab"]
                         st.rerun()
 
-    if st.query_params.get("tab") != active_tab:
-        st.query_params["tab"] = active_tab
+    if st.query_params.get("oa_tab") != active_tab:
+        st.query_params["oa_tab"] = active_tab
+    if "tab" in st.query_params:
+        del st.query_params["tab"]
 
     # Sync shared FPL Manager ID across Transfer Room & Ownership Analysis
     if "tr_team_id" not in st.session_state:

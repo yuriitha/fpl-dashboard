@@ -211,6 +211,36 @@ DEFAULTS = {
     'f_ppm':      GB['f_ppm'],
 }
 
+# Restore non-widget mirror after multipage navigation (Streamlit drops widget keys on page switch)
+_saved_ucl = st.session_state.get("_persist_ucl_state")
+if isinstance(_saved_ucl, dict):
+    for _pk, _opts in [
+        ("pills_teams", all_teams),
+        ("pills_pos", sorted_positions),
+        ("pills_pl_pos", all_pl_pos),
+    ]:
+        if _pk not in st.session_state and _pk in _saved_ucl and isinstance(_saved_ucl[_pk], list):
+            st.session_state[_pk] = [v for v in _saved_ucl[_pk] if v in _opts]
+    for _i, _line in enumerate(pl_lines):
+        _lk = f"pills_pl_line_{_i}"
+        _avail_l = [p for p in _line if p in actual_pl_pos]
+        if _lk not in st.session_state and _lk in _saved_ucl and isinstance(_saved_ucl[_lk], list):
+            st.session_state[_lk] = [v for v in _saved_ucl[_lk] if v in _avail_l]
+    if "search_name" not in st.session_state and isinstance(_saved_ucl.get("search_name"), str):
+        st.session_state["search_name"] = _saved_ucl["search_name"]
+    for _sk, (_gmin, _gmax) in GB.items():
+        if _sk not in st.session_state and _sk in _saved_ucl:
+            _sv = _saved_ucl[_sk]
+            if isinstance(_sv, (tuple, list)) and len(_sv) == 2:
+                try:
+                    _lo = max(float(_gmin), min(float(_gmax), float(_sv[0])))
+                    _hi = max(float(_gmin), min(float(_gmax), float(_sv[1])))
+                    if _lo < _hi:
+                        _cast = int if isinstance(_gmin, int) and isinstance(_gmax, int) else float
+                        st.session_state[_sk] = (_cast(_lo), _cast(_hi))
+                except (TypeError, ValueError):
+                    pass
+
 if 'pills_teams'  not in st.session_state: st.session_state.pills_teams  = all_teams
 if 'pills_pos'    not in st.session_state: st.session_state.pills_pos    = sorted_positions
 if 'pills_pl_pos' not in st.session_state: st.session_state.pills_pl_pos = all_pl_pos
@@ -438,6 +468,7 @@ def _reset_ucl_filters():
     for key in list(st.session_state.keys()):
         if key in _ucl_reset_keys or key.startswith(("pills_pl_line_", "_hash_f_")):
             del st.session_state[key]
+    st.session_state.pop("_persist_ucl_state", None)
 
 
 if st.sidebar.button("Reset All Filters", width="stretch", type="primary"):
@@ -687,3 +718,19 @@ else:
         height=min(760, max(180, 42 + len(filtered_df) * 35)),
         column_config=smart_column_config
     )
+
+# Mirror current filter values into a non-widget key so they survive multipage navigation
+_snap_ucl = {
+    "pills_teams": list(selected_teams or []),
+    "pills_pos": list(selected_positions or []),
+    "pills_pl_pos": list(selected_pl_pos or []),
+    "search_name": str(search_name or ""),
+}
+for _i in range(len(pl_lines)):
+    _lk = f"pills_pl_line_{_i}"
+    if _lk in st.session_state:
+        _snap_ucl[_lk] = list(st.session_state[_lk] or [])
+for _sk in GB.keys():
+    if _sk in st.session_state:
+        _snap_ucl[_sk] = tuple(st.session_state[_sk])
+st.session_state["_persist_ucl_state"] = _snap_ucl

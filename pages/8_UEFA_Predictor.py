@@ -1823,6 +1823,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           selectedCell: state.selectedCell,
           boosterPreview2x: state.boosterPreview2x,
           showCheatSheet: state.showCheatSheet,
+          guideOpen: state.guideOpen,
+          filtersOpen: state.filtersOpen,
         }));
       } catch (_) {}
     }
@@ -1859,6 +1861,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         }
         if (typeof s.boosterPreview2x === "boolean") state.boosterPreview2x = s.boosterPreview2x;
         if (typeof s.showCheatSheet === "boolean") state.showCheatSheet = s.showCheatSheet;
+        if (typeof s.guideOpen === "boolean") state.guideOpen = s.guideOpen;
+        if (typeof s.filtersOpen === "boolean") state.filtersOpen = s.filtersOpen;
       } catch (_) {}
     }
 

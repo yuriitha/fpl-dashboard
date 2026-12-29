@@ -1268,6 +1268,47 @@ HTML_TEMPLATE = r"""<!doctype html>
       injScope: "rel",   // rel | you
     };
 
+    const HUB_STORE_KEY = "fpl_hub_ui_v1";
+    function getStore() {
+      try {
+        if (window.parent && window.parent !== window && window.parent.sessionStorage) {
+          return window.parent.sessionStorage;
+        }
+      } catch (_) {}
+      try { return window.sessionStorage; } catch (_) {}
+      return null;
+    }
+    (function loadUi() {
+      const store = getStore();
+      if (!store) return;
+      try {
+        const raw = store.getItem(HUB_STORE_KEY);
+        if (!raw) return;
+        const s = JSON.parse(raw);
+        if (!s || typeof s !== "object") return;
+        if (s.priceTab === "up" || s.priceTab === "dn") ui.priceTab = s.priceTab;
+        if (s.txTab === "in" || s.txTab === "out") ui.txTab = s.txTab;
+        if (s.attRunMode === "abs" || s.attRunMode === "fdr") ui.attRunMode = s.attRunMode;
+        if (s.defRunMode === "abs" || s.defRunMode === "fdr") ui.defRunMode = s.defRunMode;
+        if (s.bottomTab === "inj" || s.bottomTab === "sp") ui.bottomTab = s.bottomTab;
+        if (s.injScope === "rel" || s.injScope === "you") ui.injScope = s.injScope;
+      } catch (_) {}
+    })();
+    function saveUi() {
+      const store = getStore();
+      if (!store) return;
+      try {
+        store.setItem(HUB_STORE_KEY, JSON.stringify({
+          priceTab: ui.priceTab,
+          txTab: ui.txTab,
+          attRunMode: ui.attRunMode,
+          defRunMode: ui.defRunMode,
+          bottomTab: ui.bottomTab,
+          injScope: ui.injScope,
+        }));
+      } catch (_) {}
+    }
+
     function esc(s) {
       return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     }
@@ -1953,6 +1994,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         </section>
       `;
 
+      saveUi();
       tickCountdowns();
       bindEvents();
       updateFrameHeight();

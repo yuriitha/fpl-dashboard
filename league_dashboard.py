@@ -3559,6 +3559,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           histShowHistorical: state.histShowHistorical,
           histSeasonsCollapsed: state.histSeasonsCollapsed,
           histTopPreset: state.histTopPreset,
+          histZoomMinTs: state.histZoomMinTs,
+          histZoomMaxTs: state.histZoomMaxTs,
           quadSelected: state.quadSelected,
         }));
       } catch (_) {}
@@ -3617,6 +3619,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (typeof s.histSeasonsCollapsed === "boolean") state.histSeasonsCollapsed = s.histSeasonsCollapsed;
         if (s.histTopPreset === null || [4, 8, 12, 16].includes(Number(s.histTopPreset))) {
           state.histTopPreset = s.histTopPreset === null ? null : Number(s.histTopPreset);
+        }
+        if (
+          s.histZoomMinTs != null && s.histZoomMaxTs != null &&
+          Number.isFinite(Number(s.histZoomMinTs)) && Number.isFinite(Number(s.histZoomMaxTs)) &&
+          Number(s.histZoomMinTs) < Number(s.histZoomMaxTs)
+        ) {
+          state.histZoomMinTs = Number(s.histZoomMinTs);
+          state.histZoomMaxTs = Number(s.histZoomMaxTs);
         }
         if (typeof s.quadSelected === "string" && sdRestore.teamMap[s.quadSelected]) state.quadSelected = s.quadSelected;
         else state.quadSelected = sdRestore.teams[0]?.code || null;

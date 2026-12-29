@@ -589,9 +589,21 @@ HTML_TEMPLATE = r"""<!doctype html>
 
     const TAB_DEFAULT_SORT = { ovw: "xpts", att: "npxg", def: "npxga" };
 
-    (function loadUi() {
+    function getStore() {
       try {
-        const raw = window.sessionStorage.getItem(STORE_KEY);
+        if (window.parent && window.parent !== window && window.parent.sessionStorage) {
+          return window.parent.sessionStorage;
+        }
+      } catch (_) {}
+      try { return window.sessionStorage; } catch (_) {}
+      return null;
+    }
+
+    (function loadUi() {
+      const store = getStore();
+      if (!store) return;
+      try {
+        const raw = store.getItem(STORE_KEY);
         if (!raw) return;
         const s = JSON.parse(raw);
         if (!s || typeof s !== "object") return;
@@ -607,8 +619,10 @@ HTML_TEMPLATE = r"""<!doctype html>
     })();
 
     function saveUi() {
+      const store = getStore();
+      if (!store) return;
       try {
-        window.sessionStorage.setItem(STORE_KEY, JSON.stringify({
+        store.setItem(STORE_KEY, JSON.stringify({
           tab: ui.tab, tf: ui.tf, gwMin: ui.gwMin, gwMax: ui.gwMax,
           venue: ui.venue, mode: ui.mode, sortCol: ui.sortCol, sortAsc: ui.sortAsc,
         }));

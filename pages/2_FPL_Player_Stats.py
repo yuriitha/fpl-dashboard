@@ -899,9 +899,21 @@ HTML_TEMPLATE = r"""<!doctype html>
 
     const TAB_DEFAULT_SORT = { att: "xgi", def: "dc", gk: "svs", fpl: "ovw_pts" };
 
-    (function loadUi() {
+    function getStore() {
       try {
-        const raw = window.sessionStorage.getItem(STORE_KEY);
+        if (window.parent && window.parent !== window && window.parent.sessionStorage) {
+          return window.parent.sessionStorage;
+        }
+      } catch (_) {}
+      try { return window.sessionStorage; } catch (_) {}
+      return null;
+    }
+
+    (function loadUi() {
+      const store = getStore();
+      if (!store) return;
+      try {
+        const raw = store.getItem(STORE_KEY);
         if (!raw) return;
         const s = JSON.parse(raw);
         if (!s || typeof s !== "object") return;
@@ -926,17 +938,21 @@ HTML_TEMPLATE = r"""<!doctype html>
           ui.sortCol = alias[s.sortCol] || s.sortCol;
         }
         if (typeof s.sortAsc === "boolean") ui.sortAsc = s.sortAsc;
+        if (Number.isFinite(Number(s.limit)) && Number(s.limit) >= 60) ui.limit = Number(s.limit);
+        if (s.openId === null || Number.isFinite(Number(s.openId))) ui.openId = s.openId === null ? null : Number(s.openId);
       } catch (_) {}
     })();
 
     function saveUi() {
+      const store = getStore();
+      if (!store) return;
       try {
-        window.sessionStorage.setItem(STORE_KEY, JSON.stringify({
+        store.setItem(STORE_KEY, JSON.stringify({
           tab: ui.tab, tf: ui.tf, scope: ui.scope, origin: ui.origin,
           gwMin: ui.gwMin, gwMax: ui.gwMax, mode: ui.mode, posGrp: ui.posGrp,
           club: ui.club, search: ui.search, onlyMyTeam: ui.onlyMyTeam, showMore: ui.showMore,
           minMins: ui.minMins, minOwn100k: ui.minOwn100k, costMin: ui.costMin, costMax: ui.costMax,
-          sortCol: ui.sortCol, sortAsc: ui.sortAsc,
+          sortCol: ui.sortCol, sortAsc: ui.sortAsc, limit: ui.limit, openId: ui.openId,
         }));
       } catch (_) {}
     }

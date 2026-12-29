@@ -1648,10 +1648,22 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       actTeam: "ALL",
     };
 
+    function getStore() {
+      try {
+        if (window.parent && window.parent !== window && window.parent.sessionStorage) {
+          return window.parent.sessionStorage;
+        }
+      } catch (_) {}
+      try { return window.sessionStorage; } catch (_) {}
+      return null;
+    }
+
     let hasSavedActPlayers = false;
     (function loadUi() {
+      const store = getStore();
+      if (!store) return;
       try {
-        const raw = window.sessionStorage.getItem(TR_STORE_KEY);
+        const raw = store.getItem(TR_STORE_KEY);
         if (!raw) return;
         const s = JSON.parse(raw);
         if (!s || typeof s !== "object") return;
@@ -1682,8 +1694,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     })();
 
     function saveUi() {
+      const store = getStore();
+      if (!store) return;
       try {
-        window.sessionStorage.setItem(TR_STORE_KEY, JSON.stringify({
+        store.setItem(TR_STORE_KEY, JSON.stringify({
           dir: ui.dir,
           pos: ui.pos,
           team: ui.team,
@@ -3476,12 +3490,14 @@ def main() -> None:
     meta = load_fpl_metadata()
     updated_str = _format_updated_ts(meta.get("scraped_at"))
 
-    qp_tab = st.query_params.get("tab", "prices")
-    if qp_tab not in TAB_KEYS:
-        qp_tab = "prices"
+    raw_qp_tab = st.query_params.get("tr_tab") or st.query_params.get("tab") or ""
+    qp_tab = raw_qp_tab if raw_qp_tab in TAB_KEYS else "prices"
     if "tr_active_tab" not in st.session_state or st.session_state["tr_active_tab"] not in TAB_KEYS:
         st.session_state["tr_active_tab"] = qp_tab
+    elif raw_qp_tab in TAB_KEYS and raw_qp_tab != st.session_state.get("_tr_last_qp_tab"):
+        st.session_state["tr_active_tab"] = raw_qp_tab
     active_tab = st.session_state["tr_active_tab"]
+    st.session_state["_tr_last_qp_tab"] = active_tab
 
     gw_num = meta.get("current_gameweek")
     gw_pill_html = f'<span class="fpl-nav-pill tabular">GW{int(gw_num)}</span>' if gw_num else ""
@@ -3510,11 +3526,16 @@ def main() -> None:
                         type="primary" if active_tab == t_key else "secondary",
                     ):
                         st.session_state["tr_active_tab"] = t_key
-                        st.query_params["tab"] = t_key
+                        st.session_state["_tr_last_qp_tab"] = t_key
+                        st.query_params["tr_tab"] = t_key
+                        if "tab" in st.query_params:
+                            del st.query_params["tab"]
                         st.rerun()
 
-    if st.query_params.get("tab") != active_tab:
-        st.query_params["tab"] = active_tab
+    if st.query_params.get("tr_tab") != active_tab:
+        st.query_params["tr_tab"] = active_tab
+    if "tab" in st.query_params:
+        del st.query_params["tab"]
 
     try:
         tasks = {

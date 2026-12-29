@@ -1131,9 +1131,21 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       tblLimit: 60,
     };
 
-    (function loadUi() {
+    function getStore() {
       try {
-        const raw = window.sessionStorage.getItem(STORE_KEY);
+        if (window.parent && window.parent !== window && window.parent.sessionStorage) {
+          return window.parent.sessionStorage;
+        }
+      } catch (_) {}
+      try { return window.sessionStorage; } catch (_) {}
+      return null;
+    }
+
+    (function loadUi() {
+      const store = getStore();
+      if (!store) return;
+      try {
+        const raw = store.getItem(STORE_KEY);
         if (!raw) return;
         const s = JSON.parse(raw);
         if (!s || typeof s !== "object") return;
@@ -1159,17 +1171,32 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (["ALL", "FW", "MID", "DEF"].includes(s.tblPos)) ui.tblPos = s.tblPos;
         if (typeof s.tblSort === "string") ui.tblSort = s.tblSort;
         if (typeof s.tblAsc === "boolean") ui.tblAsc = s.tblAsc;
+        if (Number.isFinite(Number(s.tblLimit)) && Number(s.tblLimit) >= 60) ui.tblLimit = Number(s.tblLimit);
+        if (s.pinnedId === null || Number.isFinite(Number(s.pinnedId))) ui.pinnedId = s.pinnedId === null ? null : Number(s.pinnedId);
+        if (
+          s.zoom && typeof s.zoom === "object" &&
+          Number.isFinite(Number(s.zoom.xMin)) && Number.isFinite(Number(s.zoom.xMax)) &&
+          Number.isFinite(Number(s.zoom.yMin)) && Number.isFinite(Number(s.zoom.yMax)) &&
+          Number(s.zoom.xMin) < Number(s.zoom.xMax) && Number(s.zoom.yMin) < Number(s.zoom.yMax)
+        ) {
+          ui.zoom = {
+            xMin: Number(s.zoom.xMin), xMax: Number(s.zoom.xMax),
+            yMin: Number(s.zoom.yMin), yMax: Number(s.zoom.yMax),
+          };
+        }
       } catch (_) {}
     })();
 
     function saveUi() {
+      const store = getStore();
+      if (!store) return;
       try {
-        window.sessionStorage.setItem(STORE_KEY, JSON.stringify({
+        store.setItem(STORE_KEY, JSON.stringify({
           tf: ui.tf, scope: ui.scope, origin: ui.origin, autoClean: ui.autoClean,
           minMins: ui.minMins, minAvg: ui.minAvg, scale: ui.scale, posGrp: ui.posGrp,
           club: ui.club, search: ui.search, onlyMyTeam: ui.onlyMyTeam, hlMyTeam: ui.hlMyTeam, focus: ui.focus, showMore: ui.showMore,
           selPpos: ui.selPpos, costMin: ui.costMin, costMax: ui.costMax, minOwn100k: ui.minOwn100k,
-          labelMode: ui.labelMode, tblPos: ui.tblPos, tblSort: ui.tblSort, tblAsc: ui.tblAsc,
+          labelMode: ui.labelMode, pinnedId: ui.pinnedId, zoom: ui.zoom, tblPos: ui.tblPos, tblSort: ui.tblSort, tblAsc: ui.tblAsc, tblLimit: ui.tblLimit,
         }));
       } catch (_) {}
     }
