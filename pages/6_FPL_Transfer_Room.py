@@ -41,6 +41,7 @@ from fpl_common import (
     load_shared_fpl_metadata,
     load_shared_fpl_players_df,
     render_data_health_banner,
+    run_parallel,
     shift_iso_labels_to_user_tz,
     PL_FOTMOB_IDS,
     PL_COLOR_OVERRIDES_EXT as PL_COLOR_OVERRIDES,
@@ -704,7 +705,7 @@ def build_sparkline_map(fine_df: pd.DataFrame, hourly_df: pd.DataFrame) -> dict[
 def build_players_payload(df: pd.DataFrame, spark_map: dict[int, list[list]]) -> list[dict]:
     _utz = get_user_tz()
     players = []
-    for _, r in df.iterrows():
+    for r in df.to_dict("records"):
         pid = _safe_int(r.get("id"))
         if pid <= 0:
             continue
@@ -3447,15 +3448,27 @@ def main() -> None:
         st.query_params["tab"] = active_tab
 
     try:
-        df_players = load_players_df()
-        teams_meta = load_team_meta()
-        spark_df = load_transfers_spark_df()
+        tasks = {
+            "df_players": load_players_df,
+            "teams_meta": load_team_meta,
+            "spark_df": load_transfers_spark_df,
+        }
         if active_tab == "activity":
-            th_df = load_transfers_history_df()
-            fine_df = load_transfers_fine_df()
+            tasks["th_df"] = load_transfers_history_df
+            tasks["fine_df"] = load_transfers_fine_df
+        elif active_tab == "history":
+            tasks["price_history"] = load_price_history
+        res = run_parallel(tasks, max_workers=4)
+        df_players = res["df_players"]
+        teams_meta = res["teams_meta"]
+        spark_df = res["spark_df"]
+        if active_tab == "activity":
+            th_df = res["th_df"]
+            fine_df = res["fine_df"]
         else:
             th_df = pd.DataFrame(columns=["ts", "id", "tin", "tout"])
             fine_df = spark_df
+        prefetched_price_history = res.get("price_history")
         spark_map = build_sparkline_map(spark_df, th_df)
         players_payload = build_players_payload(df_players, spark_map)
         render_data_health_banner(meta.get("scraped_at"), sla_minutes=45, label="FPL data", data_empty=df_players.empty)
@@ -3521,7 +3534,7 @@ def main() -> None:
             st.query_params["team_id"] = active_tid
         my_team_data, my_team_err = load_my_team(int(active_tid))
 
-    price_history_data = load_price_history() if active_tab == "history" else None
+    price_history_data = prefetched_price_history if active_tab == "history" else None
     if active_tab == "activity":
         _act_cached = build_activity_series(th_df, fine_df)
         _utz = get_user_tz()
@@ -3552,7 +3565,7 @@ def main() -> None:
         "price_history": price_history_data,
         "activity": activity_data,
     }
-    bundle_json = json.dumps(bundle, ensure_ascii=False, allow_nan=False).replace("</", "<\\/")
+    bundle_json = json.dumps(bundle, ensure_ascii=False, allow_nan=False, separators=(",", ":")).replace("</", "<\\/")
     html = HTML_TEMPLATE.replace("__BUNDLE_JSON__", bundle_json)
     if not active_tid or not my_team_err:
         html = inject_cookie_sync(html, {COOKIE_FPL_TEAM_ID: active_tid})

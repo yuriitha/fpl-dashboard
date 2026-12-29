@@ -6,7 +6,12 @@ import io
 import json
 import math
 import os
+import threading
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone, tzinfo
+from http.cookiejar import DefaultCookiePolicy
+from typing import Any, Callable
 from urllib.parse import unquote as _url_unquote
 from zoneinfo import ZoneInfo
 
@@ -14,6 +19,7 @@ KYIV_TZ = ZoneInfo("Europe/Kyiv")
 
 import pandas as pd
 import requests
+from requests.adapters import HTTPAdapter
 import streamlit as st
 
 COOKIE_FPL_TEAM_ID = "fpl_dash_team_id"
@@ -296,16 +302,61 @@ def api_headers(extra: dict[str, str] | None = None) -> dict[str, str]:
     return hdrs
 
 
+@st.cache_resource
+def _get_http_session() -> requests.Session:
+    sess = requests.Session()
+    sess.cookies.set_policy(DefaultCookiePolicy(allowed_domains=[]))
+    adapter = HTTPAdapter(pool_connections=16, pool_maxsize=32)
+    sess.mount("https://", adapter)
+    sess.mount("http://", adapter)
+    return sess
+
+
+def run_parallel(
+    tasks: dict[str, Callable[[], Any]],
+    max_workers: int = 4,
+) -> dict[str, Any]:
+    if not tasks:
+        return {}
+    if len(tasks) == 1:
+        k, fn = next(iter(tasks.items()))
+        return {k: fn()}
+    # Warm secrets, API constants, and HTTP session on the main thread
+    get_api_base()
+    get_api_key()
+    _get_http_session()
+    try:
+        from streamlit.runtime.scriptrunner import add_script_run_ctx, get_script_run_ctx
+        ctx = get_script_run_ctx()
+    except Exception:
+        add_script_run_ctx = None
+        ctx = None
+
+    def _wrap(fn: Callable[[], Any]) -> Callable[[], Any]:
+        def _runner() -> Any:
+            if ctx is not None and add_script_run_ctx is not None:
+                try:
+                    add_script_run_ctx(threading.current_thread(), ctx)
+                except Exception:
+                    pass
+            return fn()
+        return _runner
+
+    with ThreadPoolExecutor(max_workers=min(max_workers, len(tasks))) as pool:
+        futures = {k: pool.submit(_wrap(fn)) for k, fn in tasks.items()}
+        return {k: fut.result() for k, fut in futures.items()}
+
+
 def api_get(path_or_url: str, **kwargs) -> requests.Response:
     url = _resolve_api_url(path_or_url)
     hdrs = api_headers(kwargs.pop("headers", None))
-    return requests.get(url, headers=hdrs, **kwargs)
+    return _get_http_session().get(url, headers=hdrs, **kwargs)
 
 
 def api_head(path_or_url: str, **kwargs) -> requests.Response:
     url = _resolve_api_url(path_or_url)
     hdrs = api_headers(kwargs.pop("headers", None))
-    return requests.head(url, headers=hdrs, **kwargs)
+    return _get_http_session().head(url, headers=hdrs, **kwargs)
 
 
 def api_read_parquet(
@@ -314,7 +365,7 @@ def api_read_parquet(
     timeout: int = 25,
 ) -> pd.DataFrame:
     url = _resolve_api_url(path_or_url)
-    r = requests.get(url, headers=api_headers(), timeout=timeout)
+    r = _get_http_session().get(url, headers=api_headers(), timeout=timeout)
     r.raise_for_status()
     bio = io.BytesIO(r.content)
     if columns is not None:
@@ -473,7 +524,7 @@ def load_team_meta(extended_colors: bool = False) -> dict[str, dict]:
         if os.path.exists(p):
             try:
                 df_c = pd.read_csv(p)
-                for _, r in df_c.iterrows():
+                for r in df_c.to_dict("records"):
                     abbr = _safe_str(r.get("abbr")).upper()
                     if abbr in PL_FOTMOB_IDS:
                         fid = PL_FOTMOB_IDS[abbr]

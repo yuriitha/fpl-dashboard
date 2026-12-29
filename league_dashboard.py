@@ -1,4 +1,5 @@
 import gc
+import gzip
 import json
 import math
 import os
@@ -6,6 +7,7 @@ import re
 import time
 from datetime import datetime, timezone
 from urllib.parse import urlencode
+from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
@@ -71,8 +73,10 @@ from fpl_common import (
     api_read_parquet,
     format_ts_user,
     get_user_tz,
+    get_user_tz_name,
     inject_tz_cookie_sync,
     render_data_health_banner,
+    run_parallel,
     to_user_tz,
 )
 
@@ -131,7 +135,7 @@ def load_fotmob_team_ids(
             try:
                 df_c = pd.read_csv(p)
                 if "fotmob_id" in df_c.columns:
-                    for _, r in df_c.iterrows():
+                    for r in df_c.to_dict("records"):
                         raw_fid = r.get("fotmob_id")
                         if pd.isna(raw_fid) or str(raw_fid).strip() == "":
                             continue
@@ -161,8 +165,13 @@ def load_fotmob_team_ids(
     return by_name, by_code
 
 
-def apply_team_code_and_color_fallbacks(df: pd.DataFrame) -> pd.DataFrame:
-    team_dict = {}
+@st.cache_data(ttl=86400, max_entries=2)
+def _load_team_colors_maps(
+    colors_sig: tuple[str, int, int] = ("", 0, 0),
+) -> tuple[dict[str, str], dict[str, str], dict[str, str]]:
+    code_map: dict[str, str] = {}
+    light_map: dict[str, str] = {}
+    dark_map: dict[str, str] = {}
     base_dir = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
     for p in [
         os.path.join(base_dir, "team_colors.csv"),
@@ -173,21 +182,20 @@ def apply_team_code_and_color_fallbacks(df: pd.DataFrame) -> pd.DataFrame:
         if os.path.exists(p):
             try:
                 df_c = pd.read_csv(p)
-                for _, r in df_c.iterrows():
+                for r in df_c.to_dict("records"):
                     t_name = str(r["team_name"]).strip()
-                    team_dict[t_name] = {
-                        "abbr": str(r.get("abbr", t_name[:3])).strip().upper(),
-                        "color_light": str(r.get("color_light", r.get("color", "#64748b"))).strip(),
-                        "color_dark": str(r.get("color_dark", r.get("color", "#94a3b8"))).strip(),
-                    }
-                if team_dict:
+                    code_map[t_name] = str(r.get("abbr", t_name[:3])).strip().upper()
+                    light_map[t_name] = str(r.get("color_light", r.get("color", "#64748b"))).strip()
+                    dark_map[t_name] = str(r.get("color_dark", r.get("color", "#94a3b8"))).strip()
+                if code_map:
                     break
             except Exception:
                 pass
+    return code_map, light_map, dark_map
 
-    code_map = {t: info["abbr"] for t, info in team_dict.items()} if team_dict else {}
-    light_map = {t: info["color_light"] for t, info in team_dict.items()} if team_dict else {}
-    dark_map = {t: info["color_dark"] for t, info in team_dict.items()} if team_dict else {}
+
+def apply_team_code_and_color_fallbacks(df: pd.DataFrame) -> pd.DataFrame:
+    code_map, light_map, dark_map = _load_team_colors_maps(_team_colors_file_sig())
 
     h_code_new = df["home_team"].map(code_map)
     a_code_new = df["away_team"].map(code_map)
@@ -228,6 +236,32 @@ def _league_slug_from_div_key(div_key: str, league_name: str = "") -> str:
 
 
 def _fetch_league_strength_version(div_key: str, fixtures_endpoint: str):
+    slug = _league_slug_from_div_key(div_key)
+    try:
+        qs = urlencode({"div_key": div_key, "fixtures_endpoint": fixtures_endpoint, "slug": slug})
+        v_resp = api_get(f"{API_BASE}/team_strength_version?{qs}", timeout=4)
+        if v_resp.status_code == 200:
+            v_json = v_resp.json() or {}
+            ver = {
+                k: v_json.get(k)
+                for k in (
+                    "model_updated_at",
+                    "last_processed_date",
+                    "last_processed_match",
+                    "div_scraped",
+                    "ts_etag",
+                    "ts_lm",
+                    "ts_len",
+                    "fix_etag",
+                    "fix_lm",
+                    "fix_len",
+                )
+                if v_json.get(k) is not None
+            }
+            if ver:
+                return json.dumps(ver, sort_keys=True, ensure_ascii=False)
+    except Exception:
+        pass
     ver = {}
     try:
         meta_resp = api_get(f"{API_BASE}/team_strength_metadata", timeout=4)
@@ -240,7 +274,6 @@ def _fetch_league_strength_version(div_key: str, fixtures_endpoint: str):
             ver["div_scraped"] = div_data.get("last_scraped")
     except Exception:
         pass
-    slug = _league_slug_from_div_key(div_key)
     if slug:
         try:
             ts_resp = api_head(f"{API_BASE}/team_strength_model/{slug}", timeout=3)
@@ -354,15 +387,25 @@ def load_data(league_name: str, div_key: str, cache_ver: int = 3):
 
     last_update_str = ""
     try:
-        meta_resp = api_get(f"{API_BASE}/team_strength_metadata", timeout=3)
-        if meta_resp.status_code == 200:
-            meta_json = meta_resp.json()
-            div_data = meta_json.get("divisions", {}).get(div_key, {})
-            dt_raw = div_data.get("last_scraped") or meta_json.get("last_scraped_at") or meta_json.get("last_processed_date")
+        v_resp = api_get(f"{API_BASE}/team_strength_version?{urlencode({'div_key': div_key})}", timeout=3)
+        if v_resp.status_code == 200:
+            v_json = v_resp.json() or {}
+            dt_raw = v_json.get("div_scraped") or v_json.get("last_scraped_at") or v_json.get("last_processed_date")
             if dt_raw:
                 last_update_str = str(dt_raw)
     except Exception:
         pass
+    if not last_update_str:
+        try:
+            meta_resp = api_get(f"{API_BASE}/team_strength_metadata", timeout=3)
+            if meta_resp.status_code == 200:
+                meta_json = meta_resp.json()
+                div_data = meta_json.get("divisions", {}).get(div_key, {})
+                dt_raw = div_data.get("last_scraped") or meta_json.get("last_scraped_at") or meta_json.get("last_processed_date")
+                if dt_raw:
+                    last_update_str = str(dt_raw)
+        except Exception:
+            pass
 
     if not last_update_str and "match_date" in df.columns:
         played = df.dropna(subset=["match_result"])
@@ -464,6 +507,46 @@ def _extract_neutral_sc(df_src: pd.DataFrame | None, fallback: float = 0.75) -> 
     return round(math.sqrt(float(hs.loc[last_idx]) * float(as_.loc[last_idx])), 4)
 
 
+_WD_SHORT = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+_MON_SHORT = ("", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def _fast_iso_dates(dt_s: pd.Series) -> list[str]:
+    return [
+        f"{y:04d}-{m:02d}-{d:02d}"
+        for y, m, d in zip(dt_s.dt.year.tolist(), dt_s.dt.month.tolist(), dt_s.dt.day.tolist())
+    ]
+
+
+def _fast_iso_mins(dt_s: pd.Series) -> list[str]:
+    return [
+        f"{y:04d}-{m:02d}-{d:02d} {hh:02d}:{mm:02d}"
+        for y, m, d, hh, mm in zip(
+            dt_s.dt.year.tolist(),
+            dt_s.dt.month.tolist(),
+            dt_s.dt.day.tolist(),
+            dt_s.dt.hour.tolist(),
+            dt_s.dt.minute.tolist(),
+        )
+    ]
+
+
+def _fast_disp_pair(dt_s: pd.Series, pad_day: bool = True) -> tuple[list[str], list[str]]:
+    wds = dt_s.dt.dayofweek.tolist()
+    ds = dt_s.dt.day.tolist()
+    ms = dt_s.dt.month.tolist()
+    hhs = dt_s.dt.hour.tolist()
+    mms = dt_s.dt.minute.tolist()
+    wd_t, mon_t = _WD_SHORT, _MON_SHORT
+    if pad_day:
+        d_str = [f"{wd_t[w]}, {d:02d} {mon_t[m]} · {hh:02d}:{mm:02d}" for w, d, m, hh, mm in zip(wds, ds, ms, hhs, mms)]
+        d_short = [f"{d:02d} {mon_t[m]} · {hh:02d}:{mm:02d}" for d, m, hh, mm in zip(ds, ms, hhs, mms)]
+    else:
+        d_str = [f"{wd_t[w]}, {d} {mon_t[m]} · {hh:02d}:{mm:02d}" for w, d, m, hh, mm in zip(wds, ds, ms, hhs, mms)]
+        d_short = [f"{d} {mon_t[m]} · {hh:02d}:{mm:02d}" for d, m, hh, mm in zip(ds, ms, hhs, mms)]
+    return d_str, d_short
+
+
 def _build_season_archive(df_all: pd.DataFrame, current_season: str, df_hist_cal: pd.DataFrame | None, user_tz=None) -> dict:
     """Build compact per-season archives for historical seasons present in FotMob calendars."""
     if df_hist_cal is None or df_hist_cal.empty or df_all is None or df_all.empty:
@@ -471,74 +554,142 @@ def _build_season_archive(df_all: pd.DataFrame, current_season: str, df_hist_cal
     if "season" not in df_all.columns or "season" not in df_hist_cal.columns:
         return {}
 
-    def _rf(val, nd: int = 2, default=0.0):
-        return round(float(val), nd) if pd.notna(val) else default
+    def _round_list(df_src: pd.DataFrame, col: str, nd: int, default_val: float = 0.0) -> list[float]:
+        n = len(df_src)
+        if col not in df_src.columns:
+            return [default_val] * n
+        arr = np.round(pd.to_numeric(df_src[col], errors="coerce").to_numpy(dtype=float), nd)
+        if np.isnan(arr).any():
+            arr = np.where(np.isnan(arr), default_val, arr)
+        return arr.tolist()
 
-    all_seasons_asc = sorted(df_all["season"].dropna().astype(str).unique().tolist())
-    df_reg_all = (
-        df_all[~df_all["is_cross_tier"].fillna(False).astype(bool)]
-        if "is_cross_tier" in df_all.columns
-        else df_all
-    )
+    def _round_opt_list(df_src: pd.DataFrame, col: str, nd: int, fallbacks: list[float]) -> list[float]:
+        n = len(df_src)
+        if col not in df_src.columns:
+            return fallbacks
+        arr = np.round(pd.to_numeric(df_src[col], errors="coerce").to_numpy(dtype=float), nd)
+        if np.isnan(arr).any():
+            out = arr.tolist()
+            for i, v in enumerate(out):
+                if v != v:
+                    out[i] = fallbacks[i]
+            return out
+        return arr.tolist()
+
+    # Single-pass preparation across all seasons (avoids 16× PyArrow slicing and 71× dt.strftime)
+    _work_cols = [
+        c for c in (
+            "season", "match_date", "home_team", "away_team",
+            "home_team_code", "away_team_code", "is_cross_tier", "match_result",
+            "home_scaling", "away_scaling",
+            "home_xg", "away_xg", "home_xg_odds", "away_xg_odds",
+            "home_delta", "away_delta", "home_cs", "away_cs",
+            "home_rating_att", "home_rating_def", "away_rating_att", "away_rating_def",
+            "home_rating_att_post", "home_rating_def_post", "away_rating_att_post", "away_rating_def_post",
+        )
+        if c in df_all.columns
+    ]
+    df_work = df_all[_work_cols].copy()
+    df_work["_season_str"] = df_work["season"].astype(str)
+    df_work["match_dt"] = pd.to_datetime(df_work["match_date"], errors="coerce")
+    df_work = df_work.dropna(subset=["match_dt"]).reset_index(drop=True)
+    if df_work.empty:
+        return {}
+
+    try:
+        if df_work["match_dt"].dt.tz is None:
+            m_kyiv = df_work["match_dt"].dt.tz_localize("Europe/Kyiv", nonexistent="shift_forward", ambiguous="NaT")
+            m_utc = m_kyiv.dt.tz_convert("UTC")
+        else:
+            m_kyiv = df_work["match_dt"]
+            m_utc = m_kyiv.dt.tz_convert("UTC")
+        df_work["ts_utc"] = (m_utc.astype("int64") // 10**9).fillna(0).astype("int64")
+    except Exception:
+        m_kyiv = df_work["match_dt"]
+        df_work["ts_utc"] = (df_work["match_dt"].astype("int64") // 10**9).fillna(0).astype("int64")
+
+    if user_tz is not None:
+        try:
+            disp_dt = m_kyiv.dt.tz_convert(user_tz).fillna(df_work["match_dt"])
+        except Exception:
+            disp_dt = df_work["match_dt"]
+    else:
+        disp_dt = df_work["match_dt"]
+    df_work["_iso_min"] = _fast_iso_mins(disp_dt)
+
+    has_ct = "is_cross_tier" in df_work.columns
+    if has_ct:
+        df_work["_is_ct"] = df_work["is_cross_tier"].fillna(False).astype(bool)
+    else:
+        df_work["_is_ct"] = False
+
+    df_by_season: dict[str, pd.DataFrame] = {
+        str(k): grp for k, grp in df_work.groupby("_season_str", sort=False)
+    }
+    all_seasons_asc = sorted(df_by_season.keys())
     season_teams_map: dict[str, set[str]] = {}
-    for s_val, grp in df_reg_all.groupby(df_reg_all["season"].astype(str)):
-        codes = set(grp["home_team_code"].dropna().astype(str)) | set(grp["away_team_code"].dropna().astype(str))
-        season_teams_map[str(s_val)] = codes
+    for s_val, grp in df_by_season.items():
+        reg = grp[~grp["_is_ct"]] if has_ct else grp
+        codes = {str(x).strip() for x in reg["home_team_code"].dropna().tolist()} | {
+            str(x).strip() for x in reg["away_team_code"].dropna().tolist()
+        }
+        codes.discard("")
+        season_teams_map[s_val] = codes
+
+    cal_work = df_hist_cal.copy()
+    cal_work["_season_str"] = cal_work["season"].astype(str)
+    ko_utc = pd.to_datetime(cal_work["kickoff_time"], errors="coerce", utc=True)
+    cal_work["_ko_ts"] = np.where(ko_utc.notna(), ko_utc.astype("int64") // 10**9, 0)
+    cal_by_season: dict[str, pd.DataFrame] = {
+        str(k): grp for k, grp in cal_work.groupby("_season_str", sort=False)
+    }
 
     cur_s = str(current_season or "")
-    cal_seasons = sorted(df_hist_cal["season"].dropna().astype(str).unique().tolist(), reverse=True)
+    cal_seasons = sorted(cal_by_season.keys(), reverse=True)
     archive: dict[str, dict] = {}
 
     for s in cal_seasons:
         if s == cur_s or s not in season_teams_map:
             continue
-        df_s = df_all[df_all["season"].astype(str) == s].copy()
-        if df_s.empty:
+        df_s = df_by_season.get(s)
+        cal_s = cal_by_season.get(s)
+        if df_s is None or df_s.empty or cal_s is None or cal_s.empty:
             continue
-        df_s["match_dt"] = pd.to_datetime(df_s["match_date"], errors="coerce")
-        df_s = df_s.dropna(subset=["match_dt"]).sort_values(["match_dt", "home_team", "away_team"]).reset_index(drop=True)
-        if df_s.empty:
-            continue
+        df_s = df_s.sort_values(["match_dt", "home_team", "away_team"])
+        n_df = len(df_s)
 
-        # Convert naive match_dt (Kyiv time) to UTC epoch seconds for accurate tie-breaking on 2-legged play-offs
-        try:
-            if df_s["match_dt"].dt.tz is None:
-                m_utc = df_s["match_dt"].dt.tz_localize("Europe/Kyiv", nonexistent="shift_forward", ambiguous="NaT").dt.tz_convert("UTC")
-            else:
-                m_utc = df_s["match_dt"].dt.tz_convert("UTC")
-            df_s["ts_utc"] = (m_utc.astype("int64") // 10**9).fillna(0).astype(int)
-        except Exception:
-            df_s["ts_utc"] = (df_s["match_dt"].astype("int64") // 10**9).fillna(0).astype(int)
+        hc_arr = [str(x).strip() if x is not None else "" for x in df_s["home_team_code"].tolist()]
+        ac_arr = [str(x).strip() if x is not None else "" for x in df_s["away_team_code"].tolist()]
+        ts_arr = df_s["ts_utc"].tolist()
+        dt_arr = df_s["match_dt"].tolist()
+        is_ct_arr = df_s["_is_ct"].tolist()
+        iso_min_arr = df_s["_iso_min"].tolist()
 
-        cal_s = df_hist_cal[df_hist_cal["season"].astype(str) == s].copy().reset_index(drop=True)
-        if cal_s.empty:
-            continue
-        ko_utc = pd.to_datetime(cal_s["kickoff_time"], errors="coerce", utc=True)
-        cal_s["ko_ts"] = np.where(ko_utc.notna(), ko_utc.astype("int64") // 10**9, 0)
-
-        # Build greedy minimum-time-difference assignment between df_s and cal_s
         pair_to_df: dict[tuple[str, str], list[int]] = {}
-        df_rows = df_s.to_dict("records")
-        for idx, r in enumerate(df_rows):
-            hc = str(r.get("home_team_code", "")).strip()
-            ac = str(r.get("away_team_code", "")).strip()
+        for idx, (hc, ac) in enumerate(zip(hc_arr, ac_arr)):
             pair_to_df.setdefault((hc, ac), []).append(idx)
 
-        cal_rows = cal_s.to_dict("records")
+        c_hc_arr = [str(x).strip() if x is not None else "" for x in cal_s["team_h_code"].tolist()]
+        c_ac_arr = [str(x).strip() if x is not None else "" for x in cal_s["team_a_code"].tolist()]
+        c_ko_arr = cal_s["_ko_ts"].tolist()
+        c_ev_arr = [str(x).strip() if x is not None else "" for x in cal_s["event"].tolist()]
+        c_rl_arr = (
+            [str(x).strip() if (x is not None and pd.notna(x)) else "" for x in cal_s["round_label"].tolist()]
+            if "round_label" in cal_s.columns
+            else [""] * len(cal_s)
+        )
+
         candidates = []
-        for c_idx, cr in enumerate(cal_rows):
-            hc = str(cr.get("team_h_code", "")).strip()
-            ac = str(cr.get("team_a_code", "")).strip()
-            kts = int(cr.get("ko_ts", 0) or 0)
-            for d_idx in pair_to_df.get((hc, ac), []):
-                dts = int(df_rows[d_idx]["ts_utc"])
-                candidates.append((abs(kts - dts), c_idx, d_idx))
+        for c_idx, (hc, ac, kts_raw) in enumerate(zip(c_hc_arr, c_ac_arr, c_ko_arr)):
+            kts = int(kts_raw or 0)
+            for d_idx in pair_to_df.get((hc, ac), ()):
+                candidates.append((abs(kts - ts_arr[d_idx]), c_idx, d_idx))
         candidates.sort(key=lambda x: x[0])
 
         used_cal: set[int] = set()
         used_df: set[int] = set()
         df_to_cal: dict[int, int] = {}
-        for diff, c_idx, d_idx in candidates:
+        for _, c_idx, d_idx in candidates:
             if c_idx in used_cal or d_idx in used_df:
                 continue
             used_cal.add(c_idx)
@@ -547,51 +698,54 @@ def _build_season_archive(df_all: pd.DataFrame, current_season: str, df_hist_cal
 
         # Pass 2: fallback for neutral-venue finals / swapped home-away within 3 days
         swap_candidates = []
-        for c_idx, cr in enumerate(cal_rows):
+        for c_idx, (hc, ac, kts_raw) in enumerate(zip(c_hc_arr, c_ac_arr, c_ko_arr)):
             if c_idx in used_cal:
                 continue
-            hc = str(cr.get("team_h_code", "")).strip()
-            ac = str(cr.get("team_a_code", "")).strip()
-            kts = int(cr.get("ko_ts", 0) or 0)
-            for d_idx in pair_to_df.get((ac, hc), []):
+            kts = int(kts_raw or 0)
+            for d_idx in pair_to_df.get((ac, hc), ()):
                 if d_idx in used_df:
                     continue
-                diff = abs(kts - int(df_rows[d_idx]["ts_utc"]))
+                diff = abs(kts - ts_arr[d_idx])
                 if diff <= 3 * 86400:
                     swap_candidates.append((diff, c_idx, d_idx))
         swap_candidates.sort(key=lambda x: x[0])
-        for diff, c_idx, d_idx in swap_candidates:
+        for _, c_idx, d_idx in swap_candidates:
             if c_idx in used_cal or d_idx in used_df:
                 continue
             used_cal.add(c_idx)
             used_df.add(d_idx)
             df_to_cal[d_idx] = c_idx
 
-        if len(df_to_cal) / max(len(df_rows), 1) < 0.80:
+        if len(df_to_cal) / max(n_df, 1) < 0.80:
             continue
 
         # Season-opening post-preseason pre-match ratings per regular-season team (before GW 1)
         s_team_set = season_teams_map[s]
+        h_att_pre = pd.to_numeric(df_s["home_rating_att"], errors="coerce").to_numpy(dtype=float) if "home_rating_att" in df_s.columns else np.full(n_df, np.nan)
+        h_def_pre = pd.to_numeric(df_s["home_rating_def"], errors="coerce").to_numpy(dtype=float) if "home_rating_def" in df_s.columns else np.full(n_df, np.nan)
+        a_att_pre = pd.to_numeric(df_s["away_rating_att"], errors="coerce").to_numpy(dtype=float) if "away_rating_att" in df_s.columns else np.full(n_df, np.nan)
+        a_def_pre = pd.to_numeric(df_s["away_rating_def"], errors="coerce").to_numpy(dtype=float) if "away_rating_def" in df_s.columns else np.full(n_df, np.nan)
+
         start_ratings: dict[str, list[float]] = {}
-        for r in df_rows:
-            if bool(r.get("is_cross_tier", False)):
+        for d_idx in range(n_df):
+            if is_ct_arr[d_idx]:
                 continue
-            hc = str(r.get("home_team_code", "")).strip()
-            ac = str(r.get("away_team_code", "")).strip()
-            if hc and hc in s_team_set and hc not in start_ratings and pd.notna(r.get("home_rating_att")) and pd.notna(r.get("home_rating_def")):
-                ha = float(r["home_rating_att"])
-                hd = float(r["home_rating_def"])
-                start_ratings[hc] = [round(ha, 3), round(hd, 3), round(ha - hd, 3)]
-            if ac and ac in s_team_set and ac not in start_ratings and pd.notna(r.get("away_rating_att")) and pd.notna(r.get("away_rating_def")):
-                aa = float(r["away_rating_att"])
-                ad = float(r["away_rating_def"])
-                start_ratings[ac] = [round(aa, 3), round(ad, 3), round(aa - ad, 3)]
+            hc = hc_arr[d_idx]
+            ac = ac_arr[d_idx]
+            if hc and hc in s_team_set and hc not in start_ratings:
+                ha, hd = h_att_pre[d_idx], h_def_pre[d_idx]
+                if ha == ha and hd == hd:
+                    start_ratings[hc] = [round(float(ha), 3), round(float(hd), 3), round(float(ha - hd), 3)]
+            if ac and ac in s_team_set and ac not in start_ratings:
+                aa, ad = a_att_pre[d_idx], a_def_pre[d_idx]
+                if aa == aa and ad == ad:
+                    start_ratings[ac] = [round(float(aa), 3), round(float(ad), 3), round(float(aa - ad), 3)]
 
         # Latest regular-season match date (used to route unmatched post-season play-offs into "PO")
         max_reg_dt = None
         for d_idx, c_idx in df_to_cal.items():
-            if str(cal_rows[c_idx].get("event", "")).strip().isdigit():
-                dt_v = df_rows[d_idx]["match_dt"]
+            if c_ev_arr[c_idx].isdigit():
+                dt_v = dt_arr[d_idx]
                 if max_reg_dt is None or dt_v > max_reg_dt:
                     max_reg_dt = dt_v
 
@@ -601,62 +755,74 @@ def _build_season_archive(df_all: pd.DataFrame, current_season: str, df_hist_cal
         s_codes = sorted(s_team_set)
         promoted = sorted([c for c in s_codes if prev_s_codes and c not in prev_s_codes]) if prev_s_codes else s_codes
 
+        # Vectorized numeric column extraction (eliminates 72,960 _rf() calls)
+        h_xg_arr = _round_list(df_s, "home_xg", 2)
+        a_xg_arr = _round_list(df_s, "away_xg", 2)
+        h_xgo_arr = _round_list(df_s, "home_xg_odds", 2)
+        a_xgo_arr = _round_list(df_s, "away_xg_odds", 2)
+        h_d_arr = _round_list(df_s, "home_delta", 2)
+        a_d_arr = _round_list(df_s, "away_delta", 2)
+        h_cs_arr = _round_list(df_s, "home_cs", 1)
+        a_cs_arr = _round_list(df_s, "away_cs", 1)
+        h_att_fb = [start_ratings.get(c, [1.3, 1.3, 0.0])[0] for c in hc_arr]
+        h_def_fb = [start_ratings.get(c, [1.3, 1.3, 0.0])[1] for c in hc_arr]
+        a_att_fb = [start_ratings.get(c, [1.3, 1.3, 0.0])[0] for c in ac_arr]
+        a_def_fb = [start_ratings.get(c, [1.3, 1.3, 0.0])[1] for c in ac_arr]
+        h_ap_arr = _round_opt_list(df_s, "home_rating_att_post", 3, h_att_fb)
+        h_dp_arr = _round_opt_list(df_s, "home_rating_def_post", 3, h_def_fb)
+        a_ap_arr = _round_opt_list(df_s, "away_rating_att_post", 3, a_att_fb)
+        a_dp_arr = _round_opt_list(df_s, "away_rating_def_post", 3, a_def_fb)
+        res_arr = df_s["match_result"].tolist() if "match_result" in df_s.columns else [""] * n_df
+
         gws_seen: set[str] = set()
         compact_matches = []
-        for d_idx, r in enumerate(df_rows):
-            if d_idx in df_to_cal:
-                cr = cal_rows[df_to_cal[d_idx]]
-                ev = str(cr.get("event", "")).strip()
+        for d_idx in range(n_df):
+            c_idx = df_to_cal.get(d_idx)
+            if c_idx is not None:
+                ev = c_ev_arr[c_idx]
                 if not ev:
                     continue
-                r_lbl = str(cr.get("round_label", "") or "").strip()
+                r_lbl = c_rl_arr[c_idx]
                 if ev != "PO" and r_lbl == f"GW {ev}":
                     r_lbl = ""
-            elif bool(r.get("is_cross_tier", False)) or (max_reg_dt is not None and r["match_dt"] > max_reg_dt):
+            elif is_ct_arr[d_idx] or (max_reg_dt is not None and dt_arr[d_idx] > max_reg_dt):
                 ev = "PO"
                 r_lbl = "Play-off"
             else:
                 continue
             gws_seen.add(ev)
 
-            dt = to_user_tz(r["match_dt"], user_tz=user_tz) if user_tz is not None else r["match_dt"]
-            if dt is None or pd.isna(dt):
-                dt = r["match_dt"]
-            date_str = f"{dt.strftime('%a')}, {dt.day} {dt.strftime('%b')} · {dt.strftime('%H:%M')}"
-            date_short = f"{dt.day} {dt.strftime('%b')} · {dt.strftime('%H:%M')}"
-            iso_date = dt.strftime("%Y-%m-%d")
-            hc = str(r.get("home_team_code", "")).strip()
-            ac = str(r.get("away_team_code", "")).strip()
-            score = str(r.get("match_result", "") or "").strip()
-            if score:
+            raw_res = res_arr[d_idx]
+            score = str(raw_res).strip() if (raw_res is not None and raw_res == raw_res) else ""
+            if score and (" After " in score or " Awarded" in score):
                 score = (
                     score.replace(" After Extra Time", " AET")
                     .replace(" After Penalties", " PEN")
                     .replace(" Awarded", " AWD")
                 )
 
-            compact_matches.append([
+            row_arr = [
                 ev,
-                date_str,
-                date_short,
-                iso_date,
-                hc,
-                ac,
+                iso_min_arr[d_idx],
+                hc_arr[d_idx],
+                ac_arr[d_idx],
                 score,
-                _rf(r.get("home_xg"), 2),
-                _rf(r.get("away_xg"), 2),
-                _rf(r.get("home_xg_odds"), 2),
-                _rf(r.get("away_xg_odds"), 2),
-                _rf(r.get("home_delta"), 2),
-                _rf(r.get("away_delta"), 2),
-                _rf(r.get("home_cs"), 1),
-                _rf(r.get("away_cs"), 1),
-                _rf(r.get("home_rating_att_post"), 3, start_ratings.get(hc, [1.3, 1.3, 0.0])[0]),
-                _rf(r.get("home_rating_def_post"), 3, start_ratings.get(hc, [1.3, 1.3, 0.0])[1]),
-                _rf(r.get("away_rating_att_post"), 3, start_ratings.get(ac, [1.3, 1.3, 0.0])[0]),
-                _rf(r.get("away_rating_def_post"), 3, start_ratings.get(ac, [1.3, 1.3, 0.0])[1]),
-                r_lbl,
-            ])
+                h_xg_arr[d_idx],
+                a_xg_arr[d_idx],
+                h_xgo_arr[d_idx],
+                a_xgo_arr[d_idx],
+                h_d_arr[d_idx],
+                a_d_arr[d_idx],
+                h_cs_arr[d_idx],
+                a_cs_arr[d_idx],
+                h_ap_arr[d_idx],
+                h_dp_arr[d_idx],
+                a_ap_arr[d_idx],
+                a_dp_arr[d_idx],
+            ]
+            if r_lbl:
+                row_arr.append(r_lbl)
+            compact_matches.append(row_arr)
 
         if not compact_matches:
             continue
@@ -664,18 +830,14 @@ def _build_season_archive(df_all: pd.DataFrame, current_season: str, df_hist_cal
         num_gws = sorted([g for g in gws_seen if g.isdigit()], key=int)
         gws_ordered = num_gws + (["PO"] if "PO" in gws_seen else [])
 
-        df_s_reg = (
-            df_s[~df_s["is_cross_tier"].fillna(False).astype(bool)]
-            if "is_cross_tier" in df_s.columns
-            else df_s
-        )
+        df_s_reg = df_s[~df_s["_is_ct"]] if has_ct else df_s
         neutral_sc = _extract_neutral_sc(df_s_reg, fallback=0.75)
 
         archive[s] = {
             "teams": s_codes,
             "gws": gws_ordered,
             "start": start_ratings,
-            "start_date": df_rows[0]["match_dt"].strftime("%Y-%m-%d"),
+            "start_date": dt_arr[0].strftime("%Y-%m-%d"),
             "promoted": promoted,
             "neutral_sc": neutral_sc,
             "m": compact_matches,
@@ -777,20 +939,41 @@ def build_bundle(
     code_to_name = {}
     code_color_light = {}
     code_color_dark = {}
-    for _, r in curr_season_df.iterrows():
-        hc, ac = r.get("home_team_code"), r.get("away_team_code")
+    tid_to_code_map: dict[str, str] = {}
+    _has_h_id = "home_team_id" in curr_season_df.columns
+    _has_a_id = "away_team_id" in curr_season_df.columns
+    _h_ids = curr_season_df["home_team_id"].tolist() if _has_h_id else [None] * len(curr_season_df)
+    _a_ids = curr_season_df["away_team_id"].tolist() if _has_a_id else [None] * len(curr_season_df)
+    for hc, ac, hname, aname, hcl, hcd, acl, acd, hid, aid in zip(
+        curr_season_df["home_team_code"].tolist() if "home_team_code" in curr_season_df.columns else [None] * len(curr_season_df),
+        curr_season_df["away_team_code"].tolist() if "away_team_code" in curr_season_df.columns else [None] * len(curr_season_df),
+        curr_season_df["home_team"].tolist() if "home_team" in curr_season_df.columns else [None] * len(curr_season_df),
+        curr_season_df["away_team"].tolist() if "away_team" in curr_season_df.columns else [None] * len(curr_season_df),
+        curr_season_df["home_color_light"].tolist() if "home_color_light" in curr_season_df.columns else [None] * len(curr_season_df),
+        curr_season_df["home_color_dark"].tolist() if "home_color_dark" in curr_season_df.columns else [None] * len(curr_season_df),
+        curr_season_df["away_color_light"].tolist() if "away_color_light" in curr_season_df.columns else [None] * len(curr_season_df),
+        curr_season_df["away_color_dark"].tolist() if "away_color_dark" in curr_season_df.columns else [None] * len(curr_season_df),
+        _h_ids,
+        _a_ids,
+    ):
         if pd.notna(hc):
-            code_to_name[str(hc)] = str(r.get("home_team", hc))
-            if pd.notna(r.get("home_color_light")):
-                code_color_light[str(hc)] = str(r["home_color_light"])
-            if pd.notna(r.get("home_color_dark")):
-                code_color_dark[str(hc)] = str(r["home_color_dark"])
+            hc_s = str(hc)
+            code_to_name[hc_s] = str(hname) if pd.notna(hname) else hc_s
+            if pd.notna(hcl):
+                code_color_light[hc_s] = str(hcl)
+            if pd.notna(hcd):
+                code_color_dark[hc_s] = str(hcd)
+            if pd.notna(hid):
+                tid_to_code_map[str(hid).strip()] = hc_s.strip()
         if pd.notna(ac):
-            code_to_name[str(ac)] = str(r.get("away_team", ac))
-            if pd.notna(r.get("away_color_light")):
-                code_color_light[str(ac)] = str(r["away_color_light"])
-            if pd.notna(r.get("away_color_dark")):
-                code_color_dark[str(ac)] = str(r["away_color_dark"])
+            ac_s = str(ac)
+            code_to_name[ac_s] = str(aname) if pd.notna(aname) else ac_s
+            if pd.notna(acl):
+                code_color_light[ac_s] = str(acl)
+            if pd.notna(acd):
+                code_color_dark[ac_s] = str(acd)
+            if pd.notna(aid):
+                tid_to_code_map[str(aid).strip()] = ac_s.strip()
 
     df_played = df_pl.dropna(subset=["match_result"]).sort_values("match_date")
     df_unplayed = df_pl[df_pl["match_result"].isna()].sort_values("match_date")
@@ -910,15 +1093,9 @@ def build_bundle(
             if not snap_lg.empty:
                 latest_snap_dt = snap_lg["ts"].max()
                 # Map team_id / team_name -> team_code for current league teams
-                tid_to_code_d: dict[str, str] = {}
                 tname_to_code_d: dict[str, str] = {v: k for k, v in code_to_name.items()}
-                for _, r_m in curr_season_df.iterrows():
-                    if pd.notna(r_m.get("home_team_id")) and pd.notna(r_m.get("home_team_code")):
-                        tid_to_code_d[str(r_m["home_team_id"]).strip()] = str(r_m["home_team_code"]).strip()
-                    if pd.notna(r_m.get("away_team_id")) and pd.notna(r_m.get("away_team_code")):
-                        tid_to_code_d[str(r_m["away_team_id"]).strip()] = str(r_m["away_team_code"]).strip()
                 snap_lg["code"] = [
-                    tid_to_code_d.get(str(tid).strip()) or tname_to_code_d.get(str(tn).strip())
+                    tid_to_code_map.get(str(tid).strip()) or tname_to_code_d.get(str(tn).strip())
                     for tid, tn in zip(
                         snap_lg.get("team_id", pd.Series("", index=snap_lg.index)),
                         snap_lg.get("team_name", pd.Series("", index=snap_lg.index)),
@@ -926,13 +1103,13 @@ def build_bundle(
                 ]
                 snap_lg = snap_lg[snap_lg["code"].isin(current_codes)].copy()
                 if not snap_lg.empty:
-                    snap_lg["d_str"] = snap_lg["ts"].dt.strftime("%Y-%m-%d")
+                    snap_lg["d_str"] = _fast_iso_dates(snap_lg["ts"])
                     snap_daily = snap_lg.drop_duplicates(subset=["code", "d_str"], keep="last")
                     # Exclude dates where a team actually played a match (closing post-match rating takes priority)
                     played_pairs = set(
                         zip(
-                            all_played_team_rows["code"].astype(str),
-                            all_played_team_rows["match_date"].dt.strftime("%Y-%m-%d"),
+                            all_played_team_rows["code"].astype(str).tolist(),
+                            _fast_iso_dates(all_played_team_rows["match_date"]),
                         )
                     )
                     keep_mask = [
@@ -1018,12 +1195,18 @@ def build_bundle(
         round_label = ""
         if pd.notna(gw_val) and pd.notna(orig_gw_val) and int(orig_gw_val) != int(gw_val):
             round_label = f"GW {int(orig_gw_val)}"
-        _md_disp = to_user_tz(r["match_date"], user_tz=_utz)
-        if _md_disp is None or pd.isna(_md_disp):
-            _md_disp = r["match_date"]
+        if "_date_str" in r and "_date_short" in r:
+            date_str_v = r["_date_str"]
+            date_short_v = r["_date_short"]
+        else:
+            _md_disp = to_user_tz(r["match_date"], user_tz=_utz)
+            if _md_disp is None or pd.isna(_md_disp):
+                _md_disp = r["match_date"]
+            date_str_v = _md_disp.strftime("%a, %d %b · %H:%M")
+            date_short_v = _md_disp.strftime("%d %b · %H:%M")
         return {
-            "date_str": _md_disp.strftime("%a, %d %b · %H:%M"),
-            "date_short": _md_disp.strftime("%d %b · %H:%M"),
+            "date_str": date_str_v,
+            "date_short": date_short_v,
             "home": str(r["home_team"]),
             "away": str(r["away_team"]),
             "home_code": str(r["home_team_code"]),
@@ -1070,14 +1253,18 @@ def build_bundle(
         has_orig_col = "orig_event" in hist_cur.columns
         hc_ko = pd.to_datetime(hist_cur["kickoff_time"], errors="coerce", utc=True) if "kickoff_time" in hist_cur.columns else pd.Series(pd.NaT, index=hist_cur.index)
         hc_ts = np.where(hc_ko.notna(), hc_ko.astype("int64") // 10**9, 0)
-        for (_, hr), kts in zip(hist_cur.iterrows(), hc_ts):
-            ev_s = str(hr.get("event", "")).strip()
-            hc = str(hr.get("team_h_code", "")).strip()
-            ac = str(hr.get("team_a_code", "")).strip()
+        _hc_ev = hist_cur["event"].tolist() if "event" in hist_cur.columns else [""] * len(hist_cur)
+        _hc_h = hist_cur["team_h_code"].tolist() if "team_h_code" in hist_cur.columns else [""] * len(hist_cur)
+        _hc_a = hist_cur["team_a_code"].tolist() if "team_a_code" in hist_cur.columns else [""] * len(hist_cur)
+        _hc_orig = hist_cur["orig_event"].tolist() if has_orig_col else [None] * len(hist_cur)
+        for ev_raw, hc_raw, ac_raw, orig_raw, kts in zip(_hc_ev, _hc_h, _hc_a, _hc_orig, hc_ts):
+            ev_s = str(ev_raw).strip()
+            hc = str(hc_raw).strip()
+            ac = str(ac_raw).strip()
             if ev_s.isdigit() and hc and ac:
                 orig_v: int | None = None
                 if has_orig_col:
-                    orig_s = str(hr.get("orig_event", "")).strip()
+                    orig_s = str(orig_raw).strip()
                     if orig_s.isdigit():
                         orig_v = int(orig_s)
                 cal_entries.append((hc, ac, int(kts), int(ev_s), orig_v))
@@ -1085,19 +1272,23 @@ def build_bundle(
         has_orig_col = "orig_event" in df_fix.columns
         fx_ko = pd.to_datetime(df_fix["kickoff_time"], errors="coerce", utc=True) if "kickoff_time" in df_fix.columns else pd.Series(pd.NaT, index=df_fix.index)
         fx_ts = np.where(fx_ko.notna(), fx_ko.astype("int64") // 10**9, 0)
-        for (_, fr), kts in zip(df_fix.iterrows(), fx_ts):
-            if pd.notna(fr.get("event")) and pd.notna(fr.get("team_h_short")) and pd.notna(fr.get("team_a_short")):
+        _fx_ev = df_fix["event"].tolist()
+        _fx_h = df_fix["team_h_short"].tolist() if "team_h_short" in df_fix.columns else [None] * len(df_fix)
+        _fx_a = df_fix["team_a_short"].tolist() if "team_a_short" in df_fix.columns else [None] * len(df_fix)
+        _fx_orig = df_fix["orig_event"].tolist() if has_orig_col else [None] * len(df_fix)
+        for ev_raw, hc_raw, ac_raw, orig_raw, kts in zip(_fx_ev, _fx_h, _fx_a, _fx_orig, fx_ts):
+            if pd.notna(ev_raw) and pd.notna(hc_raw) and pd.notna(ac_raw):
                 orig_v = None
-                if has_orig_col and pd.notna(fr.get("orig_event")):
+                if has_orig_col and pd.notna(orig_raw):
                     try:
-                        orig_v = int(float(fr["orig_event"]))
+                        orig_v = int(float(orig_raw))
                     except (TypeError, ValueError):
                         orig_v = None
                 cal_entries.append((
-                    str(fr["team_h_short"]).strip(),
-                    str(fr["team_a_short"]).strip(),
+                    str(hc_raw).strip(),
+                    str(ac_raw).strip(),
                     int(kts),
-                    int(fr["event"]),
+                    int(ev_raw),
                     orig_v,
                 ))
 
@@ -1187,38 +1378,65 @@ def build_bundle(
         .dropna(subset=["code", "att", "def"])
         .sort_values("match_date")
     )
+    def _add_disp_date_cols(df_in: pd.DataFrame) -> pd.DataFrame:
+        if df_in.empty:
+            return df_in
+        md = pd.to_datetime(df_in["match_date"], errors="coerce")
+        try:
+            if md.dt.tz is None:
+                disp = md.dt.tz_localize("Europe/Kyiv", nonexistent="shift_forward", ambiguous="NaT").dt.tz_convert(_utz)
+            else:
+                disp = md.dt.tz_convert(_utz)
+            disp = disp.fillna(md)
+        except Exception:
+            disp = md
+        out_df = df_in.copy()
+        out_df["_date_str"], out_df["_date_short"] = _fast_disp_pair(disp, pad_day=True)
+        return out_df
+
+    curr_rows_gw = _add_disp_date_cols(curr_rows_gw)
     season_start_ratings = {
-        str(c): (float(r["att"]), float(r["def"]))
-        for c, r in start_df.groupby("code").first().iterrows()
+        str(r.Index): (float(r.att), float(r.def_))
+        for r in start_df.groupby("code").first()[["att", "def"]].rename(columns={"def": "def_"}).itertuples()
     }
 
     gw_list = sorted(curr_rows_gw["gw"].unique().tolist())
+    gw_groups = {int(g): grp for g, grp in curr_rows_gw.groupby("gw", sort=False)}
+    cs_by_gw: dict[int, list[tuple[str, float, float]]] = {}
+    if not cs_team_played.empty:
+        for g, grp_cs in cs_team_played.groupby("gw", sort=False):
+            cs_by_gw[int(g)] = list(
+                zip(
+                    grp_cs["code"].astype(str).tolist(),
+                    grp_cs["att"].to_numpy(dtype=float).tolist(),
+                    grp_cs["def"].to_numpy(dtype=float).tolist(),
+                )
+            )
+    running_r: dict[str, tuple[float, float]] = dict(season_start_ratings)
     gw_matches = {}
     gw_ratings = {}
     unplayed_gws = []
     team_base_map = {t["code"]: t for t in teams}
 
     for gw in gw_list:
-        g_df = curr_rows_gw[curr_rows_gw["gw"] == gw].sort_values(["match_date", "home_team", "away_team"])
-        gw_matches[str(gw)] = [format_match_row(r) for _, r in g_df.iterrows()]
+        gw_int = int(gw)
+        g_df = gw_groups[gw_int].sort_values(["match_date", "home_team", "away_team"])
+        gw_matches[str(gw)] = [format_match_row(r) for r in g_df.to_dict("records")]
         played_g = g_df.dropna(subset=["match_result"])
         unplayed_g = g_df[g_df["match_result"].isna()]
         if not unplayed_g.empty:
-            unplayed_gws.append(int(gw))
+            unplayed_gws.append(gw_int)
 
         if not played_g.empty:
             as_of_dt = played_g["match_date"].max()
-            sub_p = cs_team_played[cs_team_played["gw"] <= gw].groupby("code").last()
+            for c_s, a_v, d_v in cs_by_gw.get(gw_int, ()):
+                running_r[c_s] = (a_v, d_v)
             snap_teams = []
             for t_code in current_codes:
                 base_t = team_base_map.get(str(t_code))
                 if not base_t:
                     continue
-                if str(t_code) in sub_p.index:
-                    row_p = sub_p.loc[str(t_code)]
-                    att_f, def_f = float(row_p["att"]), float(row_p["def"])
-                else:
-                    att_f, def_f = season_start_ratings.get(str(t_code), (base_t["att"], base_t["def"]))
+                att_f, def_f = running_r.get(str(t_code), (base_t["att"], base_t["def"]))
                 entry = {
                     "code": base_t["code"],
                     "name": base_t["name"],
@@ -1278,8 +1496,8 @@ def build_bundle(
         ].copy()
         if not df_ct_curr.empty:
             df_ct_curr["match_date"] = pd.to_datetime(df_ct_curr["match_date"])
-            df_ct_curr = df_ct_curr.sort_values(["match_date", "home_team", "away_team"])
-            po_rows = [dict(format_match_row(r), round_label="Play-off") for _, r in df_ct_curr.iterrows()]
+            df_ct_curr = _add_disp_date_cols(df_ct_curr.sort_values(["match_date", "home_team", "away_team"]))
+            po_rows = [dict(format_match_row(r), round_label="Play-off") for r in df_ct_curr.to_dict("records")]
             gw_matches["PO"] = po_rows
             last_reg_key = str(max(gw_list)) if gw_list else None
             last_teams_snap = (
@@ -1339,7 +1557,7 @@ def build_bundle(
             sum_cs = {t["code"]: 0.0 for t in teams}
             cnt_fx = {t["code"]: 0 for t in teams}
 
-            for _, r in curr_rows_gw.sort_values(["gw", "match_date", "home_team", "away_team"]).iterrows():
+            for r in curr_rows_gw.sort_values(["gw", "match_date", "home_team", "away_team"]).to_dict("records"):
                 gw_key = str(int(r["gw"]))
                 hc = str(r.get("home_team_code", "")).strip()
                 ac = str(r.get("away_team_code", "")).strip()
@@ -1431,7 +1649,7 @@ def build_bundle(
                         gw_dates[str(int(gw_val))] = s0 if d0.date() == d1.date() else f"{s0} - {s1}"
             calendar["gw_dates"] = gw_dates
             pair_to_odds = {}
-            for _, cr in curr_rows.iterrows():
+            for cr in curr_rows.to_dict("records"):
                 ch = str(cr.get("home_team_code", "")).strip()
                 ca = str(cr.get("away_team_code", "")).strip()
                 if not ch or not ca:
@@ -1482,7 +1700,7 @@ def build_bundle(
             cal_map = {t["code"]: {} for t in teams}
             has_rel = all(c in fix.columns for c in ("home_xg_rel", "away_xg_rel", "home_cs_rel", "away_cs_rel"))
             has_fdr = all(c in fix.columns for c in ("home_xg_fdr", "away_xg_fdr", "home_cs_fdr", "away_cs_fdr"))
-            for _, r in fix.iterrows():
+            for r in fix.to_dict("records"):
                 gw_key = str(int(r["event"]))
                 hc = str(r.get("team_h_short", "")).strip()
                 ac = str(r.get("team_a_short", "")).strip()
@@ -1542,11 +1760,12 @@ def build_bundle(
     df_hist = df_hist[df_hist["season"].astype(str) != "2009/10"].sort_values("date")
     df_hist["code"] = df_hist["code"].astype(str)
     df_hist["ovr"] = df_hist["att"] - df_hist["def"]
-    df_hist["d_str"] = df_hist["date"].dt.strftime("%Y-%m-%d")
+    df_hist["d_str"] = _fast_iso_dates(df_hist["date"])
 
     curr_code_set = {str(c) for c in current_codes}
     hist_only_meta = {}
-    for _, r in df_hist[~df_hist["code"].isin(curr_code_set)].iterrows():
+    _hist_only_df = df_hist[~df_hist["code"].isin(curr_code_set)].drop_duplicates(subset=["code"], keep="last")
+    for r in _hist_only_df.to_dict("records"):
         c = str(r["code"])
         cl_v, cd_v = resolve_team_colors(
             c,
@@ -1562,23 +1781,25 @@ def build_bundle(
             "logo": team_logo_url(str(r["name"]) if pd.notna(r["name"]) else c, c, fotmob_by_name, fotmob_by_code),
         }
 
-    history = {}
+    history: dict[str, list[list]] = {}
     seasons_hist = sorted({str(s) for s in df_hist["season"].dropna().unique()}, reverse=True)
+    cur_s_str = str(current_season or "")
+    history_seasons = ([cur_s_str] if cur_s_str and cur_s_str not in seasons_hist else []) + list(seasons_hist)
+    season_to_idx = {s: i for i, s in enumerate(history_seasons)}
     for code, grp in df_hist.groupby("code"):
         grp_u = grp.drop_duplicates(subset=["d_str"], keep="last")
         c_str = str(code)
+        _ds = grp_u["d_str"].tolist()
+        _ss = grp_u["season"].astype(str).tolist()
+        _atts = np.round(grp_u["att"].to_numpy(dtype=float), 3).tolist()
+        _defs = np.round(grp_u["def"].to_numpy(dtype=float), 3).tolist()
+        _ovrs = np.round(grp_u["ovr"].to_numpy(dtype=float), 3).tolist()
         history[c_str] = [
-            {
-                "d": str(r["d_str"]),
-                "s": str(r["season"]),
-                "att": round(float(r["att"]), 3),
-                "def": round(float(r["def"]), 3),
-                "ovr": round(float(r["ovr"]), 3),
-            }
-            for _, r in grp_u.iterrows()
+            [d_v, season_to_idx[s_v], a_v, df_v, o_v]
+            for d_v, s_v, a_v, df_v, o_v in zip(_ds, _ss, _atts, _defs, _ovrs)
         ]
         if c_str in hist_only_meta:
-            hist_only_meta[c_str]["seasons"] = sorted({str(s) for s in grp_u["season"].dropna().unique()}, reverse=True)
+            hist_only_meta[c_str]["seasons"] = sorted(set(_ss), reverse=True)
 
     history_teams = sorted(hist_only_meta.values(), key=lambda x: x["name"])
 
@@ -1587,7 +1808,7 @@ def build_bundle(
     if "is_cross_tier" in df_league_all.columns:
         df_ct_all = df_league_all[df_league_all["is_cross_tier"].fillna(False).astype(bool)]
         known_codes = curr_code_set | set(hist_only_meta.keys())
-        for _, r in df_ct_all.iterrows():
+        for r in df_ct_all.to_dict("records"):
             for side in ("home", "away"):
                 c_raw = r.get(f"{side}_team_code")
                 if pd.isna(c_raw):
@@ -1621,7 +1842,8 @@ def build_bundle(
         for c_val, grp_h in cur_hist.groupby("code"):
             played_dates_by_code[str(c_val)] = set(grp_h["d_str"].astype(str).unique())
 
-    live_history: dict[str, list[dict]] = {}
+    live_history: dict[str, list[list]] = {}
+    cur_s_idx = season_to_idx.get(cur_s_str, 0)
     if cur_s_str and df_snapshots is not None and not df_snapshots.empty:
         _snap_mask = pd.Series(True, index=df_snapshots.index)
         if "league" in df_snapshots.columns:
@@ -1632,16 +1854,10 @@ def build_bundle(
                 _snap_mask &= df_snapshots["country"].astype(str) == cur_country
         snap = df_snapshots.loc[_snap_mask].copy()
         if not snap.empty and "timestamp" in snap.columns:
-            tid_to_code: dict[str, str] = {}
-            for _, r in curr_season_df.iterrows():
-                if pd.notna(r.get("home_team_id")) and pd.notna(r.get("home_team_code")):
-                    tid_to_code[str(r["home_team_id"]).strip()] = str(r["home_team_code"]).strip()
-                if pd.notna(r.get("away_team_id")) and pd.notna(r.get("away_team_code")):
-                    tid_to_code[str(r["away_team_id"]).strip()] = str(r["away_team_code"]).strip()
             name_to_code = {str(v).strip(): str(k).strip() for k, v in code_to_name.items()}
 
             snap["code"] = [
-                tid_to_code.get(str(tid).strip()) or name_to_code.get(str(tname).strip())
+                tid_to_code_map.get(str(tid).strip()) or name_to_code.get(str(tname).strip())
                 for tid, tname in zip(snap.get("team_id", pd.Series("", index=snap.index)), snap.get("team_name", pd.Series("", index=snap.index)))
             ]
             snap["ts_dt"] = pd.to_datetime(snap["timestamp"], errors="coerce")
@@ -1658,8 +1874,8 @@ def build_bundle(
                 except Exception:
                     _ts_disp = snap["ts_dt"]
                 snap["code"] = snap["code"].astype(str)
-                snap["d_str"] = _ts_disp.dt.strftime("%Y-%m-%d")
-                snap["ts_min"] = _ts_disp.dt.strftime("%Y-%m-%d %H:%M")
+                snap["d_str"] = _fast_iso_dates(_ts_disp)
+                snap["ts_min"] = _fast_iso_mins(_ts_disp)
 
                 # 1) Daily end-of-day points on main Ratings History (skip matchdays)
                 snap_daily = snap.drop_duplicates(subset=["code", "d_str"], keep="last")
@@ -1667,44 +1883,60 @@ def build_bundle(
                     c_str = str(c_str)
                     played_days = played_dates_by_code.get(c_str, set())
                     pts = history.setdefault(c_str, [])
-                    idx_by_key = {(p["s"], p["d"]): i for i, p in enumerate(pts)}
-                    for _, sr in grp_d.iterrows():
-                        d_s = str(sr["d_str"])
+                    idx_by_key = {(p[1], p[0]): i for i, p in enumerate(pts)}
+                    _att_arr = grp_d["att_live"].to_numpy(dtype=float)
+                    _def_arr = grp_d["def_live"].to_numpy(dtype=float)
+                    _ovr_arr = (
+                        pd.to_numeric(grp_d["overall_live"], errors="coerce").fillna(grp_d["att_live"] - grp_d["def_live"]).to_numpy(dtype=float)
+                        if "overall_live" in grp_d.columns
+                        else (_att_arr - _def_arr)
+                    )
+                    for d_s, a_v, df_v, o_v in zip(
+                        grp_d["d_str"].tolist(),
+                        np.round(_att_arr, 3).tolist(),
+                        np.round(_def_arr, 3).tolist(),
+                        np.round(_ovr_arr, 3).tolist(),
+                    ):
                         if d_s in played_days:
                             continue
-                        ovr_val = float(sr["overall_live"]) if pd.notna(sr.get("overall_live")) else (float(sr["att_live"]) - float(sr["def_live"]))
-                        pt = {
-                            "d": d_s,
-                            "s": cur_s_str,
-                            "att": round(float(sr["att_live"]), 3),
-                            "def": round(float(sr["def_live"]), 3),
-                            "ovr": round(ovr_val, 3),
-                            "live": True,
-                        }
-                        k = (cur_s_str, d_s)
+                        pt = [d_s, cur_s_idx, a_v, df_v, o_v, 1]
+                        k = (cur_s_idx, d_s)
                         if k in idx_by_key:
                             pts[idx_by_key[k]] = pt
                         else:
                             idx_by_key[k] = len(pts)
                             pts.append(pt)
 
-                # 2) Per-run live history for the last 7 days
+                # 2) Per-run live history for the last 7 days:
+                #    full 10-min resolution for last 48h, hourly buckets for days 2-7
                 if not season_finished:
                     max_ts = snap["ts_dt"].max()
                     snap_7d = snap[snap["ts_dt"] >= (max_ts - pd.Timedelta(days=7))]
-                    snap_7d = snap_7d.drop_duplicates(subset=["code", "ts_min"], keep="last")
+                    cutoff_48h = max_ts - pd.Timedelta(hours=48)
+                    snap_recent = snap_7d[snap_7d["ts_dt"] >= cutoff_48h].drop_duplicates(subset=["code", "ts_min"], keep="last")
+                    snap_older = snap_7d[snap_7d["ts_dt"] < cutoff_48h]
+                    if not snap_older.empty:
+                        snap_older = snap_older.assign(_ts_hr=snap_older["ts_dt"].dt.floor("h")).drop_duplicates(subset=["code", "_ts_hr"], keep="last").drop(columns=["_ts_hr"])
+                        snap_7d = pd.concat([snap_older, snap_recent], ignore_index=True).sort_values("ts_dt")
+                    else:
+                        snap_7d = snap_recent.sort_values("ts_dt")
                     for c_str, grp_l in snap_7d.groupby("code"):
                         c_str = str(c_str)
+                        _att_l = grp_l["att_live"].to_numpy(dtype=float)
+                        _def_l = grp_l["def_live"].to_numpy(dtype=float)
+                        _ovr_l = (
+                            pd.to_numeric(grp_l["overall_live"], errors="coerce").fillna(grp_l["att_live"] - grp_l["def_live"]).to_numpy(dtype=float)
+                            if "overall_live" in grp_l.columns
+                            else (_att_l - _def_l)
+                        )
                         live_history[c_str] = [
-                            {
-                                "d": str(sr["ts_min"]),
-                                "s": cur_s_str,
-                                "att": round(float(sr["att_live"]), 3),
-                                "def": round(float(sr["def_live"]), 3),
-                                "ovr": round(float(sr["overall_live"]) if pd.notna(sr.get("overall_live")) else (float(sr["att_live"]) - float(sr["def_live"])), 3),
-                                "live": True,
-                            }
-                            for _, sr in grp_l.iterrows()
+                            [ts_v, a_v, df_v, o_v]
+                            for ts_v, a_v, df_v, o_v in zip(
+                                grp_l["ts_min"].tolist(),
+                                np.round(_att_l, 3).tolist(),
+                                np.round(_def_l, 3).tolist(),
+                                np.round(_ovr_l, 3).tolist(),
+                            )
                         ]
 
     # Fallback: ensure today's live calibrated rating point (R_live) is present unless team played today
@@ -1718,17 +1950,17 @@ def build_bundle(
             played_days = played_dates_by_code.get(c_str, set())
             pts = history.setdefault(c_str, [])
             if live_d_str not in played_days:
-                has_today = any(p["d"] == live_d_str and p["s"] == cur_s_str for p in pts)
+                has_today = any(p[0] == live_d_str and p[1] == cur_s_idx for p in pts)
                 if not has_today:
-                    pts.append({
-                        "d": live_d_str,
-                        "s": cur_s_str,
-                        "att": round(float(t["att"]), 3),
-                        "def": round(float(t["def"]), 3),
-                        "ovr": round(float(t["overall"]), 3),
-                        "live": True,
-                    })
-            pts.sort(key=lambda p: p["d"])
+                    pts.append([
+                        live_d_str,
+                        cur_s_idx,
+                        round(float(t["att"]), 3),
+                        round(float(t["def"]), 3),
+                        round(float(t["overall"]), 3),
+                        1,
+                    ])
+            pts.sort(key=lambda p: p[0])
     available_seasons = ([cur_s_str] if cur_s_str else []) + [
         s for s in seasons_hist if str(s) != cur_s_str and str(s) in season_archive
     ]
@@ -1744,6 +1976,9 @@ def build_bundle(
             else None
         ),
         "seasons": seasons_hist,
+        "history_fmt": "compact_v1",
+        "arch_fmt": "compact_v1",
+        "history_seasons": history_seasons,
         "available_seasons": available_seasons,
         "season_archive": season_archive,
         "teams": teams,
@@ -2893,8 +3128,24 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     const GW_MATCHES = BUNDLE.gw_matches || {};
     const GW_RATINGS = BUNDLE.gw_ratings || {};
     const CALENDAR = BUNDLE.calendar || { active_gw: 1, max_gw: 38, fixtures: {} };
-    const HISTORY = BUNDLE.history || {};
-    const LIVE_HISTORY = BUNDLE.live_history || {};
+    const _HIST_SEASONS = BUNDLE.history_seasons || BUNDLE.seasons || [];
+    const _RAW_HISTORY = BUNDLE.history || {};
+    const HISTORY = BUNDLE.history_fmt === "compact_v1"
+      ? Object.fromEntries(Object.entries(_RAW_HISTORY).map(([c, pts]) => [
+          c,
+          pts.map(p => p.length > 5
+            ? { d: p[0], s: _HIST_SEASONS[p[1]] || CURRENT_SEASON, att: p[2], def: p[3], ovr: p[4], live: true }
+            : { d: p[0], s: _HIST_SEASONS[p[1]] || CURRENT_SEASON, att: p[2], def: p[3], ovr: p[4] }
+          )
+        ]))
+      : _RAW_HISTORY;
+    const _RAW_LIVE = BUNDLE.live_history || {};
+    const LIVE_HISTORY = BUNDLE.history_fmt === "compact_v1"
+      ? Object.fromEntries(Object.entries(_RAW_LIVE).map(([c, pts]) => [
+          c,
+          pts.map(p => ({ d: p[0], s: CURRENT_SEASON, att: p[1], def: p[2], ovr: p[3], live: true }))
+        ]))
+      : _RAW_LIVE;
     const HIST_ONLY_TEAMS = BUNDLE.history_teams || [];
     const ALL_HIST_TEAMS = [...TEAMS, ...HIST_ONLY_TEAMS];
     const HIST_SEASONS = BUNDLE.seasons || (CURRENT_SEASON ? [CURRENT_SEASON] : []);
@@ -2927,6 +3178,17 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : String(isoStr || "");
     }
     const _MONTH_SHORT = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    const _WD_SHORT = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+    function _fmtIsoMin(isoMin) {
+      const sp = String(isoMin || "").split(" ");
+      const dp = (sp[0] || "").split("-").map(Number);
+      const hm = sp[1] || "00:00";
+      if (dp.length !== 3 || !dp[0] || !dp[1] || !dp[2]) return ["", "", sp[0] || ""];
+      const wd = _WD_SHORT[new Date(Date.UTC(dp[0], dp[1] - 1, dp[2])).getUTCDay()] || "";
+      const mon = _MONTH_SHORT[dp[1] - 1] || "";
+      const shortStr = `${dp[2]} ${mon} · ${hm}`;
+      return [`${wd}, ${shortStr}`, shortStr, sp[0]];
+    }
     function _isoToDayMon(isoStr) {
       const p = String(isoStr || "").split("-").map(Number);
       if (p.length !== 3 || !p[1] || !p[2]) return "";
@@ -2999,36 +3261,66 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const gwRatings = {};
       let lastIso = arch.start_date || "";
 
+      const isCompactArch = BUNDLE.arch_fmt === "compact_v1";
       gws.forEach(g => {
         const rows = gwRaw[g] || [];
         let maxIso = lastIso;
         const mList = [];
         rows.forEach(t => {
-          const hc = t[4];
-          const ac = t[5];
-          const hm = ALL_TEAM_MAP[hc];
-          const am = ALL_TEAM_MAP[ac];
-          if (t[3] && (!maxIso || t[3] > maxIso)) maxIso = t[3];
-          mList.push({
-            date_str: t[1],
-            date_short: t[2],
-            home: hm ? hm.name : hc,
-            away: am ? am.name : ac,
-            home_code: hc,
-            away_code: ac,
-            score: t[6],
-            home_xg: t[7],
-            away_xg: t[8],
-            home_xg_odds: t[9],
-            away_xg_odds: t[10],
-            home_delta: t[11],
-            away_delta: t[12],
-            home_cs: t[13],
-            away_cs: t[14],
-            round_label: t[19] || "",
-          });
-          curR[hc] = { att: t[15], def: t[16], overall: _r3(t[15] - t[16]) };
-          curR[ac] = { att: t[17], def: t[18], overall: _r3(t[17] - t[18]) };
+          if (isCompactArch) {
+            const [dStr, dShort, isoD] = _fmtIsoMin(t[1]);
+            const hc = t[2];
+            const ac = t[3];
+            const hm = ALL_TEAM_MAP[hc];
+            const am = ALL_TEAM_MAP[ac];
+            if (isoD && (!maxIso || isoD > maxIso)) maxIso = isoD;
+            mList.push({
+              date_str: dStr,
+              date_short: dShort,
+              home: hm ? hm.name : hc,
+              away: am ? am.name : ac,
+              home_code: hc,
+              away_code: ac,
+              score: t[4],
+              home_xg: t[5],
+              away_xg: t[6],
+              home_xg_odds: t[7],
+              away_xg_odds: t[8],
+              home_delta: t[9],
+              away_delta: t[10],
+              home_cs: t[11],
+              away_cs: t[12],
+              round_label: t[17] || "",
+            });
+            curR[hc] = { att: t[13], def: t[14], overall: _r3(t[13] - t[14]) };
+            curR[ac] = { att: t[15], def: t[16], overall: _r3(t[15] - t[16]) };
+          } else {
+            const hc = t[4];
+            const ac = t[5];
+            const hm = ALL_TEAM_MAP[hc];
+            const am = ALL_TEAM_MAP[ac];
+            if (t[3] && (!maxIso || t[3] > maxIso)) maxIso = t[3];
+            mList.push({
+              date_str: t[1],
+              date_short: t[2],
+              home: hm ? hm.name : hc,
+              away: am ? am.name : ac,
+              home_code: hc,
+              away_code: ac,
+              score: t[6],
+              home_xg: t[7],
+              away_xg: t[8],
+              home_xg_odds: t[9],
+              away_xg_odds: t[10],
+              home_delta: t[11],
+              away_delta: t[12],
+              home_cs: t[13],
+              away_cs: t[14],
+              round_label: t[19] || "",
+            });
+            curR[hc] = { att: t[15], def: t[16], overall: _r3(t[15] - t[16]) };
+            curR[ac] = { att: t[17], def: t[18], overall: _r3(t[17] - t[18]) };
+          }
         });
         if (maxIso) lastIso = maxIso;
         gwMatches[g] = mList;
@@ -5437,6 +5729,61 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 </html>
 """
 
+@st.cache_data(ttl=300, max_entries=6, show_spinner=False)
+def _build_league_bundle_gz(
+    league_name: str,
+    div_key: str,
+    fixtures_endpoint: str,
+    fixtures_local_filename: str,
+    store_key: str,
+    cur_ver: str | None,
+    snap_ver: str | None,
+    historical_slug: str | None,
+    fallback_fotmob_items: tuple[tuple[str, int], ...],
+    color_override_items: tuple[tuple[str, tuple[str, str]], ...],
+    colors_sig: tuple[str, int, int],
+    user_tz_name: str,
+) -> tuple[bytes, str, bool]:
+    country = str(div_key).split("__")[0] if div_key else ""
+    tasks = {
+        "data": lambda: load_data(league_name, div_key, cache_ver=5),
+        "fix": lambda: load_fixtures_model(fixtures_endpoint, fixtures_local_filename, version_key=cur_ver),
+        "snaps": lambda: load_ratings_snapshots(country, league_name, snap_ver),
+    }
+    if historical_slug:
+        tasks["hist"] = lambda: load_historical_calendar(historical_slug, cache_ver=6)
+    res = run_parallel(tasks, max_workers=4)
+    df_raw, last_update_str = res["data"]
+    df_fixtures = res["fix"]
+    df_snapshots = res["snaps"]
+    df_hist_cal = res.get("hist", pd.DataFrame())
+    fb_dict = dict(fallback_fotmob_items) if fallback_fotmob_items else None
+    co_dict = dict(color_override_items) if color_override_items else None
+    try:
+        utz = ZoneInfo(user_tz_name)
+    except Exception:
+        utz = get_user_tz()
+    bundle = build_bundle(
+        df_raw,
+        df_fixtures,
+        last_update_str,
+        league_name=league_name,
+        store_key=store_key,
+        fallback_fotmob_ids=fb_dict,
+        color_overrides=co_dict,
+        df_hist_cal=df_hist_cal,
+        df_snapshots=df_snapshots,
+        user_tz=utz,
+    )
+    is_empty = bool(df_raw.empty)
+    bundle_json = json.dumps(bundle, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    gz_bytes = gzip.compress(bundle_json.encode("utf-8"), compresslevel=6)
+    del bundle, bundle_json
+    _release_pyarrow_memory()
+    gc.collect()
+    return gz_bytes, last_update_str, is_empty
+
+
 def render_league_page(
     *,
     league_name: str,
@@ -5452,40 +5799,42 @@ def render_league_page(
     _inject_page_chrome_css()
 
     cur_ver = _fetch_league_strength_version(div_key, fixtures_endpoint)
-    country = str(div_key).split("__")[0] if div_key else ""
     snap_ver = None
     if cur_ver:
         try:
             snap_ver = json.loads(cur_ver).get("model_updated_at")
         except Exception:
             snap_ver = None
+    user_tz_name = get_user_tz_name()
+    colors_sig = _team_colors_file_sig()
+    fb_items = tuple(sorted((str(k), int(v)) for k, v in (fallback_fotmob_ids or {}).items()))
+    co_items = tuple(sorted((str(k), (str(v[0]), str(v[1]))) for k, v in (color_overrides or {}).items()))
     try:
-        df_raw, last_update_str = load_data(league_name, div_key, cache_ver=5)
-        render_data_health_banner(last_update_str, sla_minutes=240, label=f"{league_name} ratings", data_empty=df_raw.empty)
-        df_fixtures = load_fixtures_model(fixtures_endpoint, fixtures_local_filename, version_key=cur_ver)
-        df_hist_cal = load_historical_calendar(historical_slug, cache_ver=6) if historical_slug else pd.DataFrame()
-        df_snapshots = load_ratings_snapshots(country, league_name, snap_ver)
-        bundle = build_bundle(
-            df_raw,
-            df_fixtures,
-            last_update_str,
+        gz_bytes, last_update_str, is_empty = _build_league_bundle_gz(
             league_name=league_name,
+            div_key=div_key,
+            fixtures_endpoint=fixtures_endpoint,
+            fixtures_local_filename=fixtures_local_filename,
             store_key=store_key,
-            fallback_fotmob_ids=fallback_fotmob_ids,
-            color_overrides=color_overrides,
-            df_hist_cal=df_hist_cal,
-            df_snapshots=df_snapshots,
+            cur_ver=cur_ver,
+            snap_ver=snap_ver,
+            historical_slug=historical_slug,
+            fallback_fotmob_items=fb_items,
+            color_override_items=co_items,
+            colors_sig=colors_sig,
+            user_tz_name=user_tz_name,
         )
+        render_data_health_banner(last_update_str, sla_minutes=240, label=f"{league_name} ratings", data_empty=is_empty)
     except Exception as e:
         st.error(f"Failed to load data: {e}")
         st.stop()
 
     st.session_state[session_ver_key] = cur_ver
 
-    bundle_json = json.dumps(bundle, ensure_ascii=False).replace("</", "<\\/")
+    bundle_json = gzip.decompress(gz_bytes).decode("utf-8")
     rendered_html = inject_tz_cookie_sync(HTML_TEMPLATE.replace("__BUNDLE_JSON__", bundle_json))
     components.html(rendered_html, height=900, scrolling=False)
-    del bundle, bundle_json, rendered_html
+    del bundle_json, rendered_html
     _release_pyarrow_memory()
     gc.collect()
 
@@ -5495,6 +5844,7 @@ def render_league_page(
         cur_ver = st.session_state.get(session_ver_key)
         if latest_ver and cur_ver and latest_ver != cur_ver:
             st.session_state[session_ver_key] = latest_ver
+            _build_league_bundle_gz.clear()
             load_data.clear()
             load_fixtures_model.clear()
             load_ratings_snapshots.clear()

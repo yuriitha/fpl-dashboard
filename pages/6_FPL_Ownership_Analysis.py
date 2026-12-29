@@ -41,6 +41,7 @@ from fpl_common import (
     load_shared_fpl_metadata,
     load_shared_fpl_players_df,
     render_data_health_banner,
+    run_parallel,
     PL_FOTMOB_IDS,
     PL_COLOR_OVERRIDES_EXT as PL_COLOR_OVERRIDES,
     load_team_meta as _shared_load_team_meta,
@@ -756,7 +757,7 @@ def build_players_payload(df: pd.DataFrame, gw_pts_map: dict[int, int] | None = 
     )
     gw_pts_lookup = gw_pts_map or {}
     players = []
-    for _, r in df.iterrows():
+    for r in df.to_dict("records"):
         pid = _safe_int(r.get("id"))
         if pid <= 0:
             continue
@@ -839,7 +840,7 @@ def load_pl_bookmaker_odds() -> dict[tuple[str, str], tuple[tuple[float, float],
     res_s = pl["match_result"].astype(str).str.strip().str.lower()
     unplayed = pl[pl["match_result"].isna() | res_s.isin(("", "none", "nan"))]
     out: dict[tuple[str, str], tuple[tuple[float, float], tuple[float, float]]] = {}
-    for _, r in unplayed.iterrows():
+    for r in unplayed.to_dict("records"):
         ch = _safe_str(r.get("home_team_code")).upper()
         ca = _safe_str(r.get("away_team_code")).upper()
         if not ch or not ca:
@@ -858,7 +859,10 @@ def load_pl_bookmaker_odds() -> dict[tuple[str, str], tuple[tuple[float, float],
     return out
 
 
-def build_fixtures_calendar_payload(df_fix: pd.DataFrame) -> dict:
+def build_fixtures_calendar_payload(
+    df_fix: pd.DataFrame,
+    pair_to_odds: dict[tuple[str, str], tuple[tuple[float, float], tuple[float, float]]] | None = None,
+) -> dict:
     if df_fix is None or df_fix.empty or "event" not in df_fix.columns:
         return {"next_gw": 16, "max_gw": 38, "by_team": {}}
 
@@ -885,9 +889,10 @@ def build_fixtures_calendar_payload(df_fix: pd.DataFrame) -> dict:
             next_gw = int(ev)
             break
 
-    pair_to_odds = load_pl_bookmaker_odds()
+    if pair_to_odds is None:
+        pair_to_odds = load_pl_bookmaker_odds()
     by_team: dict[str, list[dict]] = {}
-    for _, r in df.iterrows():
+    for r in df.to_dict("records"):
         ev = int(r["event_num"])
         fin = bool(r["_fin"])
         h_code = _safe_str(r.get("team_h_short")).upper()
@@ -6430,11 +6435,24 @@ def main() -> None:
     cur_gw = _safe_int((my_team_data or {}).get("current_gw") or meta.get("current_gameweek"), 15)
     next_gw = _safe_int(meta.get("next_gameweek"), cur_gw + 1)
     try:
-        df_players = load_players_df()
-        teams_meta = load_team_meta()
-        pts_gw, gw_pts_map = load_gw_points(cur_gw)
+        tasks = {
+            "df_players": load_players_df,
+            "teams_meta": load_team_meta,
+            "gw_pts": lambda gw=cur_gw: load_gw_points(gw),
+        }
+        if active_tab in ("fixtures", "h2h"):
+            tasks["fx_df"] = load_fixtures_model_df
+            tasks["odds"] = load_pl_bookmaker_odds
+        res = run_parallel(tasks, max_workers=4)
+        df_players = res["df_players"]
+        teams_meta = res["teams_meta"]
+        pts_gw, gw_pts_map = res["gw_pts"]
         players_payload, has_global_eo = build_players_payload(df_players, gw_pts_map)
-        fixtures_cal = build_fixtures_calendar_payload(load_fixtures_model_df()) if active_tab in ("fixtures", "h2h") else None
+        fixtures_cal = (
+            build_fixtures_calendar_payload(res["fx_df"], pair_to_odds=res["odds"])
+            if active_tab in ("fixtures", "h2h")
+            else None
+        )
     except Exception as e:
         st.error(f"Помилка завантаження даних FPL Ownership Analysis: {e}")
         st.stop()
@@ -6455,7 +6473,7 @@ def main() -> None:
         "rival_team": rival_team_data,
         "rival_team_error": rival_team_err,
     }
-    html = HTML_TEMPLATE.replace("__DATA_JSON__", json.dumps(bundle, ensure_ascii=False))
+    html = HTML_TEMPLATE.replace("__DATA_JSON__", json.dumps(bundle, ensure_ascii=False, separators=(",", ":")))
     cookie_updates: dict[str, str] = {}
     if not active_tid or not my_team_err:
         cookie_updates[COOKIE_FPL_TEAM_ID] = active_tid

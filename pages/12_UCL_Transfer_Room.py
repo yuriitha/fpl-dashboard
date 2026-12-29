@@ -40,6 +40,7 @@ from fpl_common import (
     load_shared_ucl_metadata,
     load_shared_ucl_players_df,
     render_data_health_banner,
+    run_parallel,
     shift_iso_labels_to_user_tz,
 )
 LOCAL_STREAMLIT_DIR = "/opt/streamlit"
@@ -747,10 +748,10 @@ def build_players_payload(df_players: pd.DataFrame, ph_data: dict) -> list[dict]
     fc_players = fc_root.get("players") or {}
 
     pq_by_id: dict[str, dict] = {}
-    for _, r in df_players.iterrows():
+    for r in df_players.to_dict("records"):
         pid = _safe_str(r.get("id"))
         if pid:
-            pq_by_id[pid] = r.to_dict()
+            pq_by_id[pid] = r
 
     all_ids = list(dict.fromkeys(list(pq_by_id.keys()) + list(fc_players.keys())))
     out: list[dict] = []
@@ -3273,13 +3274,21 @@ def main() -> None:
         st.query_params["tab"] = active_tab
 
     try:
-        df_players = load_ucl_players_df()
-        ph_data = load_ucl_price_history()
+        tasks = {
+            "df_players": load_ucl_players_df,
+            "ph_data": load_ucl_price_history,
+        }
+        if active_tab == "activity":
+            tasks["th_14d_df"] = load_ucl_transfers_14d_df
+            tasks["th_fine_df"] = load_ucl_transfers_fine_df
+        res = run_parallel(tasks, max_workers=4)
+        df_players = res["df_players"]
+        ph_data = res["ph_data"]
         players_payload = build_players_payload(df_players, ph_data)
         teams_meta = _build_team_palette(players_payload)
         if active_tab == "activity":
-            th_14d_df = load_ucl_transfers_14d_df()
-            th_fine_df = load_ucl_transfers_fine_df()
+            th_14d_df = res["th_14d_df"]
+            th_fine_df = res["th_fine_df"]
             _uact_cached = build_ucl_activity_series(th_14d_df, th_fine_df)
             _utz = get_user_tz()
             activity_data = {
@@ -3452,7 +3461,7 @@ def main() -> None:
         "my_team": my_team_data,
         "my_team_error": my_team_err,
     }
-    bundle_json = json.dumps(bundle, ensure_ascii=False, allow_nan=False).replace("</", "<\\/")
+    bundle_json = json.dumps(bundle, ensure_ascii=False, allow_nan=False, separators=(",", ":")).replace("</", "<\\/")
     html = HTML_TEMPLATE.replace("__BUNDLE_JSON__", bundle_json)
     if not active_guid or not my_team_err:
         html = inject_cookie_sync(html, {COOKIE_UCL_GUID: active_guid})

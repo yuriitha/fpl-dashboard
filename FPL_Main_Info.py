@@ -46,6 +46,7 @@ from fpl_common import (
     load_shared_fpl_metadata,
     load_shared_fpl_players_df,
     render_data_health_banner,
+    run_parallel,
     PL_FOTMOB_IDS,
     PL_COLOR_OVERRIDES,
     load_team_meta as _shared_load_team_meta,
@@ -229,7 +230,7 @@ def load_pl_bookmaker_odds() -> dict[tuple[str, str], tuple[tuple[float, float],
     res_s = pl["match_result"].astype(str).str.strip().str.lower()
     unplayed = pl[pl["match_result"].isna() | res_s.isin(("", "none", "nan"))]
     out: dict[tuple[str, str], tuple[tuple[float, float], tuple[float, float]]] = {}
-    for _, r in unplayed.iterrows():
+    for r in unplayed.to_dict("records"):
         ch = _safe_str(r.get("home_team_code")).upper()
         ca = _safe_str(r.get("away_team_code")).upper()
         if not ch or not ca:
@@ -278,6 +279,7 @@ def build_bundle(
     my_team_data: dict | None,
     my_team_err: str | None,
     active_team_id: str,
+    pair_to_odds: dict[tuple[str, str], tuple[tuple[float, float], tuple[float, float]]] | None = None,
 ) -> dict:
     cur_gw = _safe_int(meta.get("current_gameweek"), 15)
     next_gw = _safe_int(meta.get("next_gameweek"), cur_gw + 1)
@@ -288,11 +290,12 @@ def build_bundle(
     club_runs: dict[str, list[dict]] = {c: [] for c in PL_FOTMOB_IDS}
 
     if not fx_df.empty and "event" in fx_df.columns:
-        pair_to_odds = load_pl_bookmaker_odds()
+        if pair_to_odds is None:
+            pair_to_odds = load_pl_bookmaker_odds()
         fx = fx_df.copy()
         fx["event_num"] = pd.to_numeric(fx["event"], errors="coerce")
         nxt_df = fx[fx["event_num"] == next_gw].sort_values("kickoff_time")
-        for _, r in nxt_df.iterrows():
+        for r in nxt_df.to_dict("records"):
             hs = _safe_str(r.get("team_h_short")).upper()
             as_ = _safe_str(r.get("team_a_short")).upper()
             odds_m = pair_to_odds.get((hs, as_))
@@ -321,7 +324,7 @@ def build_bundle(
             next_team_map[as_] = {"opp": f"{hs} (A)", "xg": a_xg, "cs": a_cs}
 
         run_df = fx[(fx["event_num"] >= next_gw) & (fx["event_num"] <= next_gw + 5)].sort_values(["event_num", "kickoff_time"])
-        for _, r in run_df.iterrows():
+        for r in run_df.to_dict("records"):
             ev = int(r["event_num"])
             hs = _safe_str(r.get("team_h_short")).upper()
             as_ = _safe_str(r.get("team_a_short")).upper()
@@ -403,7 +406,7 @@ def build_bundle(
     rising_cnt = 0
     falling_cnt = 0
 
-    for _, r in df.iterrows():
+    for r in df.to_dict("records"):
         pid = _safe_int(r.get("id"))
         if pid <= 0:
             continue
@@ -2004,19 +2007,30 @@ def main() -> None:
     )
 
     active_tid = _safe_str(st.session_state.get("tr_team_id", ""))
-    my_team_data = None
-    my_team_err = None
+    tasks = {
+        "meta": load_fpl_metadata,
+        "df": load_players_df,
+        "pstats": load_player_stats_meta,
+        "fx_df": load_fixtures_model,
+        "teams_meta": load_team_meta,
+        "odds": load_pl_bookmaker_odds,
+    }
     if active_tid.isdigit() and int(active_tid) > 0:
-        my_team_data, my_team_err = load_my_team(int(active_tid))
-
-    meta = load_fpl_metadata()
-    df = load_players_df()
+        tasks["my_team"] = lambda tid=int(active_tid): load_my_team(tid)
+    res = run_parallel(tasks, max_workers=4)
+    my_team_data, my_team_err = res.get("my_team", (None, None))
+    meta = res["meta"]
+    df = res["df"]
     render_data_health_banner(meta.get("scraped_at"), sla_minutes=45, label="FPL data", data_empty=df.empty)
-    pstats = load_player_stats_meta()
-    fx_df = load_fixtures_model()
-    teams_meta = load_team_meta()
+    pstats = res["pstats"]
+    fx_df = res["fx_df"]
+    teams_meta = res["teams_meta"]
+    pair_to_odds = res["odds"]
 
-    bundle = build_bundle(df, pstats, fx_df, teams_meta, meta, my_team_data, my_team_err, active_tid)
+    bundle = build_bundle(
+        df, pstats, fx_df, teams_meta, meta, my_team_data, my_team_err, active_tid,
+        pair_to_odds=pair_to_odds,
+    )
     bundle_json = json.dumps(bundle, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
     html_str = HTML_TEMPLATE.replace("__BUNDLE_JSON__", bundle_json)
     if not active_tid or not my_team_err:
