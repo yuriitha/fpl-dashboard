@@ -304,10 +304,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     --border: rgba(15, 23, 42, 0.11);
     --text: #0f172a;
     --muted: #64748b;
-    --primary: #0284c7;
+    --primary: #0369a1;
     --primary-fg: #ffffff;
     --primary-soft: rgba(2, 132, 199, 0.12);
-    --green: #059669;
+    --green: #047857;
     --green-soft: rgba(5, 150, 105, 0.13);
     --amber: #b45309;
     --amber-soft: rgba(180, 83, 9, 0.13);
@@ -1264,7 +1264,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         pr.setProperty("--tr-primary-fg", priFg);
       } catch (_) {}
       if (info.isLight) {
-        r.setProperty("--green", "#059669");
+        r.setProperty("--green", "#047857");
         r.setProperty("--green-soft", "rgba(5, 150, 105, 0.13)");
         r.setProperty("--amber", "#b45309");
         r.setProperty("--amber-soft", "rgba(180, 83, 9, 0.13)");
@@ -2448,7 +2448,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const stApp = window.parent.document.querySelector('[data-testid="stApp"]');
       if (stApp) pObs.observe(stApp, { attributes: true, attributeFilter: ["class", "style"] });
     } catch (_) {}
-    setInterval(() => applyTheme(true), 1200);
+    setInterval(() => applyTheme(true), 3000);
     let resizeT = null;
     window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => render(), 130); });
     render();

@@ -126,12 +126,12 @@ HTML_TEMPLATE = r"""<!doctype html>
     --text: #0f172a;
     --muted: #64748b;
     --border: rgba(15, 23, 42, 0.11);
-    --primary: #0284c7;
+    --primary: #0369a1;
     --primary-fg: #ffffff;
     --primary-soft: rgba(2, 132, 199, 0.12);
-    --green: #059669;
+    --green: #047857;
     --green-soft: rgba(5, 150, 105, 0.13);
-    --amber: #d97706;
+    --amber: #b45309;
     --red: #dc2626;
     --shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
   }
@@ -668,10 +668,10 @@ HTML_TEMPLATE = r"""<!doctype html>
           root.style.setProperty("--text", "#0f172a");
           root.style.setProperty("--muted", "#64748b");
           root.style.setProperty("--border", "rgba(15, 23, 42, 0.11)");
-          root.style.setProperty("--primary", "#0284c7");
+          root.style.setProperty("--primary", "#0369a1");
           root.style.setProperty("--primary-fg", "#ffffff");
           root.style.setProperty("--primary-soft", "rgba(2, 132, 199, 0.12)");
-          root.style.setProperty("--green", "#059669");
+          root.style.setProperty("--green", "#047857");
           root.style.setProperty("--red", "#dc2626");
           root.style.setProperty("--shadow", "0 1px 3px rgba(15, 23, 42, 0.05)");
         } else {
@@ -1317,7 +1317,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => syncParentTheme(true));
       }
     } catch (_) {}
-    setInterval(() => syncParentTheme(true), 600);
+    setInterval(() => syncParentTheme(true), 3000);
     window.addEventListener("resize", () => { render(); });
     render();
   </script>

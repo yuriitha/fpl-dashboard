@@ -405,7 +405,24 @@ def inject_sidebar_layout(inactive_all: list):
             }}  catch(e) {{ }}
         }}
 
-        setInterval(forceLayout, 300);
+        forceLayout();
+        try {{
+            var target = window.parent.document.querySelector('[data-testid="stSidebar"]') || window.parent.document.body;
+            if (window.parent.__fplSidebarObs) {{
+                try {{ window.parent.__fplSidebarObs.disconnect(); }} catch(e) {{ }}
+            }}
+            var rafPending = false;
+            var obs = new MutationObserver(function() {{
+                if (rafPending) return;
+                rafPending = true;
+                window.requestAnimationFrame(function() {{
+                    rafPending = false;
+                    forceLayout();
+                }});
+            }});
+            obs.observe(target, {{ childList: true, subtree: true }});
+            window.parent.__fplSidebarObs = obs;
+        }} catch(e) {{ }}
     }} )();
     </script>
     """

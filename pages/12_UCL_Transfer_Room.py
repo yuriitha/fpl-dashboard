@@ -883,11 +883,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     --border: rgba(15, 23, 42, 0.11);
     --text: #0f172a;
     --muted: #64748b;
-    --primary: #0284c7;
+    --primary: #0369a1;
     --primary-fg: #ffffff;
-    --green: #059669;
+    --green: #047857;
     --green-soft: rgba(5, 150, 105, 0.13);
-    --amber: #d97706;
+    --amber: #b45309;
     --amber-soft: rgba(217, 119, 6, 0.13);
     --red: #dc2626;
     --red-soft: rgba(220, 38, 38, 0.12);
@@ -1819,9 +1819,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       r.setProperty("--primary-fg", priFg);
       r.setProperty("--shadow", shadowCol);
       if (info.isLight) {
-        r.setProperty("--green", "#059669");
+        r.setProperty("--green", "#047857");
         r.setProperty("--green-soft", "rgba(5, 150, 105, 0.13)");
-        r.setProperty("--amber", "#d97706");
+        r.setProperty("--amber", "#b45309");
         r.setProperty("--amber-soft", "rgba(217, 119, 6, 0.13)");
         r.setProperty("--red", "#dc2626");
         r.setProperty("--red-soft", "rgba(220, 38, 38, 0.12)");
@@ -3206,7 +3206,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     if (window.matchMedia) {
       try { window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applyTheme(true)); } catch (_) {}
     }
-    setInterval(() => applyTheme(true), 600);
+    setInterval(() => applyTheme(true), 3000);
     if (window._utrCdTimer) clearInterval(window._utrCdTimer);
     window._utrCdTimer = setInterval(() => {
       const cd = document.getElementById("countdown-val");

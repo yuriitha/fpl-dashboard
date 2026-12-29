@@ -2010,9 +2010,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     --border: rgba(15, 23, 42, 0.13);
     --text: #1e293b;
     --muted: #64748b;
-    --primary: #0284c7;
+    --primary: #0369a1;
     --primary-fg: #ffffff;
-    --green: #059669;
+    --green: #047857;
     --amber: #b45309;
     --red: #be123c;
     --shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
@@ -3689,9 +3689,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         r.setProperty("--card", "#ffffff");
         r.setProperty("--border", "rgba(49, 51, 63, 0.16)");
         r.setProperty("--muted", "#555867");
-        r.setProperty("--primary", "#0284c7");
+        r.setProperty("--primary", "#0369a1");
         r.setProperty("--primary-fg", "#ffffff");
-        r.setProperty("--green", "#059669");
+        r.setProperty("--green", "#047857");
         r.setProperty("--amber", "#b45309");
         r.setProperty("--red", "#be123c");
       } else {
@@ -5773,7 +5773,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applyTheme(true));
       } catch (_) {}
     }
-    setInterval(() => applyTheme(true), 1000);
+    setInterval(() => applyTheme(true), 3000);
 
     restoreUiState();
     render();

@@ -987,11 +987,11 @@ HTML_TEMPLATE = r"""<!doctype html>
     --border: rgba(15, 23, 42, 0.11);
     --text: #0f172a;
     --muted: #64748b;
-    --primary: #0284c7;
+    --primary: #0369a1;
     --primary-fg: #ffffff;
-    --green: #059669;
+    --green: #047857;
     --green-soft: rgba(5, 150, 105, 0.13);
-    --amber: #d97706;
+    --amber: #b45309;
     --amber-soft: rgba(217, 119, 6, 0.13);
     --red: #dc2626;
     --red-soft: rgba(220, 38, 38, 0.12);
@@ -2605,9 +2605,9 @@ HTML_TEMPLATE = r"""<!doctype html>
       r.setProperty("--primary-fg", priFg);
       r.setProperty("--shadow", shadowCol);
       if (info.isLight) {
-        r.setProperty("--green", "#059669");
+        r.setProperty("--green", "#047857");
         r.setProperty("--green-soft", "rgba(5, 150, 105, 0.13)");
-        r.setProperty("--amber", "#d97706");
+        r.setProperty("--amber", "#b45309");
         r.setProperty("--amber-soft", "rgba(217, 119, 6, 0.13)");
         r.setProperty("--red", "#dc2626");
         r.setProperty("--red-soft", "rgba(220, 38, 38, 0.12)");
@@ -6060,7 +6060,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       const stApp = window.parent.document.querySelector('[data-testid="stApp"]');
       if (stApp) pObs.observe(stApp, { attributes: true, attributeFilter: ["class", "style"] });
     } catch (_) {}
-    setInterval(() => applyTheme(true), 1200);
+    setInterval(() => applyTheme(true), 3000);
     let _lastWinW = window.innerWidth || 0;
     let _resizeTid = null;
     window.addEventListener("resize", () => {
