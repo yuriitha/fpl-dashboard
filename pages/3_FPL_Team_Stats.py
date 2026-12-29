@@ -1312,7 +1312,7 @@ def main() -> None:
     _inject_page_chrome_css()
     stats_data = load_team_stats_bundle()
     meta = load_fpl_metadata()
-    raw_upd = stats_data.get("generated_at") or meta.get("last_updated_players") or meta.get("last_updated")
+    raw_upd = stats_data.get("generated_at") or meta.get("scraped_at") or meta.get("last_updated_players") or meta.get("last_updated")
     upd_str = _format_updated_ts(raw_upd)
 
     bundle = {

@@ -2007,7 +2007,7 @@ def main() -> None:
     meta = load_fpl_metadata()
     teams_meta = load_team_meta()
 
-    raw_upd = stats_data.get("generated_at") or meta.get("last_updated_players") or meta.get("last_updated")
+    raw_upd = stats_data.get("generated_at") or meta.get("scraped_at") or meta.get("last_updated_players") or meta.get("last_updated")
     upd_str = _format_updated_ts(raw_upd)
 
     cur_gw = _safe_int(meta.get("current_gameweek"), int(stats_data.get("max_gw") or 15))

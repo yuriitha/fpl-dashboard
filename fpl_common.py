@@ -7,6 +7,9 @@ import json
 import math
 import os
 from urllib.parse import unquote as _url_unquote
+from zoneinfo import ZoneInfo
+
+KYIV_TZ = ZoneInfo("Europe/Kyiv")
 
 import pandas as pd
 import requests
@@ -16,6 +19,27 @@ COOKIE_FPL_TEAM_ID = "fpl_dash_team_id"
 COOKIE_FPL_LEAGUE_ID = "fpl_dash_league_id"
 COOKIE_FPL_RIVAL_ID = "fpl_dash_rival_id"
 COOKIE_UCL_GUID = "fpl_dash_ucl_guid"
+
+
+def parse_ts_kyiv(raw_ts) -> pd.Timestamp | None:
+    if raw_ts is None or str(raw_ts).strip() == "":
+        return None
+    try:
+        dt = pd.to_datetime(raw_ts, errors="coerce")
+        if pd.isna(dt):
+            return None
+        if dt.tzinfo is not None:
+            return dt.tz_convert(KYIV_TZ)
+        return dt.tz_localize(KYIV_TZ, nonexistent="shift_forward", ambiguous="NaT")
+    except Exception:
+        return None
+
+
+def format_updated_ts_kyiv(raw_ts, fmt: str = "%a, %d %b %H:%M") -> str:
+    dt = parse_ts_kyiv(raw_ts)
+    if dt is None or pd.isna(dt):
+        return ""
+    return dt.strftime(fmt)
 
 
 def get_cookie_val(name: str) -> str:
