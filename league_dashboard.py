@@ -463,7 +463,7 @@ def load_historical_calendar(historical_slug: str, cache_ver: int = 6) -> pd.Dat
         return pd.DataFrame()
 
 
-@st.cache_data(ttl=900, max_entries=3)
+@st.cache_data(ttl=300, max_entries=3)
 def load_ratings_snapshots(country: str, league_name: str, version_key: str | None = None) -> pd.DataFrame:
     qs = urlencode({"country": country, "league": league_name})
     df = None

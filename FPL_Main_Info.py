@@ -2027,9 +2027,19 @@ HTML_TEMPLATE = r"""<!doctype html>
       const tidInp = document.getElementById("inp-tid");
       const tidLoad = document.getElementById("btn-tid-load");
       const tidClr = document.getElementById("btn-tid-clear");
+      let tidBusy = false;
       const applyTid = (clearFlag = false) => {
+        if (tidBusy) return;
         const raw = clearFlag ? "" : (tidInp ? tidInp.value.trim() : "");
         if (!clearFlag && raw && !/^\d+$/.test(raw)) { if (tidInp) tidInp.focus(); return; }
+        tidBusy = true;
+        if (tidLoad) { tidLoad.disabled = true; tidLoad.textContent = "…"; }
+        if (tidClr) tidClr.disabled = true;
+        setTimeout(() => {
+          tidBusy = false;
+          if (tidLoad) { tidLoad.disabled = false; tidLoad.textContent = "Load"; }
+          if (tidClr) tidClr.disabled = false;
+        }, 12000);
         try {
           const doc = window.parent.document;
           const bridge = doc && doc.querySelector('input[aria-label="fpl_tid_bridge"]');
@@ -2076,6 +2086,41 @@ HTML_TEMPLATE = r"""<!doctype html>
 </body>
 </html>
 """
+
+
+def _fetch_latest_scraped_at() -> str:
+    try:
+        r = api_get(f"{API_BASE}/fpl_metadata", timeout=5)
+        if r.ok:
+            return str((r.json() or {}).get("scraped_at") or "")
+    except Exception:
+        pass
+    local_p = os.path.join(LOCAL_STREAMLIT_DIR, "fpl_metadata.json")
+    if os.path.exists(local_p):
+        try:
+            with open(local_p, "r", encoding="utf-8") as f:
+                return str((json.load(f) or {}).get("scraped_at") or "")
+        except Exception:
+            pass
+    return ""
+
+
+@st.fragment(run_every=60)
+def _watch_data_updates(rendered_ts: str) -> None:
+    latest_ts = _fetch_latest_scraped_at()
+    if (
+        latest_ts
+        and rendered_ts
+        and latest_ts != rendered_ts
+        and st.session_state.get("_hub_last_refresh_ts") != latest_ts
+    ):
+        st.session_state["_hub_last_refresh_ts"] = latest_ts
+        load_shared_fpl_metadata.clear()
+        load_shared_fpl_players_df.clear()
+        load_player_stats_meta.clear()
+        load_fixtures_model.clear()
+        load_pl_bookmaker_odds.clear()
+        st.rerun(scope="app")
 
 
 def main() -> None:
@@ -2134,7 +2179,11 @@ def main() -> None:
     if active_tid.isdigit() and int(active_tid) > 0:
         tasks["my_team"] = lambda tid=int(active_tid): load_my_team(tid)
     try:
-        res = run_parallel(tasks, max_workers=4)
+        if "my_team" in tasks:
+            with st.spinner("Loading FPL squad..."):
+                res = run_parallel(tasks, max_workers=4)
+        else:
+            res = run_parallel(tasks, max_workers=4)
         my_team_data, my_team_err = res.get("my_team", (None, None))
         meta = res["meta"]
         df = res["df"]
@@ -2158,6 +2207,7 @@ def main() -> None:
     else:
         html_str = inject_tz_cookie_sync(html_str)
     components.html(html_str, height=1850, scrolling=False)
+    _watch_data_updates(str(meta.get("scraped_at") or ""))
 
 
 if __name__ == "__main__":

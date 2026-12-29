@@ -2249,7 +2249,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         `<option value="${esc(c)}" ${ui.pickTeam === c ? "selected" : ""}>${esc(c)}</option>`
       ).join("");
 
-      const pool = PLAYERS.filter(p => {
+      const pickerAll = PLAYERS.filter(p => {
         if (ui.pickPos !== "ALL" && p.pos !== ui.pickPos) return false;
         if (ui.pickTeam !== "ALL" && p.team !== ui.pickTeam) return false;
         if (ui.pickSearch) {
@@ -2257,7 +2257,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           if (!p.name.toLowerCase().includes(q) && !p.full.toLowerCase().includes(q) && !p.team.toLowerCase().includes(q)) return false;
         }
         return true;
-      }).sort((a, b) => (b.sel - a.sel) || (b.sum2 - a.sum2)).slice(0, 60);
+      }).sort((a, b) => (b.sel - a.sel) || (b.sum2 - a.sum2));
+      const pool = pickerAll.slice(0, 60);
+      const totalPickerCount = pickerAll.length;
 
       const showBuilder = !hasGuid || ui.builderOpen;
 
@@ -2344,6 +2346,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 `;
               }).join("")}
             </div>
+            ${totalPickerCount > 60 ? `<div class="show-more-bar" style="color:var(--muted);font-size:11.5px;">Showing top 60 of ${totalPickerCount} matching players — refine search or club filter.</div>` : ""}
           ` : ""}
         </div>
       `;
@@ -2867,6 +2870,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               <tbody>${leaderRows || `<tr><td colspan="10" class="empty-box">No matching players.</td></tr>`}</tbody>
             </table>
           </div>
+          ${leaders.length > 40 ? `<div class="show-more-bar" style="color:var(--muted);font-size:11.5px;">Showing top 40 of ${leaders.length} players — use club/search filters to narrow.</div>` : ""}
         </div>
       `;
     }

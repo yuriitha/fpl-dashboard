@@ -1843,10 +1843,17 @@ HTML_TEMPLATE = r"""<!doctype html>
 
       const tidInp = document.getElementById("inp-tid");
       const tidLoadBtn = document.getElementById("btn-tid-load");
+      let tidBusy = false;
       const applyTid = () => {
-        if (!tidInp) return;
+        if (!tidInp || tidBusy) return;
         const raw = tidInp.value.trim();
         if (raw && !/^\d+$/.test(raw)) { tidInp.focus(); return; }
+        tidBusy = true;
+        if (tidLoadBtn) { tidLoadBtn.disabled = true; tidLoadBtn.textContent = "…"; }
+        setTimeout(() => {
+          tidBusy = false;
+          if (tidLoadBtn) { tidLoadBtn.disabled = false; tidLoadBtn.textContent = "Load"; }
+        }, 12000);
         try {
           const doc = window.parent.document;
           const bridge = doc && doc.querySelector('input[aria-label="fpl_tid_bridge"]');
@@ -2017,7 +2024,8 @@ def main() -> None:
     my_team_data = None
     my_team_err = None
     if active_tid.isdigit() and int(active_tid) > 0:
-        my_team_data, my_team_err = load_my_team(int(active_tid))
+        with st.spinner("Loading FPL squad..."):
+            my_team_data, my_team_err = load_my_team(int(active_tid))
 
     try:
         stats_data = load_player_stats_bundle()

@@ -2975,6 +2975,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               <tbody>${leaderRows || `<tr><td colspan="9" class="empty-box">No matching players.</td></tr>`}</tbody>
             </table>
           </div>
+          ${leaders.length > 40 ? `<div class="show-more-bar" style="color:var(--muted);font-size:11.5px;">Showing top 40 of ${leaders.length} players — use team/search filters to narrow.</div>` : ""}
         </div>
       `;
     }

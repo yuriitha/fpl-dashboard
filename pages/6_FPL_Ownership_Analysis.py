@@ -3,6 +3,7 @@ import json
 import math
 import os
 import sys
+from datetime import datetime, timezone
 
 import pandas as pd
 import requests
@@ -717,7 +718,10 @@ def load_my_team(entry_id: int, _v: int = 4) -> tuple[dict | None, str | None]:
     try:
         r = api_get(f"{API_BASE}/fpl_my_team/{entry_id}", timeout=15)
         if r.ok:
-            return r.json(), None
+            data = r.json()
+            if isinstance(data, dict):
+                data["fetched_at"] = datetime.now(timezone.utc).isoformat()
+            return data, None
         try:
             detail = r.json().get("detail") or f"HTTP {r.status_code}"
         except Exception:
@@ -733,7 +737,10 @@ def load_minileague_ownership(league_id: int, gw: int | None = None, _v: int = 2
         params = {"gw": int(gw)} if gw else {}
         r = api_get(f"{API_BASE}/fpl_minileague_ownership/{league_id}", params=params, timeout=30)
         if r.ok:
-            return r.json(), None
+            data = r.json()
+            if isinstance(data, dict):
+                data["fetched_at"] = datetime.now(timezone.utc).isoformat()
+            return data, None
         try:
             detail = r.json().get("detail") or f"HTTP {r.status_code}"
         except Exception:
@@ -3072,7 +3079,7 @@ HTML_TEMPLATE = r"""<!doctype html>
           </div>
           <div class="ctrl-group">
             ${clearSwapsBtn}
-            ${MINILEAGUE ? `<span class="badge b-ml">Mini-League: ${esc(MINILEAGUE.league_name)} · ${MINILEAGUE.sample_size}${MINILEAGUE.capped_100 ? " (Top 100 cap)" : ""} teams · GW${MINILEAGUE.gw}</span>` : ""}
+            ${MINILEAGUE ? `<span class="badge b-ml">Mini-League: ${esc(MINILEAGUE.league_name)} · ${MINILEAGUE.sample_size}${MINILEAGUE.capped_100 ? " (Top 100 cap)" : ""} teams · GW${MINILEAGUE.gw}${MINILEAGUE.fetched_at_str ? ` · cached ${esc(MINILEAGUE.fetched_at_str)}` : ""}</span>` : ""}
           </div>
         </div>
       ` : "";
@@ -6207,6 +6214,8 @@ def _watch_data_updates(rendered_ts: str) -> None:
         load_shared_fpl_metadata.clear()
         load_shared_fpl_players_df.clear()
         load_fixtures_model_df.clear()
+        load_pl_bookmaker_odds.clear()
+        load_gw_points.clear()
         st.rerun(scope="app")
 
 
@@ -6320,6 +6329,11 @@ def main() -> None:
         gw_hint = (my_team_data or {}).get("current_gw") or meta.get("current_gameweek")
         with st.spinner("Loading mini-league standings & manager picks (up to Top 100)..."):
             minileague_data, minileague_err = load_minileague_ownership(int(active_lid), gw_hint)
+        if isinstance(minileague_data, dict) and minileague_data.get("fetched_at"):
+            minileague_data = {
+                **minileague_data,
+                "fetched_at_str": format_ts_user(minileague_data["fetched_at"], fmt="%H:%M", include_tz=True),
+            }
 
     with st.container(key="oa_ctrl_bar"):
         with st.form("oa_team_form", clear_on_submit=False):
@@ -6374,7 +6388,7 @@ def main() -> None:
 
         with l_form_col:
             with st.form("oa_league_form", clear_on_submit=False):
-                lf1, lf2, lf3 = st.columns([1.5, 0.85, 0.85], vertical_alignment="center")
+                lf1, lf2, lf3, lf4 = st.columns([1.45, 0.85, 0.85, 0.38], vertical_alignment="center")
                 with lf1:
                     st.text_input(
                         "Mini-League ID",
@@ -6386,6 +6400,8 @@ def main() -> None:
                     load_lg_clicked = st.form_submit_button("Load League", type="secondary", width="stretch")
                 with lf3:
                     clear_lg_clicked = st.form_submit_button("Clear League", width="stretch")
+                with lf4:
+                    refresh_lg_clicked = st.form_submit_button("↻", help="Force refresh mini-league picks", width="stretch", disabled=not bool(active_lid))
 
         load_rv_clicked = False
         clear_rv_clicked = False
@@ -6465,7 +6481,10 @@ def main() -> None:
                 del st.query_params["team_id"]
             st.rerun()
 
-    if clear_lg_clicked:
+    if refresh_lg_clicked and active_lid:
+        load_minileague_ownership.clear()
+        st.rerun()
+    elif clear_lg_clicked:
         st.session_state["oa_league_id"] = ""
         st.session_state["oa_league_err"] = None
         st.session_state["oa_clear_league_pending"] = True

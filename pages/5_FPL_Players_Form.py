@@ -757,6 +757,7 @@ if sort_cols:
     filtered_df = filtered_df.sort_values(by=sort_cols, ascending=[False] * len(sort_cols))
 
 
+_pill_txt = f"{len(filtered_df)} / {len(df)} players" if len(filtered_df) < len(df) else f"{len(df)} players"
 _upd_html = f'<div class="fpl-upd-meta">Updated: <b>{_updated_str}</b></div>' if _updated_str else ""
 st.markdown(
     f"""
@@ -764,7 +765,7 @@ st.markdown(
       <div class="fpl-nav-left">
         <span class="fpl-pl-emblem" style="-webkit-mask-image:url('{PL_ICON_URI}');mask-image:url('{PL_ICON_URI}');"></span>
         <span class="fpl-nav-title">FPL Players Form</span>
-        <span class="fpl-nav-pill tabular">{len(filtered_df)} players</span>
+        <span class="fpl-nav-pill tabular">{_pill_txt}</span>
       </div>
       {_upd_html}
     </div>
