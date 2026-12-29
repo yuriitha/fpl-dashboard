@@ -778,6 +778,35 @@ HTML_TEMPLATE = r"""<!doctype html>
     font-weight: 700;
   }
 
+  .kpi-cta { cursor: pointer; transition: border-color 0.15s ease, transform 0.12s ease; }
+  .kpi-cta:hover { border-color: var(--primary); }
+  .tid-inline.tid-pulse { box-shadow: 0 0 0 3px var(--primary-soft); border-color: var(--primary) !important; }
+  .jump-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 2px;
+  }
+  .jump-pill {
+    appearance: none;
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+    line-height: 1.3;
+    transition: all 0.14s ease;
+  }
+  .jump-pill:hover {
+    color: var(--primary);
+    border-color: var(--primary);
+    background: var(--primary-soft);
+  }
+
   /* Two-col Grids & Section Headers */
   .grid-2 {
     display: grid;
@@ -1779,7 +1808,7 @@ HTML_TEMPLATE = r"""<!doctype html>
             <span class="kpi-val tabular">${topAtt ? `${esc(topAtt.team)} ${topAtt.xg.toFixed(2)} xG` : "—"}</span>
             <span class="kpi-sub"><span>${topAtt ? `vs ${esc(topAtt.opp)}` : ""}${topCs ? ` · CS: <b>${esc(topCs.team)} ${topCs.cs.toFixed(0)}%</b>` : ""}</span></span>
           </div>
-          <div class="card kpi-card">
+          <div class="card kpi-card${MY_TEAM ? "" : " kpi-cta"}"${MY_TEAM ? "" : ' id="kpi-connect-squad" title="Focus Manager ID input above"'}>
             <span class="kpi-lbl">${MY_TEAM ? esc(MY_TEAM.team_name || "Your Squad") : "Your Squad Pulse"}</span>
             ${MY_TEAM ? `
               <span class="kpi-val tabular">${MY_TEAM_SET.size} players</span>
@@ -1788,11 +1817,19 @@ HTML_TEMPLATE = r"""<!doctype html>
                 <span class="tag ${squadPriceRisk.length ? "tag-dn" : "tag-up"}">${squadPriceRisk.length} price risk</span>
               </span>
             ` : `
-              <span class="kpi-val c-muted">No ID loaded</span>
-              <span class="kpi-sub">Enter Manager ID above</span>
+              <span class="kpi-val c-primary" style="font-size:15px;">Connect squad</span>
+              <span class="kpi-sub">Track flags, cards &amp; price moves →</span>
             `}
           </div>
         </section>
+
+        <nav class="jump-bar" aria-label="Quick section jump">
+          <button type="button" class="jump-pill" data-jump="sec-cap">Captaincy</button>
+          <button type="button" class="jump-pill" data-jump="sec-price">Prices &amp; Movers</button>
+          <button type="button" class="jump-pill" data-jump="sec-fx">Fixtures</button>
+          <button type="button" class="jump-pill" data-jump="sec-runs">6-GW Swings</button>
+          <button type="button" class="jump-pill" data-jump="sec-bottom">Injuries / Set Pieces</button>
+        </nav>
 
         ${showSquadStrip ? `
           <div class="alert-strip">
@@ -1805,7 +1842,7 @@ HTML_TEMPLATE = r"""<!doctype html>
           </div>
         ` : ""}
 
-        <div class="grid-2">
+        <div class="grid-2" id="sec-cap">
           <section class="card sec-card">
             <div class="sec-hdr">
               <span>GW${DATA.next_gw} Captaincy Shortlist</span>
@@ -1829,7 +1866,7 @@ HTML_TEMPLATE = r"""<!doctype html>
           </section>
         </div>
 
-        <div class="grid-2">
+        <div class="grid-2" id="sec-price">
           <section class="card sec-card">
             <div class="sec-hdr">
               <span>Tonight's Price Watch</span>
@@ -1859,7 +1896,7 @@ HTML_TEMPLATE = r"""<!doctype html>
           </section>
         </div>
 
-        <section class="card sec-card">
+        <section class="card sec-card" id="sec-fx">
           <div class="sec-hdr">
             <span>GW${DATA.next_gw} Fixtures Preview · xG &amp; Clean Sheet %</span>
             <span class="c-muted hide-sm" style="display:inline-flex;align-items:center;gap:8px;">${anyOdds ? '<span style="display:inline-flex;align-items:center;gap:4px;"><span style="width:6px;height:6px;border-radius:999px;background:var(--primary);display:inline-block;"></span>Odds</span><span>·</span>' : ""}${(DATA.gw_fixtures || []).length} matches</span>
@@ -1867,7 +1904,7 @@ HTML_TEMPLATE = r"""<!doctype html>
           <div class="fx-grid">${fxHtml}</div>
         </section>
 
-        <div class="grid-2">
+        <div class="grid-2" id="sec-runs">
           <section class="card sec-card">
             <div class="sec-hdr">
               <span>Best Attacking Runs · GW${DATA.next_gw}–GW${DATA.next_gw + 5}</span>
@@ -1897,7 +1934,7 @@ HTML_TEMPLATE = r"""<!doctype html>
           </section>
         </div>
 
-        <section class="card sec-card">
+        <section class="card sec-card" id="sec-bottom">
           <div class="sec-hdr">
             <div style="display:inline-flex;align-items:center;gap:8px;">
               <div class="seg">
@@ -1928,6 +1965,22 @@ HTML_TEMPLATE = r"""<!doctype html>
       document.querySelectorAll("[data-drun]").forEach(b => b.addEventListener("click", () => { ui.defRunMode = b.dataset.drun; render(); }));
       document.querySelectorAll("[data-btab]").forEach(b => b.addEventListener("click", () => { ui.bottomTab = b.dataset.btab; render(); }));
       document.querySelectorAll("[data-isc]").forEach(b => b.addEventListener("click", () => { ui.injScope = b.dataset.isc; render(); }));
+      document.querySelectorAll("[data-jump]").forEach(b => b.addEventListener("click", () => {
+        const el = document.getElementById(b.dataset.jump);
+        if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }));
+      const kpiCta = document.getElementById("kpi-connect-squad");
+      if (kpiCta) kpiCta.addEventListener("click", () => {
+        const inp = document.getElementById("inp-tid");
+        const box = inp ? inp.closest(".tid-inline") : null;
+        if (inp) { inp.focus(); inp.select(); }
+        if (box) {
+          box.classList.remove("tid-pulse");
+          void box.offsetWidth;
+          box.classList.add("tid-pulse");
+          setTimeout(() => box.classList.remove("tid-pulse"), 1200);
+        }
+      });
 
       const tidInp = document.getElementById("inp-tid");
       const tidLoad = document.getElementById("btn-tid-load");

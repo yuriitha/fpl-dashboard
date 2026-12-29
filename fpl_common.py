@@ -448,7 +448,7 @@ def render_data_health_banner(
     data_empty: bool = False,
 ) -> None:
     if data_empty:
-        st.warning(f"⚠️ {label} temporarily unavailable from API — try refreshing shortly.")
+        st.warning(f"⚠️ {label} is currently empty from the API — reload the page in 30–60s.")
         return
     if not raw_ts or str(raw_ts).strip() in ("", "Recent", "Unknown", "None"):
         return
@@ -461,15 +461,16 @@ def render_data_health_banner(
         return
     if age_min > sla_minutes:
         st.warning(
-            f"⚠️ {label} last updated {int(age_min)} min ago "
-            f"({format_ts_user(raw_ts, include_tz=True)})."
+            f"⚠️ {label} is {int(age_min)} min old "
+            f"(last sync {format_ts_user(raw_ts, include_tz=True)}) — "
+            f"showing cached snapshot while next refresh runs."
         )
 
 
 def render_api_error(label: str, exc: Exception) -> None:
     """Log raw exception server-side and display a clean, non-leaking UI message."""
     logging.getLogger("dashboard").error("%s load error: %s", label, exc)
-    st.error(f"⚠️ Unable to load {label} right now. Please refresh in a few moments.")
+    st.error(f"⚠️ {label} is temporarily unreachable. Cached data is unavailable — reload the page in 30–60s.")
 
 
 PL_FOTMOB_IDS: dict[str, int] = {

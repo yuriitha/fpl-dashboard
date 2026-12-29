@@ -198,11 +198,22 @@ def _inject_page_chrome_css() -> None:
             border: 1px solid var(--tr-border) !important;
             border-radius: 12px !important;
             box-shadow: var(--tr-shadow) !important;
-            padding: 7px 12px !important;
+            padding: 8px 14px 7px 14px !important;
             min-height: 0 !important;
             max-width: 1560px !important;
             margin: 0 auto 6px auto !important;
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif !important;
+        }
+        .st-key-oa_nav_bar .fpl-unified-nav {
+            background: transparent !important;
+            border: none !important;
+            border-bottom: 1px solid var(--tr-border) !important;
+            border-radius: 0 !important;
+            box-shadow: none !important;
+            margin: 0 0 7px 0 !important;
+            padding: 0 0 7px 0 !important;
+            min-height: 0 !important;
+            max-width: 100% !important;
         }
         .st-key-oa_nav_bar [data-testid="stVerticalBlock"],
         .st-key-oa_nav_bar [data-testid="stElementContainer"],
@@ -6167,21 +6178,20 @@ def main() -> None:
     gw_num = meta.get("current_gameweek")
     gw_pill_html = f'<span class="fpl-nav-pill tabular">GW{int(gw_num)}</span>' if gw_num else ""
     upd_html = f'<div class="fpl-upd-meta">Updated: <b>{updated_str}</b></div>' if updated_str else ""
-    st.markdown(
-        f"""
-        <div class="fpl-unified-nav">
-          <div class="fpl-nav-left">
-            <span class="fpl-pl-emblem" style="-webkit-mask-image:url('{PL_ICON_URI}');mask-image:url('{PL_ICON_URI}');"></span>
-            <span class="fpl-nav-title">FPL Ownership Analysis</span>
-            {gw_pill_html}
-          </div>
-          {upd_html}
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
     with st.container(key="oa_nav_bar"):
+        st.markdown(
+            f"""
+            <div class="fpl-unified-nav">
+              <div class="fpl-nav-left">
+                <span class="fpl-pl-emblem" style="-webkit-mask-image:url('{PL_ICON_URI}');mask-image:url('{PL_ICON_URI}');"></span>
+                <span class="fpl-nav-title">FPL Ownership Analysis</span>
+                {gw_pill_html}
+              </div>
+              {upd_html}
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
         with st.container(key="oa_tabs_row"):
             t_cols = st.columns(len(TABS))
             for col, (t_key, t_lbl) in zip(t_cols, TABS):
@@ -6242,7 +6252,8 @@ def main() -> None:
     if not my_team_err and active_tid.isdigit() and int(active_tid) > 0:
         if st.query_params.get("team_id") != active_tid:
             st.query_params["team_id"] = active_tid
-        my_team_data, my_team_err = load_my_team(int(active_tid))
+        with st.spinner("Loading FPL squad..."):
+            my_team_data, my_team_err = load_my_team(int(active_tid))
 
     active_lid = str(st.session_state.get("oa_league_id", "") or "").strip()
     minileague_data = None
@@ -6452,7 +6463,8 @@ def main() -> None:
     if active_tab == "h2h" and not rival_team_err and active_rid.isdigit() and int(active_rid) > 0:
         if st.query_params.get("rival_id") != active_rid:
             st.query_params["rival_id"] = active_rid
-        rival_team_data, rival_team_err = load_my_team(int(active_rid))
+        with st.spinner("Loading rival squad..."):
+            rival_team_data, rival_team_err = load_my_team(int(active_rid))
 
     cur_gw = _safe_int((my_team_data or {}).get("current_gw") or meta.get("current_gameweek"), 15)
     next_gw = _safe_int(meta.get("next_gameweek"), cur_gw + 1)

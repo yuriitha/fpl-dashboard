@@ -506,6 +506,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     align-items: center;
     gap: 8px;
   }
+  .tb-sep {
+    width: 1px;
+    height: 22px;
+    background: var(--border);
+    flex-shrink: 0;
+    align-self: center;
+  }
   .toolbar-filters {
     display: flex;
     flex-wrap: wrap;
@@ -949,6 +956,40 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     gap: 10px;
     flex-wrap: wrap;
   }
+  .btn-guide {
+    appearance: none;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+  .btn-guide:hover, .btn-guide.active {
+    color: var(--primary);
+    border-color: var(--primary);
+    background: var(--primary-soft);
+  }
+  .legend-guide-box {
+    margin: 4px 0 8px;
+    padding: 8px 11px;
+    border-radius: 8px;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: var(--text);
+  }
+  .legend-guide-box ul {
+    margin: 0;
+    padding-left: 16px;
+    display: grid;
+    gap: 3px;
+  }
   .legend-sq {
     display: inline-block;
     width: 11px;
@@ -1348,6 +1389,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .toolbar-selects { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; width: 100%; }
     .toolbar-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; width: 100%; }
     .toolbar-selects .sel, .toolbar-actions .btn { width: 100%; justify-content: center; text-align: center; white-space: nowrap; }
+    .tb-sep { display: none; }
     .toolbar-right { width: 100%; justify-content: space-between; }
     .toolbar-filters.collapsed-mobile { display: none; }
     .kpi-card { padding: 7px 10px; }
@@ -1745,6 +1787,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       boosterPreview2x: false,
       filtersOpen: false,
       showCheatSheet: false,
+      guideOpen: false,
       mobListOpen: false,
       copied: false,
       isLight: true,
@@ -2345,7 +2388,18 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               ${state.strategy === "smart" ? '<span><svg class="legend-plateau-svg" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect x="1" y="1" width="8" height="8" rx="1" fill="none" stroke="var(--opt-ring)" stroke-width="1.7" stroke-dasharray="2.4 1.6"/></svg><span class="desk-inline">Plateau ΔEV≤4%</span><span class="mob-inline">Plateau</span></span>' : ""}
               <span><span class="legend-sq" style="border-color:var(--sel-outer);"></span><span class="desk-inline">Selected Pick</span><span class="mob-inline">Selected</span></span>
             </div>
+            <button type="button" class="btn-guide ${state.guideOpen ? "active" : ""}" data-toggle-guide="1">? Guide</button>
           </div>
+          ${state.guideOpen ? `
+            <div class="legend-guide-box">
+              <ul>
+                <li><b>S-EV (Smart EV):</b> risk-adjusted expected points factoring in crowd popularity &amp; underdog bonuses.</li>
+                <li><b>EV (Classic EV):</b> pure mathematical expected points from scoreline probabilities.</li>
+                <li><b>Popular / Underdog Bonus:</b> underlined scores are crowd favourites; low-ownership picks (&lt;10%) earn bonus points.</li>
+                <li><b>Plateau (ΔEV ≤ 4%) &amp; Max 0-pt Risk (R):</b> dashed cells sit within 4% of optimal EV; slider caps probability of scoring 0 pts.</li>
+              </ul>
+            </div>
+          ` : ""}
           <div class="matrix-scroll">
             <table class="heatmap">
               <thead>
@@ -2583,6 +2637,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 <select id="sel-md" class="sel" title="Matchday">
                   ${availMds.map(md => `<option value="${md}" ${Number(md) === Number(state.md) ? "selected" : ""}>MD ${md}${Number(md) === Number(currMd) ? " 🟢" : ""}</option>`).join("")}
                 </select>
+                <span class="tb-sep" aria-hidden="true"></span>
                 <select id="sel-strategy" class="sel" title="Selection strategy">
                   <option value="smart" ${state.strategy === "smart" ? "selected" : ""}>Smart EV</option>
                   <option value="ev" ${state.strategy === "ev" ? "selected" : ""}>Classic EV</option>
@@ -2990,6 +3045,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     // ======================== EVENT DELEGATION ========================
     document.addEventListener("click", (e) => {
+      if (e.target.closest("[data-toggle-guide]")) {
+        state.guideOpen = !state.guideOpen;
+        render();
+        return;
+      }
       const pickBtn = e.target.closest("[data-pick-match]");
       if (pickBtn) {
         state.activeMatchIdx = Number(pickBtn.dataset.pickMatch);

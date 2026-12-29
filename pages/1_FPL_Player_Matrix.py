@@ -782,6 +782,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     padding: 4px 10px 10px;
     position: relative;
   }
+  .chart-hint {
+    font-size: 10.5px;
+    color: var(--muted);
+    text-align: right;
+    padding: 0 12px 8px;
+  }
   .xg-svg {
     width: 100%;
     height: auto;
@@ -1003,6 +1009,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .mob-row .tid-btn { height: 22px; padding: 0 7px; font-size: 10.5px; display: inline-flex; align-items: center; justify-content: center; }
     .chart-legend { padding: 6px 8px 0; font-size: 10px; }
     .chart-body { padding: 2px 4px 6px; }
+    .chart-hint { text-align: center; padding: 0 6px 6px; font-size: 9.8px; }
     .xg-tip { min-width: 215px; max-width: 265px; padding: 7px 9px; font-size: 10.5px; }
     table.xg-tbl th, table.xg-tbl td { padding: 5px 4px; font-size: 11px; }
     table.xg-tbl th:first-child, table.xg-tbl td:first-child { padding-left: 7px; }
@@ -1835,7 +1842,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 </div>
               </div>
               <div class="ctrl-grp">
-                <button type="button" class="pill-btn ${ui.autoClean ? "clean-on" : ""}" id="btn-autoclean" title="Automatically filters out low-minute cameo anomalies for the selected timeframe">
+                <button type="button" class="pill-btn ${ui.autoClean ? "clean-on" : ""}" id="btn-autoclean" title="Hides low-minute statistical outliers automatically">
                   Auto-Clean ${ui.autoClean ? `(≥${autoMins}m)` : "(Off)"}
                 </button>
                 <div class="seg" title="Linear vs Square-Root axis spacing">
@@ -1971,6 +1978,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           <div class="chart-body" id="xg-chart-wrap">
             ${renderScatterSVG(activeRows)}
           </div>
+          <div class="chart-hint">Drag to zoom · Click dot to pin · Double-click to reset</div>
         </section>
 
         <section class="card tbl-card">

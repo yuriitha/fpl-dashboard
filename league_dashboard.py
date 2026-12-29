@@ -4062,7 +4062,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   `;
                 }).join("")}
               </div>
-            ` : `<div style="color:var(--muted);padding:14px 0;">No fixtures available for ${gwLabel(state.selectedGw)}.</div>`}
+            ` : `<div style="color:var(--muted);padding:14px 0;">No fixtures scheduled for ${gwLabel(state.selectedGw)} yet — switch Gameweek or check Calendar.</div>`}
           </div>
         </div>
       `;
