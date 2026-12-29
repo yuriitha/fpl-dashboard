@@ -1798,7 +1798,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       boosterPreview2x: false,
       filtersOpen: false,
       showCheatSheet: false,
-      guideOpen: false,
       mobListOpen: false,
       copied: false,
       isLight: true,
@@ -1834,7 +1833,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           selectedCell: state.selectedCell,
           boosterPreview2x: state.boosterPreview2x,
           showCheatSheet: state.showCheatSheet,
-          guideOpen: state.guideOpen,
           filtersOpen: state.filtersOpen,
         }));
       } catch (_) {}
@@ -1872,7 +1870,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         }
         if (typeof s.boosterPreview2x === "boolean") state.boosterPreview2x = s.boosterPreview2x;
         if (typeof s.showCheatSheet === "boolean") state.showCheatSheet = s.showCheatSheet;
-        if (typeof s.guideOpen === "boolean") state.guideOpen = s.guideOpen;
         if (typeof s.filtersOpen === "boolean") state.filtersOpen = s.filtersOpen;
       } catch (_) {}
     }
@@ -2403,18 +2400,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               ${state.strategy === "smart" ? '<span><svg class="legend-plateau-svg" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect x="1" y="1" width="8" height="8" rx="1" fill="none" stroke="var(--opt-ring)" stroke-width="1.7" stroke-dasharray="2.4 1.6"/></svg><span class="desk-inline">Plateau ΔEV≤4%</span><span class="mob-inline">Plateau</span></span>' : ""}
               <span><span class="legend-sq" style="border-color:var(--sel-outer);"></span><span class="desk-inline">Selected Pick</span><span class="mob-inline">Selected</span></span>
             </div>
-            <button type="button" class="btn-guide ${state.guideOpen ? "active" : ""}" data-toggle-guide="1">? Guide</button>
           </div>
-          ${state.guideOpen ? `
-            <div class="legend-guide-box">
-              <ul>
-                <li><b>S-EV (Smart EV):</b> risk-adjusted expected points factoring in crowd popularity &amp; underdog bonuses.</li>
-                <li><b>EV (Classic EV):</b> pure mathematical expected points from scoreline probabilities.</li>
-                <li><b>Popular / Underdog Bonus:</b> underlined scores are crowd favourites; low-ownership picks (&lt;10%) earn bonus points.</li>
-                <li><b>Plateau (ΔEV ≤ 4%) &amp; Max 0-pt Risk (R):</b> dashed cells sit within 4% of optimal EV; slider caps probability of scoring 0 pts.</li>
-              </ul>
-            </div>
-          ` : ""}
           <div class="matrix-scroll">
             <table class="heatmap">
               <thead>
@@ -2736,7 +2722,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   <th title="Smart EV: risk-adjusted expected Predictor points including differential &amp; underdog bonuses">S-EV</th>
                   <th title="Classic EV: pure mathematical expected points from scoreline probabilities">EV</th>
                   <th title="Exact-score hit probability (P%) vs 0-point risk probability (R%)"><span class="desk-inline">P% / R%</span><span class="mob-inline">P/R</span></th>
-                  <th title="Crowd pick popularity and Underdog Bonus (&lt;10% ownership)"><span class="desk-inline">Popular / Bonus</span><span class="mob-inline">Bonus</span></th>
+                  <th title="Crowd pick popularity and +5 Underdog Bonus (for exact scores outside Popular)"><span class="desk-inline">Popular / Bonus</span><span class="mob-inline">Bonus</span></th>
                   ${hasExtraCol ? `<th title="Qualification / extra-time edge factor">Extra<span class="desk-inline"> Q</span></th>` : ""}
                 </tr>
               </thead>
@@ -3060,11 +3046,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     // ======================== EVENT DELEGATION ========================
     document.addEventListener("click", (e) => {
-      if (e.target.closest("[data-toggle-guide]")) {
-        state.guideOpen = !state.guideOpen;
-        render();
-        return;
-      }
       const pickBtn = e.target.closest("[data-pick-match]");
       if (pickBtn) {
         state.activeMatchIdx = Number(pickBtn.dataset.pickMatch);

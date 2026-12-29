@@ -1887,10 +1887,10 @@ HTML_TEMPLATE = r"""<!doctype html>
           <section class="card sec-card">
             <div class="sec-hdr">
               <span>GW${DATA.next_gw} Captaincy Shortlist</span>
-              <span class="c-muted">xGI/90 × Team xG</span>
+              <span class="c-muted">xGI/90 × Team xG · PK+</span>
             </div>
             <table class="mini-tbl">
-              <thead><tr><th class="l">Player</th><th title="Next gameweek fixture">Fixture</th><th title="Team projected expected goals">Tm xG</th><th title="Non-penalty expected goal involvements per 90 mins">xGI/90</th><th title="Effective ownership among Top 100k managers">100K%</th></tr></thead>
+              <thead><tr><th class="l">Player</th><th title="Next gameweek fixture">Fixture</th><th title="Team projected expected goals">Tm xG</th><th title="Non-penalty expected goal involvements per 90 mins">xGI/90</th><th title="Raw ownership (%) among Top 100k managers">100K%</th></tr></thead>
               <tbody>${capHtml}</tbody>
             </table>
           </section>
@@ -1898,10 +1898,10 @@ HTML_TEMPLATE = r"""<!doctype html>
           <section class="card sec-card">
             <div class="sec-hdr">
               <span>Top Differentials (&lt;10% Top 100K)</span>
-              <span class="c-muted">6-GW xG + Form</span>
+              <span class="c-muted">xGI/90 × 6-GW xG/GW</span>
             </div>
             <table class="mini-tbl">
-              <thead><tr><th class="l">Player</th><th title="Non-penalty expected goal involvements per 90 mins">xGI/90</th><th title="Projected team xG sum over next 6 gameweeks">6GW xG</th><th title="Recent FPL points form">Form</th><th title="Effective ownership among Top 100k managers">100K%</th></tr></thead>
+              <thead><tr><th class="l">Player</th><th title="Non-penalty expected goal involvements per 90 mins">xGI/90</th><th title="Projected average team xG per gameweek over the next 6 gameweeks">6GW xG/GW</th><th title="Recent FPL points form">Form</th><th title="Raw ownership (%) among Top 100k managers">100K%</th></tr></thead>
               <tbody>${diffHtml}</tbody>
             </table>
           </section>

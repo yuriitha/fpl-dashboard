@@ -277,19 +277,12 @@ df_outfield = df[df['element_type'] != 'GK'] if 'element_type' in df.columns els
 def _get_max(col, default=1.0): return float(df_outfield[col].max()) if col in df_outfield.columns and not df_outfield[col].dropna().empty else default
 def _get_min(col, default=0.0): return float(df_outfield[col].min()) if col in df_outfield.columns and not df_outfield[col].dropna().empty else default
 
-rating_series = df_outfield[df_outfield['av_rating'] > 0]['av_rating'].dropna() if 'av_rating' in df_outfield.columns else pd.Series(dtype=float)
-r_min = float(rating_series.min()) if not rating_series.empty else 0.0
-r_max = float(rating_series.max()) if not rating_series.empty else 10.0
-
-
 GB = {
     'f_cost_form':     _slider_bounds(_get_min('now_cost', 4.0), _get_max('now_cost', 15.0)),
     'f_matches_form':  (int(_get_min('matches_played', 0)), max(int(_get_max('matches_played', 45)), 1)),
-    'f_rating_form':   _slider_bounds(r_min, r_max),
     'f_mins1y_form':   _slider_bounds(_get_min('min_played_1y', 0.0), _get_max('min_played_1y', 4000.0)),
     'f_mins3y_form':   _slider_bounds(_get_min('min_played_3y', 0.0), _get_max('min_played_3y', 12000.0)),
     'f_selected_form': _slider_bounds(_get_min('selected_by_percent', 0.0), _get_max('selected_by_percent', 100.0)),
-    'f_activity_form': _slider_bounds(0.0, 100.0),
     'f_g1y_form':      _slider_bounds(0.0, _get_max('pct_goals_1y', 100.0)),
     'f_xg1y_form':     _slider_bounds(0.0, _get_max('pct_xg_1y', 100.0)),
     'f_a1y_form':      _slider_bounds(0.0, _get_max('pct_assists_1y', 100.0)),
@@ -308,11 +301,9 @@ GB = {
 DEFAULTS = {
     'f_cost_form':     GB['f_cost_form'],
     'f_matches_form':  (min(5, GB['f_matches_form'][1]), GB['f_matches_form'][1]),
-    'f_rating_form':   GB['f_rating_form'],
     'f_mins1y_form':   (min(180.0, GB['f_mins1y_form'][1]), GB['f_mins1y_form'][1]),
     'f_mins3y_form':   GB['f_mins3y_form'],
     'f_selected_form': GB['f_selected_form'],
-    'f_activity_form': GB['f_activity_form'],
     'f_g1y_form':      GB['f_g1y_form'],
     'f_xg1y_form':     GB['f_xg1y_form'],
     'f_a1y_form':      GB['f_a1y_form'],
@@ -410,9 +401,7 @@ def get_available(exclude_key=None):
         'f_mins1y_form':   ('min_played_1y',         DEFAULTS['f_mins1y_form']),
         'f_mins3y_form':   ('min_played_3y',         DEFAULTS['f_mins3y_form']),
         'f_cost_form':     ('now_cost',              DEFAULTS['f_cost_form']),
-        'f_rating_form':   ('av_rating',             DEFAULTS['f_rating_form']),
         'f_selected_form': ('selected_by_percent',   DEFAULTS['f_selected_form']),
-        'f_activity_form': ('transfer_activity_pct', DEFAULTS['f_activity_form']),
         'f_g1y_form':      ('pct_goals_1y',          DEFAULTS['f_g1y_form']),
         'f_xg1y_form':     ('pct_xg_1y',             DEFAULTS['f_xg1y_form']),
         'f_a1y_form':      ('pct_assists_1y',        DEFAULTS['f_a1y_form']),
@@ -588,11 +577,9 @@ def inject_sidebar_layout(inactive_all: list):
 
 auto_update_slider('f_cost_form',     'now_cost',            float)
 auto_update_slider('f_matches_form',  'matches_played',      int)
-auto_update_slider('f_rating_form',   'av_rating',           float, only_positive=True)
 auto_update_slider('f_mins1y_form',   'min_played_1y',       float)
 auto_update_slider('f_mins3y_form',   'min_played_3y',       float)
 auto_update_slider('f_selected_form', 'selected_by_percent', float)
-auto_update_slider('f_activity_form', 'transfer_activity_pct', float)
 auto_update_slider('f_g1y_form',      'pct_goals_1y',        float)
 auto_update_slider('f_xg1y_form',     'pct_xg_1y',           float)
 auto_update_slider('f_a1y_form',      'pct_assists_1y',      float)
@@ -683,8 +670,7 @@ with st.sidebar.expander("Performance Stats", expanded=False):
 
 
 with st.sidebar.expander("Market & Popularity", expanded=False):
-    f_selected = st.slider("Selected %",        GB['f_selected_form'][0], GB['f_selected_form'][1], step=0.1, key="f_selected_form")
-    f_activity = st.slider("Transfer Activity", GB['f_activity_form'][0], GB['f_activity_form'][1], step=1.0, format="%d%%", key="f_activity_form")
+    f_selected = st.slider("Selected %", GB['f_selected_form'][0], GB['f_selected_form'][1], step=0.1, key="f_selected_form")
 
 
 with st.sidebar.expander("1-Year Percentages", expanded=True):
@@ -723,7 +709,6 @@ filter_vars = [
     ('min_played_3y',         f_mins3y,   GB['f_mins3y_form']),
     ('now_cost',              f_cost,     GB['f_cost_form']),
     ('selected_by_percent',   f_selected, GB['f_selected_form']),
-    ('transfer_activity_pct', f_activity, GB['f_activity_form']),
     ('pct_goals_1y',          f_g1y,      GB['f_g1y_form']),
     ('pct_xg_1y',             f_xg1y,     GB['f_xg1y_form']),
     ('pct_assists_1y',        f_a1y,      GB['f_a1y_form']),
@@ -752,6 +737,10 @@ for col_name, val, limit in filter_vars:
 filtered_df = df[mask].copy()
 if "Play Pos" in filtered_df.columns:
     filtered_df["Play Pos"] = filtered_df["Play Pos"].fillna("—").replace("", "—")
+if "element_type" in filtered_df.columns and "nxP_90" in filtered_df.columns:
+    filtered_df.loc[(filtered_df["element_type"] == "GK") & (filtered_df["nxP_90"] == 0), "nxP_90"] = float("nan")
+if "Age" in filtered_df.columns:
+    filtered_df["Age"] = pd.to_numeric(filtered_df["Age"], errors="coerce").round().astype("Int64")
 sort_cols = [c for c in ['now_cost'] if c in filtered_df.columns]
 if sort_cols:
     filtered_df = filtered_df.sort_values(by=sort_cols, ascending=[False] * len(sort_cols))
@@ -806,7 +795,6 @@ _slider_labels = {
     'min_played_3y': 'Mins 3y',
     'now_cost': 'Price',
     'selected_by_percent': 'Sel %',
-    'transfer_activity_pct': 'Activity %',
     'pct_goals_1y': 'G 1y%',
     'pct_xg_1y': 'xG 1y%',
     'pct_assists_1y': 'A 1y%',
@@ -825,7 +813,7 @@ for _cn, _val, _lim in filter_vars:
     _hi_chg = _val[1] < _lim[1] - 1e-4
     if _lo_chg or _hi_chg:
         _lbl = _slider_labels.get(_cn, _cn)
-        _fmt_v = (lambda x: f"{int(round(x))}") if _cn in ('matches_played', 'min_played_1y', 'min_played_3y', 'transfer_activity_pct') else (lambda x: f"{x:.1f}")
+        _fmt_v = (lambda x: f"{int(round(x))}") if _cn in ('matches_played', 'min_played_1y', 'min_played_3y') else (lambda x: f"{x:.1f}")
         if _lo_chg and _hi_chg:
             _active_chips.append(f"{_lbl}: {_fmt_v(_val[0])}–{_fmt_v(_val[1])}")
         elif _lo_chg:
@@ -1003,7 +991,7 @@ format_map = {
     "selected_by_percent":    ("NumberColumn", "%.1f%%",    "Sel %",    "right",  "Overall FPL ownership (%)"),
     "scoring_potential":      ("NumberColumn", "%.1f",      "SP",       "right",  "Weighted 1y/3y scoring potential index (higher = stronger goal threat)"),
     "creative_potential":     ("NumberColumn", "%.1f",      "CP",       "right",  "Weighted 1y/3y creative potential index (higher = stronger assist threat)"),
-    "defensive_potential":    ("NumberColumn", "%.1f",      "DCP",      "right",  "Probability (%) of reaching FPL defensive contribution bonus threshold"),
+    "defensive_potential":    ("NumberColumn", "%.1f%%",    "DCP %",    "right",  "Probability (%) of reaching FPL defensive contribution bonus threshold"),
     "nxP_90":                 ("NumberColumn", "%.2f",      "nxP/90",   "right",  "Non-penalty expected FPL points per 90 mins (can be negative when card/conceded penalties exceed returns)"),
     "min_played_1y":          ("NumberColumn", "localized", "Mins 1y",  "right",  "League minutes played over the last 1 year"),
     "pct_mins_avail_1y":      ("NumberColumn", "%.1f%%",    "Avail 1y", "right",  "% of available club league minutes played over last 1y"),
