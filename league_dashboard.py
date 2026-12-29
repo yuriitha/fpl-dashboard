@@ -4717,6 +4717,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 <button type="button" class="${state.histRange === "12m" ? "active" : ""}" data-hr="12m">12M</button>
                 <button type="button" class="${state.histRange === "seasons" ? "active" : ""}" data-hr="seasons">${isMob && state.histRange === "seasons" ? (state.histSeasonsCollapsed ? "Seasons ▸" : "Seasons ▾") : "Seasons"}</button>
               </div>
+              ${state.ratingMode === "xg" ? `<span class="pill" title="History chart always shows Base model ratings (league-neutral scale)">Scale: Base</span>` : ""}
             </div>
             <div class="ctrl-group">
               ${[4, 8, 12, 16].map(n => `
@@ -5044,6 +5045,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         <div class="card panel quad-panel">
           <div class="panel-head">
             <div class="panel-title">League Chart — ${gwLabel(state.selectedGw)}</div>
+            ${state.ratingMode === "xg" ? `<span class="pill" title="Quadrant chart always shows Base model ratings (league-neutral scale)">Scale: Base</span>` : ""}
           </div>
           <div class="quad-layout">
             <div class="svg-stage quad-stage" style="height:${quadH}px;">

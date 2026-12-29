@@ -279,7 +279,6 @@ def _get_min(col, default=0.0): return float(df_outfield[col].min()) if col in d
 
 GB = {
     'f_cost_form':     _slider_bounds(_get_min('now_cost', 4.0), _get_max('now_cost', 15.0)),
-    'f_matches_form':  (int(_get_min('matches_played', 0)), max(int(_get_max('matches_played', 45)), 1)),
     'f_mins1y_form':   _slider_bounds(_get_min('min_played_1y', 0.0), _get_max('min_played_1y', 4000.0)),
     'f_mins3y_form':   _slider_bounds(_get_min('min_played_3y', 0.0), _get_max('min_played_3y', 12000.0)),
     'f_selected_form': _slider_bounds(_get_min('selected_by_percent', 0.0), _get_max('selected_by_percent', 100.0)),
@@ -288,19 +287,16 @@ GB = {
     'f_a1y_form':      _slider_bounds(0.0, _get_max('pct_assists_1y', 100.0)),
     'f_xa1y_form':     _slider_bounds(0.0, _get_max('pct_xa_1y', 100.0)),
     'f_avail1y_form':  _slider_bounds(0.0, 100.0),
-    'f_bcc1y_form':    _slider_bounds(0.0, _get_max('pct_bcc_1y', 100.0)),
     'f_g3y_form':      _slider_bounds(0.0, _get_max('pct_goals_3y', 100.0)),
     'f_xg3y_form':     _slider_bounds(0.0, _get_max('pct_xg_3y', 100.0)),
     'f_a3y_form':      _slider_bounds(0.0, _get_max('pct_assists_3y', 100.0)),
     'f_xa3y_form':     _slider_bounds(0.0, _get_max('pct_xa_3y', 100.0)),
     'f_avail3y_form':  _slider_bounds(0.0, 100.0),
-    'f_bcc3y_form':    _slider_bounds(0.0, _get_max('pct_bcc_3y', 100.0)),
 }
 
 
 DEFAULTS = {
     'f_cost_form':     GB['f_cost_form'],
-    'f_matches_form':  (min(5, GB['f_matches_form'][1]), GB['f_matches_form'][1]),
     'f_mins1y_form':   (min(180.0, GB['f_mins1y_form'][1]), GB['f_mins1y_form'][1]),
     'f_mins3y_form':   GB['f_mins3y_form'],
     'f_selected_form': GB['f_selected_form'],
@@ -309,13 +305,11 @@ DEFAULTS = {
     'f_a1y_form':      GB['f_a1y_form'],
     'f_xa1y_form':     GB['f_xa1y_form'],
     'f_avail1y_form':  GB['f_avail1y_form'],
-    'f_bcc1y_form':    GB['f_bcc1y_form'],
     'f_g3y_form':      GB['f_g3y_form'],
     'f_xg3y_form':     GB['f_xg3y_form'],
     'f_a3y_form':      GB['f_a3y_form'],
     'f_xa3y_form':     GB['f_xa3y_form'],
     'f_avail3y_form':  GB['f_avail3y_form'],
-    'f_bcc3y_form':    GB['f_bcc3y_form'],
 }
 
 
@@ -338,6 +332,8 @@ if isinstance(_saved_form, dict):
         st.session_state["search_name_form"] = _saved_form["search_name_form"]
     if "window_mode_form" not in st.session_state and _saved_form.get("window_mode_form") in ("1Y", "3Y", "Both"):
         st.session_state["window_mode_form"] = _saved_form["window_mode_form"]
+    if "view_mode_form" not in st.session_state and _saved_form.get("view_mode_form") in ("All", "Attack", "Defense"):
+        st.session_state["view_mode_form"] = _saved_form["view_mode_form"]
     for _sk, (_gmin, _gmax) in GB.items():
         if _sk not in st.session_state and _sk in _saved_form:
             _sv = _saved_form[_sk]
@@ -397,7 +393,6 @@ def get_available(exclude_key=None):
     if exclude_key != 'search_name_form': mask &= df['full_name'].str.contains(cv_search, case=False, na=False)
 
     _slider_cols = {
-        'f_matches_form':  ('matches_played',        DEFAULTS['f_matches_form']),
         'f_mins1y_form':   ('min_played_1y',         DEFAULTS['f_mins1y_form']),
         'f_mins3y_form':   ('min_played_3y',         DEFAULTS['f_mins3y_form']),
         'f_cost_form':     ('now_cost',              DEFAULTS['f_cost_form']),
@@ -576,7 +571,6 @@ def inject_sidebar_layout(inactive_all: list):
 
 
 auto_update_slider('f_cost_form',     'now_cost',            float)
-auto_update_slider('f_matches_form',  'matches_played',      int)
 auto_update_slider('f_mins1y_form',   'min_played_1y',       float)
 auto_update_slider('f_mins3y_form',   'min_played_3y',       float)
 auto_update_slider('f_selected_form', 'selected_by_percent', float)
@@ -585,17 +579,15 @@ auto_update_slider('f_xg1y_form',     'pct_xg_1y',           float)
 auto_update_slider('f_a1y_form',      'pct_assists_1y',      float)
 auto_update_slider('f_xa1y_form',     'pct_xa_1y',           float)
 auto_update_slider('f_avail1y_form',  'pct_mins_avail_1y',   float)
-auto_update_slider('f_bcc1y_form',    'pct_bcc_1y',          float)
 auto_update_slider('f_g3y_form',      'pct_goals_3y',        float)
 auto_update_slider('f_xg3y_form',     'pct_xg_3y',           float)
 auto_update_slider('f_a3y_form',      'pct_assists_3y',      float)
 auto_update_slider('f_xa3y_form',     'pct_xa_3y',           float)
 auto_update_slider('f_avail3y_form',  'pct_mins_avail_3y',   float)
-auto_update_slider('f_bcc3y_form',    'pct_bcc_3y',          float)
 
 
 def _reset_form_filters():
-    keep_keys = {"window_mode_form"}
+    keep_keys = {"window_mode_form", "view_mode_form"}
     keys_to_delete = [k for k in st.session_state.keys() if '_form' in k and k not in keep_keys]
     for key in keys_to_delete:
         del st.session_state[key]
@@ -663,32 +655,26 @@ all_inactive.extend([p for p in all_pl_pos if p not in avail_pl])
 inject_sidebar_layout(all_inactive)
 
 
-with st.sidebar.expander("Performance Stats", expanded=False):
-    f_matches = st.slider("Matches", GB['f_matches_form'][0], GB['f_matches_form'][1], step=1, key="f_matches_form")
-    f_mins1y  = st.slider("Mins 1y",  GB['f_mins1y_form'][0],  GB['f_mins1y_form'][1],  step=50.0, key="f_mins1y_form")
-    f_mins3y  = st.slider("Mins 3y",  GB['f_mins3y_form'][0],  GB['f_mins3y_form'][1],  step=100.0, key="f_mins3y_form")
-
-
-with st.sidebar.expander("Market & Popularity", expanded=False):
+with st.sidebar.expander("Sample & Availability", expanded=True):
+    f_mins1y   = st.slider("Mins 1y",    GB['f_mins1y_form'][0],   GB['f_mins1y_form'][1],   step=50.0, key="f_mins1y_form")
+    f_avail1y  = st.slider("Avail 1y %", GB['f_avail1y_form'][0],  GB['f_avail1y_form'][1],  step=0.5, format="%.1f%%", key="f_avail1y_form")
     f_selected = st.slider("Selected %", GB['f_selected_form'][0], GB['f_selected_form'][1], step=0.1, key="f_selected_form")
 
 
-with st.sidebar.expander("1-Year Percentages", expanded=True):
-    f_g1y     = st.slider("G 1y %",     GB['f_g1y_form'][0],     GB['f_g1y_form'][1],     step=0.5, format="%.1f%%", key="f_g1y_form")
-    f_xg1y    = st.slider("xG 1y %",    GB['f_xg1y_form'][0],    GB['f_xg1y_form'][1],    step=0.5, format="%.1f%%", key="f_xg1y_form")
-    f_a1y     = st.slider("A 1y %",     GB['f_a1y_form'][0],     GB['f_a1y_form'][1],     step=0.5, format="%.1f%%", key="f_a1y_form")
-    f_xa1y    = st.slider("xA 1y %",    GB['f_xa1y_form'][0],    GB['f_xa1y_form'][1],    step=0.5, format="%.1f%%", key="f_xa1y_form")
-    f_avail1y = st.slider("Avail 1y %", GB['f_avail1y_form'][0], GB['f_avail1y_form'][1], step=0.5, format="%.1f%%", key="f_avail1y_form")
-    f_bcc1y   = st.slider("BCC 1y %",   GB['f_bcc1y_form'][0],   GB['f_bcc1y_form'][1],   step=0.5, format="%.1f%%", key="f_bcc1y_form")
+with st.sidebar.expander("1-Year Attacking Share", expanded=False):
+    f_g1y  = st.slider("G 1y %",  GB['f_g1y_form'][0],  GB['f_g1y_form'][1],  step=0.5, format="%.1f%%", key="f_g1y_form")
+    f_xg1y = st.slider("xG 1y %", GB['f_xg1y_form'][0], GB['f_xg1y_form'][1], step=0.5, format="%.1f%%", key="f_xg1y_form")
+    f_a1y  = st.slider("A 1y %",  GB['f_a1y_form'][0],  GB['f_a1y_form'][1],  step=0.5, format="%.1f%%", key="f_a1y_form")
+    f_xa1y = st.slider("xA 1y %", GB['f_xa1y_form'][0], GB['f_xa1y_form'][1], step=0.5, format="%.1f%%", key="f_xa1y_form")
 
 
-with st.sidebar.expander("3-Year Percentages", expanded=False):
-    f_g3y     = st.slider("G 3y %",     GB['f_g3y_form'][0],     GB['f_g3y_form'][1],     step=0.5, format="%.1f%%", key="f_g3y_form")
-    f_xg3y    = st.slider("xG 3y %",    GB['f_xg3y_form'][0],    GB['f_xg3y_form'][1],    step=0.5, format="%.1f%%", key="f_xg3y_form")
-    f_a3y     = st.slider("A 3y %",     GB['f_a3y_form'][0],     GB['f_a3y_form'][1],     step=0.5, format="%.1f%%", key="f_a3y_form")
-    f_xa3y    = st.slider("xA 3y %",    GB['f_xa3y_form'][0],    GB['f_xa3y_form'][1],    step=0.5, format="%.1f%%", key="f_xa3y_form")
-    f_avail3y = st.slider("Avail 3y %", GB['f_avail3y_form'][0], GB['f_avail3y_form'][1], step=0.5, format="%.1f%%", key="f_avail3y_form")
-    f_bcc3y   = st.slider("BCC 3y %",   GB['f_bcc3y_form'][0],   GB['f_bcc3y_form'][1],   step=0.5, format="%.1f%%", key="f_bcc3y_form")
+with st.sidebar.expander("3-Year Filters", expanded=False):
+    f_mins3y  = st.slider("Mins 3y",    GB['f_mins3y_form'][0],   GB['f_mins3y_form'][1],   step=100.0, key="f_mins3y_form")
+    f_avail3y = st.slider("Avail 3y %", GB['f_avail3y_form'][0],  GB['f_avail3y_form'][1],  step=0.5, format="%.1f%%", key="f_avail3y_form")
+    f_g3y     = st.slider("G 3y %",     GB['f_g3y_form'][0],      GB['f_g3y_form'][1],      step=0.5, format="%.1f%%", key="f_g3y_form")
+    f_xg3y    = st.slider("xG 3y %",    GB['f_xg3y_form'][0],     GB['f_xg3y_form'][1],     step=0.5, format="%.1f%%", key="f_xg3y_form")
+    f_a3y     = st.slider("A 3y %",     GB['f_a3y_form'][0],      GB['f_a3y_form'][1],      step=0.5, format="%.1f%%", key="f_a3y_form")
+    f_xa3y    = st.slider("xA 3y %",    GB['f_xa3y_form'][0],     GB['f_xa3y_form'][1],     step=0.5, format="%.1f%%", key="f_xa3y_form")
 
 
 if selected_pl_pos and len(selected_pl_pos) == len(all_pl_pos):
@@ -704,7 +690,6 @@ mask = (
 )
 
 filter_vars = [
-    ('matches_played',        f_matches,  GB['f_matches_form']),
     ('min_played_1y',         f_mins1y,   GB['f_mins1y_form']),
     ('min_played_3y',         f_mins3y,   GB['f_mins3y_form']),
     ('now_cost',              f_cost,     GB['f_cost_form']),
@@ -714,13 +699,11 @@ filter_vars = [
     ('pct_assists_1y',        f_a1y,      GB['f_a1y_form']),
     ('pct_xa_1y',             f_xa1y,     GB['f_xa1y_form']),
     ('pct_mins_avail_1y',     f_avail1y,  GB['f_avail1y_form']),
-    ('pct_bcc_1y',            f_bcc1y,    GB['f_bcc1y_form']),
     ('pct_goals_3y',          f_g3y,      GB['f_g3y_form']),
     ('pct_xg_3y',             f_xg3y,     GB['f_xg3y_form']),
     ('pct_assists_3y',        f_a3y,      GB['f_a3y_form']),
     ('pct_xa_3y',             f_xa3y,     GB['f_xa3y_form']),
     ('pct_mins_avail_3y',     f_avail3y,  GB['f_avail3y_form']),
-    ('pct_bcc_3y',            f_bcc3y,    GB['f_bcc3y_form']),
 ]
 
 for col_name, val, limit in filter_vars:
@@ -762,8 +745,8 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# Compact main-area window toggle + active filters summary + quick reset
-_ctrl_c1, _ctrl_c2, _ctrl_c3 = st.columns([1.35, 3.25, 0.9], vertical_alignment="center")
+# Compact main-area window + view toggles + active filters summary (no empty right staircase)
+_ctrl_c1, _ctrl_c2 = st.columns([1.15, 1.55], vertical_alignment="center")
 with _ctrl_c1:
     _win_sel = st.segmented_control(
         "Window",
@@ -772,6 +755,14 @@ with _ctrl_c1:
         key="window_mode_form",
         label_visibility="collapsed",
     ) or "1Y"
+with _ctrl_c2:
+    _view_sel = st.segmented_control(
+        "View",
+        options=["All", "Attack", "Defense"],
+        default="All",
+        key="view_mode_form",
+        label_visibility="collapsed",
+    ) or "All"
 
 _active_chips = []
 if search_name and search_name.strip():
@@ -790,7 +781,6 @@ if selected_pl_pos and len(selected_pl_pos) < len(all_pl_pos):
     _active_chips.append("Pl Pos: " + _pl_lbl)
 
 _slider_labels = {
-    'matches_played': 'Matches',
     'min_played_1y': 'Mins 1y',
     'min_played_3y': 'Mins 3y',
     'now_cost': 'Price',
@@ -800,20 +790,18 @@ _slider_labels = {
     'pct_assists_1y': 'A 1y%',
     'pct_xa_1y': 'xA 1y%',
     'pct_mins_avail_1y': 'Avail 1y%',
-    'pct_bcc_1y': 'BCC 1y%',
     'pct_goals_3y': 'G 3y%',
     'pct_xg_3y': 'xG 3y%',
     'pct_assists_3y': 'A 3y%',
     'pct_xa_3y': 'xA 3y%',
     'pct_mins_avail_3y': 'Avail 3y%',
-    'pct_bcc_3y': 'BCC 3y%',
 }
 for _cn, _val, _lim in filter_vars:
     _lo_chg = _val[0] > _lim[0] + 1e-4
     _hi_chg = _val[1] < _lim[1] - 1e-4
     if _lo_chg or _hi_chg:
         _lbl = _slider_labels.get(_cn, _cn)
-        _fmt_v = (lambda x: f"{int(round(x))}") if _cn in ('matches_played', 'min_played_1y', 'min_played_3y') else (lambda x: f"{x:.1f}")
+        _fmt_v = (lambda x: f"{int(round(x))}") if _cn in ('min_played_1y', 'min_played_3y') else (lambda x: f"{x:.1f}")
         if _lo_chg and _hi_chg:
             _active_chips.append(f"{_lbl}: {_fmt_v(_val[0])}–{_fmt_v(_val[1])}")
         elif _lo_chg:
@@ -821,39 +809,43 @@ for _cn, _val, _lim in filter_vars:
         else:
             _active_chips.append(f"{_lbl} ≤{_fmt_v(_val[1])}")
 
-with _ctrl_c2:
-    if _active_chips:
+if _active_chips:
+    _af_c1, _af_c2 = st.columns([4.4, 0.9], vertical_alignment="center")
+    with _af_c1:
         st.caption("Active filters: " + " · ".join(_active_chips))
-    else:
-        st.caption("Showing all players (no active filters)")
-
-with _ctrl_c3:
-    if _active_chips:
+    with _af_c2:
         if st.button("Reset filters", key="btn_reset_inline_form", type="secondary", width="stretch"):
             _reset_form_filters()
             st.rerun()
+else:
+    st.caption("Showing all players (no active filters)")
 
 base_cols = [
-    "full_name", "team_short_name", "element_type", "now_cost", "selected_by_percent",
-    "scoring_potential", "creative_potential", "defensive_potential", "nxP_90",
-    "Play Pos", "Age",
+    "full_name", "team_short_name", "element_type", "Play Pos",
+    "now_cost", "selected_by_percent",
+    "nxP_90", "scoring_potential", "creative_potential", "defensive_potential",
 ]
-cols_1y = [
-    "min_played_1y", "pct_mins_avail_1y", "pct_goals_1y", "pct_xg_1y", "pct_xgot_1y",
-    "pct_assists_1y", "pct_xa_1y", "pct_clearances_1y", "pct_blocks_1y",
-    "pct_interceptions_1y", "pct_tackles_1y", "pct_recoveries_1y",
-]
-cols_3y = [
-    "min_played_3y", "pct_mins_avail_3y", "pct_goals_3y", "pct_xg_3y", "pct_xgot_3y",
-    "pct_assists_3y", "pct_xa_3y", "pct_clearances_3y", "pct_blocks_3y",
-    "pct_interceptions_3y", "pct_tackles_3y", "pct_recoveries_3y",
-]
+tail_cols = ["Age"]
+sample_1y = ["min_played_1y", "pct_mins_avail_1y"]
+att_1y = ["pct_goals_1y", "pct_xg_1y", "pct_xgot_1y", "pct_assists_1y", "pct_xa_1y"]
+def_1y = ["pct_clearances_1y", "pct_blocks_1y", "pct_interceptions_1y", "pct_tackles_1y", "pct_recoveries_1y"]
+sample_3y = ["min_played_3y", "pct_mins_avail_3y"]
+att_3y = ["pct_goals_3y", "pct_xg_3y", "pct_xgot_3y", "pct_assists_3y", "pct_xa_3y"]
+def_3y = ["pct_clearances_3y", "pct_blocks_3y", "pct_interceptions_3y", "pct_tackles_3y", "pct_recoveries_3y"]
+
+def _pick_view(smp, att, dfc):
+    if _view_sel == "Attack":
+        return smp + att
+    if _view_sel == "Defense":
+        return smp + dfc
+    return smp + att + dfc
+
 if _win_sel == "1Y":
-    display_columns = base_cols + cols_1y
+    display_columns = base_cols + _pick_view(sample_1y, att_1y, def_1y) + tail_cols
 elif _win_sel == "3Y":
-    display_columns = base_cols + cols_3y
+    display_columns = base_cols + _pick_view(sample_3y, att_3y, def_3y) + tail_cols
 else:
-    display_columns = base_cols + cols_1y + cols_3y
+    display_columns = base_cols + _pick_view(sample_1y, att_1y, def_1y) + _pick_view(sample_3y, att_3y, def_3y) + tail_cols
 
 existing_cols = [c for c in display_columns if c in filtered_df.columns]
 
@@ -963,18 +955,20 @@ styled_df = filtered_df[existing_cols].style\
 
 base_widths = {}
 for col in existing_cols:
-    if not filtered_df.empty and col in filtered_df.columns:
-        val_series = filtered_df[col].dropna().astype(str)
-        max_val_len = int(val_series.str.len().max()) if not val_series.empty else 1
+    if col in ("full_name", "team_short_name", "element_type", "Play Pos"):
+        if not filtered_df.empty and col in filtered_df.columns:
+            val_series = filtered_df[col].dropna().astype(str)
+            max_val_len = int(val_series.str.len().max()) if not val_series.empty else 4
+        else:
+            max_val_len = 4
+        bw = min(max_val_len * 7, 140 if col == "full_name" else 56)
+    elif col == "Age":
+        bw = 36
+    elif col in ("min_played_1y", "min_played_3y"):
+        bw = 46
     else:
-        max_val_len = 1
-
-    bw = max_val_len * 7
-    if col == "full_name":
-        bw = min(bw, 140)
-    else:
-        bw = min(bw, 48)
-    base_widths[col] = max(bw, 12)
+        bw = 48
+    base_widths[col] = max(bw, 28)
 
 inv_weights = {col: 1.0 / (w ** 0.5) for col, w in base_widths.items()}
 sum_inv_weights = sum(inv_weights.values())
@@ -1066,6 +1060,7 @@ _snap_form = {
     "pills_pl_pos_form": list(selected_pl_pos or []),
     "search_name_form": str(search_name or ""),
     "window_mode_form": _win_sel,
+    "view_mode_form": _view_sel,
 }
 for _i in range(len(pl_lines)):
     _lk = f"pills_pl_line_form_{_i}"

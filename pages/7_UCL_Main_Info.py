@@ -147,6 +147,8 @@ def load_data():
     for c in ['injury_name', 'expected_return']:
         if c in df.columns:
             df[c] = df[c].fillna("").astype(str).replace({'None': '', 'nan': '', 'NaN': ''})
+    if 'In 24' in df.columns and 'Out 24' in df.columns:
+        df['Net 24'] = pd.to_numeric(df['In 24'], errors='coerce').fillna(0).astype(int) - pd.to_numeric(df['Out 24'], errors='coerce').fillna(0).astype(int)
     sort_cols = [c for c in ['Price', 'TM Value'] if c in df.columns]
     if sort_cols:
         df = df.sort_values(by=sort_cols, ascending=[False] * len(sort_cols))
@@ -167,7 +169,7 @@ if df.empty:
 
 display_columns = [
     "Player", "Team", "Pos", "Pl Pos", "Price", "Selected", "Top 1K", "Top 5K",
-    "Captain", "Mins", "G", "A", "PPM", "Value", "POTM", "In 24", "Out 24",
+    "Captain", "Mins", "G", "A", "PPM", "Value", "POTM", "In 24", "Out 24", "Net 24",
     "In", "Out", "injury_name", "expected_return", "Age", "Foot", "TM Value",
 ]
 
@@ -560,6 +562,13 @@ for _cn, _val, _lim in [
         elif _hi_c:
             mask &= (df[_cn] <= _val[1]) | df[_cn].isna()
 filtered_df = df[mask].copy()
+if "Mins" in filtered_df.columns:
+    _zero_m = pd.to_numeric(filtered_df["Mins"], errors="coerce").fillna(0) == 0
+    for _zc in ("PPM", "Value"):
+        if _zc in filtered_df.columns:
+            filtered_df.loc[_zero_m, _zc] = float("nan")
+if "TM Value" in filtered_df.columns:
+    filtered_df.loc[pd.to_numeric(filtered_df["TM Value"], errors="coerce") == 0, "TM Value"] = float("nan")
 for _tc in ("Pl Pos", "Foot"):
     if _tc in filtered_df.columns:
         filtered_df[_tc] = filtered_df[_tc].fillna("—").replace({"": "—", "None": "—", "nan": "—", "NaN": "—"})
@@ -617,17 +626,16 @@ for _lbl, _val, _lim, _is_int in [
         else:
             _ucl_chips.append(f"{_lbl} ≤{_fmt(_val[1])}")
 
-_uc1, _uc2 = st.columns([4.4, 0.9], vertical_alignment="center")
-with _uc1:
-    if _ucl_chips:
+if _ucl_chips:
+    _uc1, _uc2 = st.columns([4.4, 0.9], vertical_alignment="center")
+    with _uc1:
         st.caption("Active filters: " + " · ".join(_ucl_chips))
-    else:
-        st.caption("Showing all UCL players (no active filters)")
-with _uc2:
-    if _ucl_chips:
+    with _uc2:
         if st.button("Reset filters", key="btn_reset_inline_ucl", type="secondary", width="stretch"):
             _reset_ucl_filters()
             st.rerun()
+else:
+    st.caption("Showing all UCL players (no active filters)")
 
 existing_display_cols = [c for c in display_columns if c in filtered_df.columns]
 
@@ -649,6 +657,7 @@ format_map = {
     "Out": ("NumberColumn", "localized", "Out", "right", "Current matchday transfers out"),
     "In 24": ("NumberColumn", "localized", "In 24h", "right", "Transfers in over the last 24 hours"),
     "Out 24": ("NumberColumn", "localized", "Out 24h", "right", "Transfers out over the last 24 hours"),
+    "Net 24": ("NumberColumn", "localized", "Net 24h", "right", "Net transfers (In − Out) over the last 24 hours"),
     "Player": ("TextColumn", None, "Player", "left", "Player name"),
     "Pos": ("TextColumn", None, "Pos", "center", "UCL Fantasy position (GK / DEF / MID / FW)"),
     "Pl Pos": ("TextColumn", None, "Pl Pos", "left", "Primary tactical playing position"),

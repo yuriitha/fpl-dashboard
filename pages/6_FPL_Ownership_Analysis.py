@@ -6335,131 +6335,143 @@ def main() -> None:
                 "fetched_at_str": format_ts_user(minileague_data["fetched_at"], fmt="%H:%M", include_tz=True),
             }
 
+    _h2h_rid_str = str(st.session_state.get("oa_rival_id", "") or "").strip()
+    _h2h_compact = (
+        active_tab == "h2h"
+        and bool(active_tid)
+        and bool(_h2h_rid_str)
+        and not my_team_err
+        and not minileague_err
+        and not st.session_state.get("oa_rival_err")
+    )
     with st.container(key="oa_ctrl_bar"):
-        with st.form("oa_team_form", clear_on_submit=False):
-            t_col1, t_col2, t_col3 = st.columns([2.1, 0.85, 1.05], vertical_alignment="center")
-            with t_col1:
-                st.text_input(
-                    "FPL Manager ID",
-                    placeholder="Enter FPL Manager ID (e.g. 123456)",
-                    label_visibility="collapsed",
-                    key="oa_team_id_input",
-                )
-            with t_col2:
-                load_team_clicked = st.form_submit_button("Load Team", type="primary", width="stretch")
-            with t_col3:
-                clear_team_clicked = st.form_submit_button("Clear Transfers", width="stretch")
-
-        # Mini-league selector + manual ID form
-        leagues_list = (my_team_data or {}).get("leagues") or []
-        private_leagues = [lg for lg in leagues_list if lg.get("league_type") == "x"]
-        other_leagues = [lg for lg in leagues_list if lg.get("league_type") != "x"][:12]
-        league_choices = [0] + [int(lg["id"]) for lg in (private_leagues + other_leagues)]
-        league_labels = {0: "Select manager mini-league..."}
-        for lg in (private_leagues + other_leagues):
-            lid = int(lg["id"])
-            rk = lg.get("entry_rank")
-            rc = lg.get("rank_count")
-            suffix = f"#{rk}" + (f"/{rc}" if rc else "") if rk else ""
-            prefix = "★ " if lg.get("league_type") == "x" else ""
-            league_labels[lid] = f"{prefix}{lg.get('name', lid)}" + (f" ({suffix})" if suffix else "")
-
-        cur_lid_str = str(st.session_state.get("oa_league_id", "") or "").strip()
-        cur_lid_int = int(cur_lid_str) if cur_lid_str.isdigit() else 0
-        if "oa_league_sel" not in st.session_state or st.session_state["oa_league_sel"] not in league_choices:
-            st.session_state["oa_league_sel"] = cur_lid_int if cur_lid_int in league_choices else 0
-
-        if league_choices and len(league_choices) > 1:
-            l_sel_col, l_form_col = st.columns([1.8, 2.2], vertical_alignment="center")
-        else:
-            l_sel_col = None
-            l_form_col = st.container()
-
-        if l_sel_col is not None:
-            with l_sel_col:
-                st.selectbox(
-                    "Manager Mini-League",
-                    options=league_choices,
-                    format_func=lambda x: league_labels.get(x, str(x)),
-                    label_visibility="collapsed",
-                    key="oa_league_sel",
-                    on_change=_on_league_select,
-                )
-
-        with l_form_col:
-            with st.form("oa_league_form", clear_on_submit=False):
-                lf1, lf2, lf3, lf4 = st.columns([1.45, 0.85, 0.85, 0.38], vertical_alignment="center")
-                with lf1:
+        _ids_lbl = f"Squad & Rival IDs (Team {active_tid}" + (f" · League {active_lid}" if active_lid else "") + f" · Rival {_h2h_rid_str})"
+        _ctrl_inner = st.expander(_ids_lbl, expanded=False) if _h2h_compact else st.container()
+        with _ctrl_inner:
+            with st.form("oa_team_form", clear_on_submit=False):
+                t_col1, t_col2, t_col3 = st.columns([2.1, 0.85, 1.05], vertical_alignment="center")
+                with t_col1:
                     st.text_input(
-                        "Mini-League ID",
-                        placeholder="Mini-League ID (max Top 100)",
+                        "FPL Manager ID",
+                        placeholder="Enter FPL Manager ID (e.g. 123456)",
                         label_visibility="collapsed",
-                        key="oa_league_id_input",
+                        key="oa_team_id_input",
                     )
-                with lf2:
-                    load_lg_clicked = st.form_submit_button("Load League", type="secondary", width="stretch")
-                with lf3:
-                    clear_lg_clicked = st.form_submit_button("Clear League", width="stretch")
-                with lf4:
-                    refresh_lg_clicked = st.form_submit_button("↻", help="Force refresh mini-league picks", width="stretch", disabled=not bool(active_lid))
+                with t_col2:
+                    load_team_clicked = st.form_submit_button("Load Team", type="primary", width="stretch")
+                with t_col3:
+                    clear_team_clicked = st.form_submit_button("Clear Transfers", width="stretch")
 
-        load_rv_clicked = False
-        clear_rv_clicked = False
-        if active_tab == "h2h":
-            ml_managers = [
-                m for m in ((minileague_data or {}).get("managers") or [])
-                if str(m.get("entry") or "") != active_tid
-            ]
-            rival_choices = [0] + [int(m["entry"]) for m in ml_managers if m.get("entry")]
-            ml_title = (minileague_data or {}).get("league_name") or "Mini-League"
-            rival_labels = {0: f"Select rival from {ml_title}..."}
-            for m in ml_managers:
-                eid_m = int(m["entry"])
-                rk = m.get("rank")
-                pts = m.get("total")
-                e_name = m.get("entry_name") or f"Team {eid_m}"
-                p_name = m.get("player_name") or ""
-                rk_str = f"#{rk} " if rk else ""
-                pts_str = f" ({pts} pts)" if pts else ""
-                p_str = f" · {p_name}" if p_name else ""
-                rival_labels[eid_m] = f"{rk_str}{e_name}{p_str}{pts_str}"
+            # Mini-league selector + manual ID form
+            leagues_list = (my_team_data or {}).get("leagues") or []
+            private_leagues = [lg for lg in leagues_list if lg.get("league_type") == "x"]
+            other_leagues = [lg for lg in leagues_list if lg.get("league_type") != "x"][:12]
+            league_choices = [0] + [int(lg["id"]) for lg in (private_leagues + other_leagues)]
+            league_labels = {0: "Select manager mini-league..."}
+            for lg in (private_leagues + other_leagues):
+                lid = int(lg["id"])
+                rk = lg.get("entry_rank")
+                rc = lg.get("rank_count")
+                suffix = f"#{rk}" + (f"/{rc}" if rc else "") if rk else ""
+                prefix = "★ " if lg.get("league_type") == "x" else ""
+                league_labels[lid] = f"{prefix}{lg.get('name', lid)}" + (f" ({suffix})" if suffix else "")
 
-            cur_rid_str = str(st.session_state.get("oa_rival_id", "") or "").strip()
-            cur_rid_int = int(cur_rid_str) if cur_rid_str.isdigit() else 0
-            if "oa_rival_sel" not in st.session_state or st.session_state["oa_rival_sel"] not in rival_choices:
-                st.session_state["oa_rival_sel"] = cur_rid_int if cur_rid_int in rival_choices else 0
+            cur_lid_str = str(st.session_state.get("oa_league_id", "") or "").strip()
+            cur_lid_int = int(cur_lid_str) if cur_lid_str.isdigit() else 0
+            if "oa_league_sel" not in st.session_state or st.session_state["oa_league_sel"] not in league_choices:
+                st.session_state["oa_league_sel"] = cur_lid_int if cur_lid_int in league_choices else 0
 
-            if len(rival_choices) > 1:
-                r_sel_col, r_form_col = st.columns([1.8, 2.2], vertical_alignment="center")
+            if league_choices and len(league_choices) > 1:
+                l_sel_col, l_form_col = st.columns([1.55, 2.45], vertical_alignment="center")
             else:
-                r_sel_col = None
-                r_form_col = st.container()
+                l_sel_col = None
+                l_form_col = st.container()
 
-            if r_sel_col is not None:
-                with r_sel_col:
+            if l_sel_col is not None:
+                with l_sel_col:
                     st.selectbox(
-                        "Mini-League Rival",
-                        options=rival_choices,
-                        format_func=lambda x: rival_labels.get(x, str(x)),
+                        "Manager Mini-League",
+                        options=league_choices,
+                        format_func=lambda x: league_labels.get(x, str(x)),
                         label_visibility="collapsed",
-                        key="oa_rival_sel",
-                        on_change=_on_rival_select,
+                        key="oa_league_sel",
+                        on_change=_on_league_select,
                     )
 
-            with r_form_col:
-                with st.form("oa_rival_form", clear_on_submit=False):
-                    rf1, rf2, rf3 = st.columns([1.5, 0.85, 0.85], vertical_alignment="center")
-                    with rf1:
+            with l_form_col:
+                with st.form("oa_league_form", clear_on_submit=False):
+                    lf1, lf2, lf3, lf4 = st.columns([1.35, 0.82, 0.82, 0.56], vertical_alignment="center")
+                    with lf1:
                         st.text_input(
-                            "Rival FPL Manager ID",
-                            placeholder="Rival FPL Manager ID",
+                            "Mini-League ID",
+                            placeholder="Mini-League ID (max Top 100)",
                             label_visibility="collapsed",
-                            key="oa_rival_id_input",
+                            key="oa_league_id_input",
                         )
-                    with rf2:
-                        load_rv_clicked = st.form_submit_button("Load Rival", type="secondary", width="stretch")
-                    with rf3:
-                        clear_rv_clicked = st.form_submit_button("Clear Rival", width="stretch")
+                    with lf2:
+                        load_lg_clicked = st.form_submit_button("Load League", type="secondary", width="stretch")
+                    with lf3:
+                        clear_lg_clicked = st.form_submit_button("Clear League", width="stretch")
+                    with lf4:
+                        refresh_lg_clicked = st.form_submit_button("↻", help="Force refresh mini-league picks", width="stretch", disabled=not bool(active_lid))
+
+            load_rv_clicked = False
+            clear_rv_clicked = False
+            if active_tab == "h2h":
+                ml_managers = [
+                    m for m in ((minileague_data or {}).get("managers") or [])
+                    if str(m.get("entry") or "") != active_tid
+                ]
+                rival_choices = [0] + [int(m["entry"]) for m in ml_managers if m.get("entry")]
+                ml_title = (minileague_data or {}).get("league_name") or "Mini-League"
+                rival_labels = {0: f"Select rival from {ml_title}..."}
+                for m in ml_managers:
+                    eid_m = int(m["entry"])
+                    rk = m.get("rank")
+                    pts = m.get("total")
+                    e_name = m.get("entry_name") or f"Team {eid_m}"
+                    p_name = m.get("player_name") or ""
+                    rk_str = f"#{rk} " if rk else ""
+                    pts_str = f" ({pts} pts)" if pts else ""
+                    p_str = f" · {p_name}" if p_name else ""
+                    rival_labels[eid_m] = f"{rk_str}{e_name}{p_str}{pts_str}"
+
+                cur_rid_str = str(st.session_state.get("oa_rival_id", "") or "").strip()
+                cur_rid_int = int(cur_rid_str) if cur_rid_str.isdigit() else 0
+                if "oa_rival_sel" not in st.session_state or st.session_state["oa_rival_sel"] not in rival_choices:
+                    st.session_state["oa_rival_sel"] = cur_rid_int if cur_rid_int in rival_choices else 0
+
+                if len(rival_choices) > 1:
+                    r_sel_col, r_form_col = st.columns([1.8, 2.2], vertical_alignment="center")
+                else:
+                    r_sel_col = None
+                    r_form_col = st.container()
+
+                if r_sel_col is not None:
+                    with r_sel_col:
+                        st.selectbox(
+                            "Mini-League Rival",
+                            options=rival_choices,
+                            format_func=lambda x: rival_labels.get(x, str(x)),
+                            label_visibility="collapsed",
+                            key="oa_rival_sel",
+                            on_change=_on_rival_select,
+                        )
+
+                with r_form_col:
+                    with st.form("oa_rival_form", clear_on_submit=False):
+                        rf1, rf2, rf3 = st.columns([1.5, 0.85, 0.85], vertical_alignment="center")
+                        with rf1:
+                            st.text_input(
+                                "Rival FPL Manager ID",
+                                placeholder="Rival FPL Manager ID",
+                                label_visibility="collapsed",
+                                key="oa_rival_id_input",
+                            )
+                        with rf2:
+                            load_rv_clicked = st.form_submit_button("Load Rival", type="secondary", width="stretch")
+                        with rf3:
+                            clear_rv_clicked = st.form_submit_button("Clear Rival", width="stretch")
 
     if clear_team_clicked:
         st.session_state["tr_clear_swaps_nonce"] = int(st.session_state.get("tr_clear_swaps_nonce", 0)) + 1
