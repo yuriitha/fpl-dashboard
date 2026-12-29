@@ -1291,10 +1291,13 @@ HTML_TEMPLATE = r"""<!doctype html>
         if (col === "name") return asc ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name);
         const av = a[col];
         const bv = b[col];
-        if (av === null && bv === null) return b.mins - a.mins;
-        if (av === null) return 1;
-        if (bv === null) return -1;
-        const diff = Number(av) - Number(bv);
+        const na = (av === null || av === undefined || av === "") ? NaN : Number(av);
+        const nb = (bv === null || bv === undefined || bv === "") ? NaN : Number(bv);
+        const fa = Number.isFinite(na), fb = Number.isFinite(nb);
+        if (!fa && !fb) return b.mins - a.mins;
+        if (!fa) return 1;
+        if (!fb) return -1;
+        const diff = na - nb;
         if (Math.abs(diff) > 1e-9) return asc ? diff : -diff;
         return (b.mins - a.mins) || (b.pts - a.pts);
       });
@@ -1341,85 +1344,86 @@ HTML_TEMPLATE = r"""<!doctype html>
     function getColumns() {
       const p90 = ui.mode === "p90";
       const sfx = p90 ? "/90" : "";
+      const uTxt = p90 ? " (per 90 mins)" : " (total)";
       if (ui.tab === "att") {
         return [
-          { key: "mins", lbl: "Mins", fmt: f0, cls: "c-muted" },
-          { key: "r", lbl: "Rating", fmt: f2, heat: 1 },
-          { key: "xgi", lbl: "xGI" + sfx, fmt: f2, heat: 1, bold: 1 },
-          { key: "m_npxg", lbl: "npxG" + sfx, fmt: f2, heat: 1 },
-          { key: "m_xgot", lbl: "xGoT" + sfx, fmt: f2 },
-          { key: "m_xa", lbl: "xA" + sfx, fmt: f2, heat: 1 },
-          { key: "m_g", lbl: "G" + sfx, fmt: p90 ? f2 : f0 },
-          { key: "m_a", lbl: "A" + sfx, fmt: p90 ? f2 : f0 },
+          { key: "mins", lbl: "Mins", fmt: f0, cls: "c-muted", title: "Minutes played in selected sample" },
+          { key: "r", lbl: "Rating", fmt: f2, heat: 1, title: "Average FotMob match rating" },
+          { key: "xgi", lbl: "xGI" + sfx, fmt: f2, heat: 1, bold: 1, title: "Non-penalty expected goal involvements (npxG + xA)" + uTxt },
+          { key: "m_npxg", lbl: "npxG" + sfx, fmt: f2, heat: 1, title: "Non-penalty expected goals" + uTxt },
+          { key: "m_xgot", lbl: "xGoT" + sfx, fmt: f2, title: "Expected goals on target" + uTxt },
+          { key: "m_xa", lbl: "xA" + sfx, fmt: f2, heat: 1, title: "Expected assists" + uTxt },
+          { key: "m_g", lbl: "G" + sfx, fmt: p90 ? f2 : f0, title: "Goals scored" + uTxt },
+          { key: "m_a", lbl: "A" + sfx, fmt: p90 ? f2 : f0, title: "Assists" + uTxt },
           { key: "m_fin", lbl: "npG−xG", fmt: fSgn, title: "Non-penalty Goals minus npxG" },
           { key: "m_ga_min", lbl: "Mins/GI", fmt: f0, inv: 1, title: "Minutes per Goal or Assist (lower is better)" },
-          { key: "m_sh", lbl: "Sh" + sfx, fmt: p90 ? f1 : f0 },
-          { key: "m_sot_pct", lbl: "SoT%", fmt: fPct },
+          { key: "m_sh", lbl: "Sh" + sfx, fmt: p90 ? f1 : f0, title: "Shots attempted" + uTxt },
+          { key: "m_sot_pct", lbl: "SoT%", fmt: fPct, title: "Shots on target %" },
           { key: "m_xgsh", lbl: "xG/Sh", fmt: f2, title: "Average shot quality (npxG / Shot)" },
-          { key: "m_kp", lbl: "KP" + sfx, fmt: p90 ? f1 : f0 },
-          { key: "m_bcc", lbl: "BCC" + sfx, fmt: p90 ? f2 : f0 },
-          { key: "m_bps", lbl: "BPS" + sfx, fmt: p90 ? f1 : f0, hideSm: 1 },
-          { key: "m_bbps", lbl: "BPSB" + sfx, fmt: p90 ? f1 : f0, hideSm: 1, title: "Baseline BPS excluding Goals, Assists, CS, GC & Pen Saves" },
+          { key: "m_kp", lbl: "KP" + sfx, fmt: p90 ? f1 : f0, title: "Key passes" + uTxt },
+          { key: "m_bcc", lbl: "BCC" + sfx, fmt: p90 ? f2 : f0, title: "Big chances created" + uTxt },
+          { key: "m_bps", lbl: "BPS" + sfx, fmt: p90 ? f1 : f0, hideSm: 1, title: "Estimated FPL Bonus Point System score" + uTxt },
+          { key: "m_bbps", lbl: "BPSB" + sfx, fmt: p90 ? f1 : f0, hideSm: 1, title: "Baseline BPS excluding Goals, Assists, CS, GC & Pen Saves" + uTxt },
         ];
       }
       if (ui.tab === "def") {
         return [
-          { key: "mins", lbl: "Mins", fmt: f0, cls: "c-muted" },
-          { key: "r", lbl: "Rating", fmt: f2, heat: 1 },
-          { key: "m_dc", lbl: "DC" + sfx, fmt: p90 ? f1 : f0, heat: 1, bold: 1, title: "Defensive Contributions (CBIT for DEF; CBIT+Rec for MID)" },
+          { key: "mins", lbl: "Mins", fmt: f0, cls: "c-muted", title: "Minutes played in selected sample" },
+          { key: "r", lbl: "Rating", fmt: f2, heat: 1, title: "Average FotMob match rating" },
+          { key: "m_dc", lbl: "DC" + sfx, fmt: p90 ? f1 : f0, heat: 1, bold: 1, title: "Defensive Contributions (CBIT for DEF; CBIT+Rec for MID)" + uTxt },
           { key: "m_dc_hit_pct", lbl: "DC Hit%", fmt: fPct, heat: 1, title: "% of appearances reaching DefCon bonus threshold" },
-          { key: "m_dc_pts", lbl: "DC Pts" + sfx, fmt: p90 ? f2 : f0, heat: 1, title: "FPL DefCon bonus points (2 pts per hit)" },
+          { key: "m_dc_pts", lbl: "DC Pts" + sfx, fmt: p90 ? f2 : f0, heat: 1, title: "FPL DefCon bonus points (2 pts per hit)" + uTxt },
           { key: "m_cs", lbl: "CS", fmt: f0, title: "Clean sheets (≥60 mins & 0 goals conceded)" },
-          { key: "m_cs_pct", lbl: "CS%", fmt: fPct },
+          { key: "m_cs_pct", lbl: "CS%", fmt: fPct, title: "Clean sheet rate (% of appearances ≥60m)" },
           { key: "m_xcs_pct", lbl: "xCS%", fmt: fPct, heat: 1, title: "Average team Clean Sheet probability exp(-xGA)" },
-          { key: "m_xgc", lbl: "Tm xGC" + sfx, fmt: f2, inv: 1, title: "Minute-weighted team xG conceded" },
-          { key: "m_cbi", lbl: "CBI" + sfx, fmt: p90 ? f1 : f0, title: "Clearances + Blocks + Interceptions" },
-          { key: "m_tck", lbl: "Tck" + sfx, fmt: p90 ? f1 : f0 },
-          { key: "m_rec", lbl: "Rec" + sfx, fmt: p90 ? f1 : f0 },
-          { key: "xgi", lbl: "xGI" + sfx, fmt: f2, heat: 1 },
-          { key: "m_bbps", lbl: "BPSB" + sfx, fmt: p90 ? f1 : f0, heat: 1, title: "Baseline BPS excluding Goals, Assists, CS, GC & Pen Saves" },
-          { key: "m_aer_pct", lbl: "Aer%", fmt: fPct, hideSm: 1 },
-          { key: "m_duel_pct", lbl: "Duel%", fmt: fPct, hideSm: 1 },
-          { key: "m_yc", lbl: "YC" + sfx, fmt: p90 ? f2 : f0, hideSm: 1 },
+          { key: "m_xgc", lbl: "Tm xGC" + sfx, fmt: f2, inv: 1, title: "Minute-weighted team xG conceded" + uTxt },
+          { key: "m_cbi", lbl: "CBI" + sfx, fmt: p90 ? f1 : f0, title: "Clearances + Blocks + Interceptions" + uTxt },
+          { key: "m_tck", lbl: "Tck" + sfx, fmt: p90 ? f1 : f0, title: "Tackles" + uTxt },
+          { key: "m_rec", lbl: "Rec" + sfx, fmt: p90 ? f1 : f0, title: "Ball recoveries" + uTxt },
+          { key: "xgi", lbl: "xGI" + sfx, fmt: f2, heat: 1, title: "Non-penalty expected goal involvements" + uTxt },
+          { key: "m_bbps", lbl: "BPSB" + sfx, fmt: p90 ? f1 : f0, heat: 1, title: "Baseline BPS excluding Goals, Assists, CS, GC & Pen Saves" + uTxt },
+          { key: "m_aer_pct", lbl: "Aer%", fmt: fPct, hideSm: 1, title: "Aerial duels won %" },
+          { key: "m_duel_pct", lbl: "Duel%", fmt: fPct, hideSm: 1, title: "Total duels won %" },
+          { key: "m_yc", lbl: "YC" + sfx, fmt: p90 ? f2 : f0, hideSm: 1, title: "Yellow cards" + uTxt },
         ];
       }
       if (ui.tab === "gk") {
         return [
-          { key: "mins", lbl: "Mins", fmt: f0, cls: "c-muted" },
-          { key: "r", lbl: "Rating", fmt: f2, heat: 1 },
-          { key: "m_svs", lbl: "Saves" + sfx, fmt: p90 ? f2 : f0, heat: 1, bold: 1 },
-          { key: "m_sv_pct", lbl: "Save%", fmt: fPct1, heat: 1 },
-          { key: "m_svsb", lbl: "Box Sv" + sfx, fmt: p90 ? f2 : f0 },
-          { key: "m_sv_pts", lbl: "Sv Pts" + sfx, fmt: p90 ? f2 : f0, title: "FPL Save Points (1 pt per 3 saves)" },
-          { key: "m_xgp", lbl: "xGP" + sfx, fmt: fSgn, title: "Goals Prevented (xGOT faced minus Goals conceded)" },
-          { key: "m_cs", lbl: "CS", fmt: f0, heat: 1 },
-          { key: "m_cs_pct", lbl: "CS%", fmt: fPct },
+          { key: "mins", lbl: "Mins", fmt: f0, cls: "c-muted", title: "Minutes played in selected sample" },
+          { key: "r", lbl: "Rating", fmt: f2, heat: 1, title: "Average FotMob match rating" },
+          { key: "m_svs", lbl: "Saves" + sfx, fmt: p90 ? f2 : f0, heat: 1, bold: 1, title: "Total saves made" + uTxt },
+          { key: "m_sv_pct", lbl: "Save%", fmt: fPct1, heat: 1, title: "Save percentage" },
+          { key: "m_svsb", lbl: "Box Sv" + sfx, fmt: p90 ? f2 : f0, title: "Saves from shots inside the box" + uTxt },
+          { key: "m_sv_pts", lbl: "Sv Pts" + sfx, fmt: p90 ? f2 : f0, title: "FPL Save Points (1 pt per 3 saves)" + uTxt },
+          { key: "m_xgp", lbl: "xGP" + sfx, fmt: fSgn, title: "Goals Prevented (xGOT faced minus Goals conceded)" + uTxt },
+          { key: "m_cs", lbl: "CS", fmt: f0, heat: 1, title: "Clean sheets (≥60 mins & 0 goals conceded)" },
+          { key: "m_cs_pct", lbl: "CS%", fmt: fPct, title: "Clean sheet rate (% of appearances ≥60m)" },
           { key: "m_xcs_pct", lbl: "xCS%", fmt: fPct, heat: 1, title: "Average team Clean Sheet probability exp(-xGA)" },
-          { key: "m_gc", lbl: "GC" + sfx, fmt: p90 ? f2 : f0 },
-          { key: "m_xgc", lbl: "xGC" + sfx, fmt: f2, inv: 1 },
-          { key: "m_ps", lbl: "Pen Sv", fmt: f0 },
-          { key: "m_bps", lbl: "BPS" + sfx, fmt: p90 ? f1 : f0, heat: 1 },
-          { key: "m_bbps", lbl: "BPSB" + sfx, fmt: p90 ? f1 : f0, heat: 1, title: "Baseline BPS excluding CS, Goals Conceded & Pen Saves" },
+          { key: "m_gc", lbl: "GC" + sfx, fmt: p90 ? f2 : f0, title: "Goals conceded" + uTxt },
+          { key: "m_xgc", lbl: "xGC" + sfx, fmt: f2, inv: 1, title: "Expected goals conceded" + uTxt },
+          { key: "m_ps", lbl: "Pen Sv", fmt: f0, title: "Penalties saved" },
+          { key: "m_bps", lbl: "BPS" + sfx, fmt: p90 ? f1 : f0, heat: 1, title: "Estimated FPL Bonus Point System score" + uTxt },
+          { key: "m_bbps", lbl: "BPSB" + sfx, fmt: p90 ? f1 : f0, heat: 1, title: "Baseline BPS excluding CS, Goals Conceded & Pen Saves" + uTxt },
         ];
       }
       // FPL Overview (Official FPL API + GW-sliced calculation)
       const isFullGw = ui.gwMin === 1 && ui.gwMax === MAX_GW;
       return [
-        { key: "cost", lbl: "Price", fmt: v => "£" + v.toFixed(1) + "m" },
-        { key: "ovw_starts", lbl: "Starts", fmt: f0 },
-        { key: "ovw_mins", lbl: "Mins", fmt: f0, cls: "c-muted" },
+        { key: "cost", lbl: "Price", fmt: v => "£" + v.toFixed(1) + "m", title: "Current FPL price (£m)" },
+        { key: "ovw_starts", lbl: "Starts", fmt: f0, title: "Matches started in selected GW range" },
+        { key: "ovw_mins", lbl: "Mins", fmt: f0, cls: "c-muted", title: "Minutes played in selected GW range" },
         { key: "ovw_pts", lbl: isFullGw ? "Pts" : "Pts*", fmt: f0, heat: 1, bold: 1, title: isFullGw ? "Official FPL Total Points" : "Calculated FPL pts for selected GW range (excl. bonus)" },
-        { key: "ovw_ppg", lbl: "PPG", fmt: f2, heat: 1 },
-        { key: "form", lbl: "Form", fmt: f1, heat: 1 },
-        { key: "ovw_pts_m", lbl: "Pts/£m", fmt: f1, heat: 1 },
-        { key: "xgi90", lbl: "xGI/90", fmt: f2, heat: 1 },
-        { key: "dc90", lbl: "DC/90", fmt: f1 },
+        { key: "ovw_ppg", lbl: "PPG", fmt: f2, heat: 1, title: "Points per game in selected GW range" },
+        { key: "form", lbl: "Form", fmt: f1, heat: 1, title: "Official FPL recent form" },
+        { key: "ovw_pts_m", lbl: "Pts/£m", fmt: f1, heat: 1, title: "FPL points per £1m price" },
+        { key: "xgi90", lbl: "xGI/90", fmt: f2, heat: 1, title: "Non-penalty expected goal involvements per 90 mins" },
+        { key: "dc90", lbl: "DC/90", fmt: f1, title: "Defensive contributions per 90 mins" },
         { key: "m_xcs_pct", lbl: "xCS%", fmt: fPct, heat: 1, title: "Average team Clean Sheet probability exp(-xGA)" },
-        { key: "bps90", lbl: "BPS/90", fmt: f1, heat: 1 },
+        { key: "bps90", lbl: "BPS/90", fmt: f1, heat: 1, title: "Estimated BPS per 90 mins" },
         { key: "bbps90", lbl: "BPSB/90", fmt: f1, heat: 1, title: "Baseline BPS/90 excluding G, A, CS, GC & Pen Saves" },
-        { key: "bonus", lbl: "Bonus", fmt: f0 },
-        { key: "ict", lbl: "ICT", fmt: f1 },
-        { key: "t100k", lbl: "100K%", fmt: fPct1 },
+        { key: "bonus", lbl: "Bonus", fmt: f0, title: "Official FPL bonus points this season" },
+        { key: "ict", lbl: "ICT", fmt: f1, title: "Official FPL ICT index" },
+        { key: "t100k", lbl: "100K%", fmt: fPct1, title: "Ownership (%) among Top 100k managers" },
       ];
     }
 

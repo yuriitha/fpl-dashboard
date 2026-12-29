@@ -806,7 +806,14 @@ HTML_TEMPLATE = r"""<!doctype html>
       const asc = ui.sortAsc;
       rows.sort((a, b) => {
         if (col === "name") return asc ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name);
-        const diff = Number(a[col] || 0) - Number(b[col] || 0);
+        const av = a[col], bv = b[col];
+        const na = (av === null || av === undefined || av === "") ? NaN : Number(av);
+        const nb = (bv === null || bv === undefined || bv === "") ? NaN : Number(bv);
+        const fa = Number.isFinite(na), fb = Number.isFinite(nb);
+        if (!fa && !fb) return b.xpts - a.xpts;
+        if (!fa) return 1;
+        if (!fb) return -1;
+        const diff = na - nb;
         if (Math.abs(diff) > 1e-9) return asc ? diff : -diff;
         return b.xpts - a.xpts;
       });
@@ -948,54 +955,55 @@ HTML_TEMPLATE = r"""<!doctype html>
 
     function getColumns() {
       const p = pm();
+      const uTxt = p ? " (per match)" : " (total)";
       if (ui.tab === "ovw") {
         return [
-          { key: "mp", lbl: "MP", fmt: f0, cls: "c-muted" },
-          { key: "pts", lbl: "Pts", fmt: p ? f2 : f0, heat: 1 },
-          { key: "xpts", lbl: "xPts", fmt: f2, heat: 1, bold: 1, title: "Expected Points (Poisson from xG vs xGA)" },
-          { key: "xpts_d", lbl: "Pts−xPts", fmt: v => fSgn(v, 2), title: "Actual Pts minus Expected Pts" },
-          { key: "gf", lbl: "GF", fmt: p ? f2 : f0 },
-          { key: "xg", lbl: "xG", fmt: f2 },
-          { key: "npxg", lbl: "npxG", fmt: f2, heat: 1 },
-          { key: "ga", lbl: "GA", fmt: p ? f2 : f0 },
-          { key: "xga", lbl: "xGA", fmt: f2 },
-          { key: "npxga", lbl: "npxGA", fmt: f2, heat: 1, inv: 1 },
-          { key: "xgd", lbl: "xGD", fmt: v => fSgn(v, 2), title: "Expected Goal Difference (xG − xGA)" },
-          { key: "cs_pct", lbl: "CS%", fmt: fPct, heat: 1 },
+          { key: "mp", lbl: "MP", fmt: f0, cls: "c-muted", title: "Matches played in selected range" },
+          { key: "pts", lbl: "Pts", fmt: p ? f2 : f0, heat: 1, title: "Actual league points" + uTxt },
+          { key: "xpts", lbl: "xPts", fmt: f2, heat: 1, bold: 1, title: "Expected Points (Poisson from xG vs xGA)" + uTxt },
+          { key: "xpts_d", lbl: "Pts−xPts", fmt: v => fSgn(v, 2), title: "Actual Pts minus Expected Pts" + uTxt },
+          { key: "gf", lbl: "GF", fmt: p ? f2 : f0, title: "Goals scored" + uTxt },
+          { key: "xg", lbl: "xG", fmt: f2, title: "Expected goals for" + uTxt },
+          { key: "npxg", lbl: "npxG", fmt: f2, heat: 1, title: "Non-penalty expected goals for" + uTxt },
+          { key: "ga", lbl: "GA", fmt: p ? f2 : f0, title: "Goals conceded" + uTxt },
+          { key: "xga", lbl: "xGA", fmt: f2, title: "Expected goals conceded" + uTxt },
+          { key: "npxga", lbl: "npxGA", fmt: f2, heat: 1, inv: 1, title: "Non-penalty expected goals conceded (lower is better)" + uTxt },
+          { key: "xgd", lbl: "xGD", fmt: v => fSgn(v, 2), title: "Expected Goal Difference (xG − xGA)" + uTxt },
+          { key: "cs_pct", lbl: "CS%", fmt: fPct, heat: 1, title: "Clean sheet percentage" },
           { key: "xcs_pct", lbl: "xCS%", fmt: fPct, heat: 1, title: "Average Poisson Clean Sheet probability exp(-xGA)" },
           { key: "fts_pct", lbl: "FTS%", fmt: fPct, inv: 1, title: "Failed to Score %" },
         ];
       }
       if (ui.tab === "att") {
         return [
-          { key: "mp", lbl: "MP", fmt: f0, cls: "c-muted" },
-          { key: "gf", lbl: "GF", fmt: p ? f2 : f0, heat: 1 },
-          { key: "xg", lbl: "xG", fmt: f2, heat: 1 },
-          { key: "npxg", lbl: "npxG", fmt: f2, heat: 1, bold: 1 },
-          { key: "xgot", lbl: "xGOT", fmt: f2, heat: 1 },
-          { key: "g_d", lbl: "G−xG", fmt: v => fSgn(v, 2), title: "Goals minus xG" },
-          { key: "sh", lbl: "Shots", fmt: p ? f1 : f0 },
-          { key: "sot", lbl: "SoT", fmt: p ? f1 : f0 },
-          { key: "bc", lbl: "Big Ch", fmt: p ? f2 : f0, heat: 1 },
-          { key: "xg_sh", lbl: "npxG/Sh", fmt: f2, title: "Shot Quality" },
-          { key: "pass_pct", lbl: "Pass%", fmt: v => v.toFixed(1) + "%", hideSm: 1 },
+          { key: "mp", lbl: "MP", fmt: f0, cls: "c-muted", title: "Matches played in selected range" },
+          { key: "gf", lbl: "GF", fmt: p ? f2 : f0, heat: 1, title: "Goals scored" + uTxt },
+          { key: "xg", lbl: "xG", fmt: f2, heat: 1, title: "Expected goals for" + uTxt },
+          { key: "npxg", lbl: "npxG", fmt: f2, heat: 1, bold: 1, title: "Non-penalty expected goals for" + uTxt },
+          { key: "xgot", lbl: "xGOT", fmt: f2, heat: 1, title: "Expected goals on target" + uTxt },
+          { key: "g_d", lbl: "G−xG", fmt: v => fSgn(v, 2), title: "Goals minus xG" + uTxt },
+          { key: "sh", lbl: "Shots", fmt: p ? f1 : f0, title: "Shots attempted" + uTxt },
+          { key: "sot", lbl: "SoT", fmt: p ? f1 : f0, title: "Shots on target" + uTxt },
+          { key: "bc", lbl: "Big Ch", fmt: p ? f2 : f0, heat: 1, title: "Big chances created" + uTxt },
+          { key: "xg_sh", lbl: "npxG/Sh", fmt: f2, title: "Shot Quality (npxG / Shot)" },
+          { key: "pass_pct", lbl: "Pass%", fmt: v => v.toFixed(1) + "%", hideSm: 1, title: "Pass completion %" },
           { key: "fts_pct", lbl: "FTS%", fmt: fPct, inv: 1, title: "Failed to Score %" },
         ];
       }
       return [
-        { key: "mp", lbl: "MP", fmt: f0, cls: "c-muted" },
-        { key: "ga", lbl: "GA", fmt: p ? f2 : f0, heat: 1, inv: 1 },
-        { key: "xga", lbl: "xGA", fmt: f2, heat: 1, inv: 1 },
-        { key: "npxga", lbl: "npxGA", fmt: f2, heat: 1, inv: 1, bold: 1 },
-        { key: "xgota", lbl: "xGOTA", fmt: f2, heat: 1, inv: 1 },
-        { key: "ga_d", lbl: "GA−xGA", fmt: v => fSgnInv(v, 2), title: "Negative = conceded fewer than expected" },
-        { key: "cs", lbl: "CS", fmt: f0, heat: 1 },
-        { key: "cs_pct", lbl: "CS%", fmt: fPct, heat: 1 },
+        { key: "mp", lbl: "MP", fmt: f0, cls: "c-muted", title: "Matches played in selected range" },
+        { key: "ga", lbl: "GA", fmt: p ? f2 : f0, heat: 1, inv: 1, title: "Goals conceded" + uTxt },
+        { key: "xga", lbl: "xGA", fmt: f2, heat: 1, inv: 1, title: "Expected goals conceded" + uTxt },
+        { key: "npxga", lbl: "npxGA", fmt: f2, heat: 1, inv: 1, bold: 1, title: "Non-penalty expected goals conceded" + uTxt },
+        { key: "xgota", lbl: "xGOTA", fmt: f2, heat: 1, inv: 1, title: "Expected goals on target conceded" + uTxt },
+        { key: "ga_d", lbl: "GA−xGA", fmt: v => fSgnInv(v, 2), title: "Negative = conceded fewer than expected" + uTxt },
+        { key: "cs", lbl: "CS", fmt: f0, heat: 1, title: "Clean sheets" },
+        { key: "cs_pct", lbl: "CS%", fmt: fPct, heat: 1, title: "Clean sheet percentage" },
         { key: "xcs_pct", lbl: "xCS%", fmt: fPct, heat: 1, title: "Average Poisson Clean Sheet probability exp(-xGA)" },
-        { key: "sh_a", lbl: "Sh Ag", fmt: p ? f1 : f0, inv: 1 },
-        { key: "sot_a", lbl: "SoT Ag", fmt: p ? f1 : f0, inv: 1 },
-        { key: "bc_a", lbl: "BC Ag", fmt: p ? f2 : f0, inv: 1, title: "Big Chances Conceded" },
-        { key: "opp_dc", lbl: "Opp DC", fmt: p ? f1 : f0, title: "Defensive actions allowed to opponents (Clr+Blk+Int+Tck)" },
+        { key: "sh_a", lbl: "Sh Ag", fmt: p ? f1 : f0, inv: 1, title: "Shots conceded" + uTxt },
+        { key: "sot_a", lbl: "SoT Ag", fmt: p ? f1 : f0, inv: 1, title: "Shots on target conceded" + uTxt },
+        { key: "bc_a", lbl: "BC Ag", fmt: p ? f2 : f0, inv: 1, title: "Big Chances Conceded" + uTxt },
+        { key: "opp_dc", lbl: "Opp DC", fmt: p ? f1 : f0, title: "Defensive actions allowed to opponents (Clr+Blk+Int+Tck)" + uTxt },
       ];
     }
 

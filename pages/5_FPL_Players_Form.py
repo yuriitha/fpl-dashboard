@@ -740,12 +740,18 @@ filter_vars = [
 
 for col_name, val, limit in filter_vars:
     if col_name in df.columns:
-        if val[0] > limit[0] + 1e-4:
+        lo_chg = val[0] > limit[0] + 1e-4
+        hi_chg = val[1] < limit[1] - 1e-4
+        if lo_chg and hi_chg:
+            mask &= (df[col_name] >= val[0]) & (df[col_name] <= val[1])
+        elif lo_chg:
             mask &= (df[col_name] >= val[0])
-        if val[1] < limit[1] - 1e-4:
-            mask &= (df[col_name] <= val[1])
+        elif hi_chg:
+            mask &= (df[col_name] <= val[1]) | df[col_name].isna()
 
 filtered_df = df[mask].copy()
+if "Play Pos" in filtered_df.columns:
+    filtered_df["Play Pos"] = filtered_df["Play Pos"].fillna("—").replace("", "—")
 sort_cols = [c for c in ['now_cost'] if c in filtered_df.columns]
 if sort_cols:
     filtered_df = filtered_df.sort_values(by=sort_cols, ascending=[False] * len(sort_cols))
@@ -989,7 +995,7 @@ smart_column_config = {}
 format_map = {
     "full_name":              ("TextColumn",   None,        "Player",   "left",   "Player full name"),
     "Age":                    ("NumberColumn", "%d",        "Age",      "right",  "Player age"),
-    "element_type":           ("TextColumn",   None,        "Pos",      "center", "FPL position (GK / DEF / MID / FWD)"),
+    "element_type":           ("TextColumn",   None,        "Pos",      "center", "FPL position (GK / DEF / MID / FW)"),
     "Play Pos":               ("TextColumn",   None,        "Pl Pos",   "left",   "Primary tactical playing position"),
     "team_short_name":        ("TextColumn",   None,        "Team",     "center", "Premier League club"),
     "now_cost":               ("NumberColumn", "£%.1fm",    "Price",    "right",  "Current FPL price (£m)"),

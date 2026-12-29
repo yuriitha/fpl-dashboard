@@ -4191,18 +4191,25 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const avgFdrMaxLog = Math.max(...rows.map(r => Math.abs(Math.log(Math.max(0.05, r.avg)))), 0.05);
 
       rows.sort((a, b) => {
-        let va, vb;
         if (state.calSortKey === "team") {
           return state.calSortAsc ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name);
-        } else if (state.calSortKey.startsWith("gw:")) {
+        }
+        let va, vb;
+        if (state.calSortKey.startsWith("gw:")) {
           const g = Number(state.calSortKey.split(":")[1]);
-          va = a.cells[g]?.val ?? -999;
-          vb = b.cells[g]?.val ?? -999;
+          va = a.cells[g]?.val;
+          vb = b.cells[g]?.val;
         } else {
           va = a.avg;
           vb = b.avg;
         }
-        return state.calSortAsc ? va - vb : vb - va;
+        const na = (va === null || va === undefined || va === "") ? NaN : Number(va);
+        const nb = (vb === null || vb === undefined || vb === "") ? NaN : Number(vb);
+        const fa = Number.isFinite(na), fb = Number.isFinite(nb);
+        if (!fa && !fb) return a.name.localeCompare(b.name);
+        if (!fa) return 1;
+        if (!fb) return -1;
+        return state.calSortAsc ? na - nb : nb - na;
       });
 
       const sArr = (k) => state.calSortKey === k ? (state.calSortAsc ? " ▲" : " ▼") : "";

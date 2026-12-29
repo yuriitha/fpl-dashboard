@@ -2080,14 +2080,24 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return Math.abs(p.pp1) >= 95;
     }
 
+    function numSortCmp(va, vb, asc) {
+      const na = (va === null || va === undefined || va === "") ? NaN : Number(va);
+      const nb = (vb === null || vb === undefined || vb === "") ? NaN : Number(vb);
+      const fa = Number.isFinite(na), fb = Number.isFinite(nb);
+      if (!fa && !fb) return 0;
+      if (!fa) return 1;
+      if (!fb) return -1;
+      return asc ? (na - nb) : (nb - na);
+    }
+
     function sortPlayersList(list) {
       return [...list].sort((a, b) => {
         let va = a[ui.sortCol], vb = b[ui.sortCol];
         if (ui.sortCol === "name") {
           return ui.sortAsc ? String(va).localeCompare(String(vb)) : String(vb).localeCompare(String(va));
         }
-        va = Number(va || 0); vb = Number(vb || 0);
-        if (va !== vb) return ui.sortAsc ? va - vb : vb - va;
+        const cmp = numSortCmp(va, vb, ui.sortAsc);
+        if (cmp !== 0) return cmp;
         return (Math.abs(Number(b.pcp || 0)) - Math.abs(Number(a.pcp || 0))) || String(a.name).localeCompare(String(b.name));
       });
     }
@@ -2249,9 +2259,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           ${thSort("pcp", "Progress", "ctr", "Current progress toward ±£0.1m price threshold (±100%)")}
           ${thSort("hr", "Per hr", "ctr hide-sm", "Estimated hourly progress velocity")}
           ${thSort("pp1", "Forecast", "ctr", "Projected progress at tonight's price change run")}
-          ${thSort("in24", "In 24", "num hide-md", "Transfers in over the last 24 hours")}
-          ${thSort("out24", "Out 24", "num hide-md", "Transfers out over the last 24 hours")}
-          ${thSort("net24", "Net 24", "num hide-md", "Net transfers (In − Out) over last 24 hours")}
+          ${thSort("in24", "In 24h", "num hide-md", "Transfers in over the last 24 hours")}
+          ${thSort("out24", "Out 24h", "num hide-md", "Transfers out over the last 24 hours")}
+          ${thSort("net24", "Net 24h", "num hide-md", "Net transfers (In − Out) over last 24 hours")}
           ${thSort("t10k", "Top 10k", "num hide-md", "Ownership (%) among Top 10k managers")}
           ${thSort("t100k", "Top 100k", "num hide-md", "Ownership (%) among Top 100k managers")}
         </tr>
@@ -2953,9 +2963,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 <tr>
                   <th class="ctr">#</th>
                   <th>Player</th>
-                  <th class="num">In 24</th>
-                  <th class="num">Out 24</th>
-                  <th class="num">Net 24</th>
+                  <th class="num">In 24h</th>
+                  <th class="num">Out 24h</th>
+                  <th class="num">Net 24h</th>
                   <th class="ctr hide-sm">24h Trend</th>
                   <th class="ctr hide-sm">Progress</th>
                   <th class="ctr hide-md">Forecast</th>

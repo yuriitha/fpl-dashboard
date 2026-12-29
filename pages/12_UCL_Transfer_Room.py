@@ -2083,9 +2083,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (ui.sortCol === "name") {
           return ui.sortAsc ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name);
         }
-        const va = Number(a[ui.sortCol] || 0);
-        const vb = Number(b[ui.sortCol] || 0);
-        return ui.sortAsc ? va - vb : vb - va;
+        const av = a[ui.sortCol], bv = b[ui.sortCol];
+        const na = (av === null || av === undefined || av === "") ? NaN : Number(av);
+        const nb = (bv === null || bv === undefined || bv === "") ? NaN : Number(bv);
+        if (!Number.isFinite(na) && !Number.isFinite(nb)) return 0;
+        if (!Number.isFinite(na)) return 1;
+        if (!Number.isFinite(nb)) return -1;
+        return ui.sortAsc ? na - nb : nb - na;
       });
 
       const limit = (ui.showAll || ui.search || ui.team !== "ALL" || ui.dir !== "all") ? 0 : 85;
@@ -2163,9 +2167,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   ${thSort("p_b", "MD" + WIN_B, "ctr hide-sm", "sortCol", "sortAsc", "Fantasy points in Matchday " + WIN_B)}
                   ${thSort("sum2", "2-MD Sum", "ctr", "sortCol", "sortAsc", "Combined points across the 2-MD pricing window")}
                   ${thSort("pred_delta", "MD" + NEXT_MD + " Forecast", "ctr", "sortCol", "sortAsc", "Projected price change for Matchday " + NEXT_MD)}
-                  ${thSort("in24", "In 24", "num hide-md", "sortCol", "sortAsc", "Transfers in over the last 24 hours")}
-                  ${thSort("out24", "Out 24", "num hide-md", "sortCol", "sortAsc", "Transfers out over the last 24 hours")}
-                  ${thSort("net24", "Net 24", "num hide-md", "sortCol", "sortAsc", "Net transfers (In − Out) over last 24 hours")}
+                  ${thSort("in24", "In 24h", "num hide-md", "sortCol", "sortAsc", "Transfers in over the last 24 hours")}
+                  ${thSort("out24", "Out 24h", "num hide-md", "sortCol", "sortAsc", "Transfers out over the last 24 hours")}
+                  ${thSort("net24", "Net 24h", "num hide-md", "sortCol", "sortAsc", "Net transfers (In − Out) over last 24 hours")}
                   ${thSort("sel", "Sel %", "num hide-md", "sortCol", "sortAsc", "Overall UCL Fantasy ownership (%)")}
                   ${thSort(benchTierMeta()[0], benchTierMeta()[1], "num hide-md", "sortCol", "sortAsc", "Benchmark rank-tier ownership (%)")}
                 </tr>
@@ -2270,9 +2274,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                     <th class="ctr hide-sm">MD${WIN_B}</th>
                     <th class="ctr">2-MD Sum</th>
                     <th class="ctr">MD${NEXT_MD} Forecast</th>
-                    <th class="num hide-md">In 24</th>
-                    <th class="num hide-md">Out 24</th>
-                    <th class="num hide-md">Net 24</th>
+                    <th class="num hide-md">In 24h</th>
+                    <th class="num hide-md">Out 24h</th>
+                    <th class="num hide-md">Net 24h</th>
                     <th class="num hide-md">Sel %</th>
                     <th class="num hide-md">${benchTierMeta()[1]}</th>
                   </tr>
@@ -2421,9 +2425,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           if (da !== db) return da - db;
           return (Number(b.new_price || 0) - Number(a.new_price || 0)) || (b.to_md - a.to_md) || (Number(b.sum2 || 0) - Number(a.sum2 || 0));
         }
-        const va = Number(a[ui.histSort] || 0);
-        const vb = Number(b[ui.histSort] || 0);
-        if (va !== vb) return ui.histAsc ? va - vb : vb - va;
+        const av = a[ui.histSort], bv = b[ui.histSort];
+        const na = (av === null || av === undefined || av === "") ? NaN : Number(av);
+        const nb = (bv === null || bv === undefined || bv === "") ? NaN : Number(bv);
+        if (!Number.isFinite(na) && !Number.isFinite(nb)) return byChangeAndPrice();
+        if (!Number.isFinite(na)) return 1;
+        if (!Number.isFinite(nb)) return -1;
+        if (na !== nb) return ui.histAsc ? na - nb : nb - na;
         return byChangeAndPrice();
       });
 
@@ -2473,7 +2481,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   ${thSort("delta", "Δ", "ctr", "histSort", "histAsc", "Price change (€m)")}
                   ${thSort("sum2", "2-MD Pts Window", "ctr", "histSort", "histAsc", "2-matchday points window used for price change")}
                   ${thSort("season_delta", "Season Δ", "num hide-sm", "histSort", "histAsc", "Cumulative season price change (€m)")}
-                  ${thSort("sel", "Sel%", "num hide-md", "histSort", "histAsc", "Overall UCL Fantasy ownership (%)")}
+                  ${thSort("sel", "Sel %", "num hide-md", "histSort", "histAsc", "Overall UCL Fantasy ownership (%)")}
                 </tr>
               </thead>
               <tbody>
@@ -2846,9 +2854,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 <tr>
                   <th class="ctr">#</th>
                   <th>Player</th>
-                  <th class="num">In 24</th>
-                  <th class="num">Out 24</th>
-                  <th class="num">Net 24</th>
+                  <th class="num">In 24h</th>
+                  <th class="num">Out 24h</th>
+                  <th class="num">Net 24h</th>
                   <th class="ctr hide-sm">2-MD Sum</th>
                   <th class="ctr hide-md">MD${NEXT_MD} Forecast</th>
                   <th class="num hide-md">Sel %</th>

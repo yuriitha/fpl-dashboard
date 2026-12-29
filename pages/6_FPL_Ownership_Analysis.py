@@ -3309,7 +3309,12 @@ HTML_TEMPLATE = r"""<!doctype html>
           default: va = a.diff; vb = b.diff;
         }
         if (typeof va === "string") return ui.sortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
-        return ui.sortAsc ? (va - vb) : (vb - va);
+        const na = (va === null || va === undefined || va === "") ? NaN : Number(va);
+        const nb = (vb === null || vb === undefined || vb === "") ? NaN : Number(vb);
+        if (!Number.isFinite(na) && !Number.isFinite(nb)) return 0;
+        if (!Number.isFinite(na)) return 1;
+        if (!Number.isFinite(nb)) return -1;
+        return ui.sortAsc ? (na - nb) : (nb - na);
       });
 
       const shown = filtered.slice(0, ui.limit);
@@ -3549,7 +3554,12 @@ HTML_TEMPLATE = r"""<!doctype html>
           default: va = a.tot_delta; vb = b.tot_delta;
         }
         if (typeof va === "string") return ui.clubSortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
-        return ui.clubSortAsc ? (va - vb) : (vb - va);
+        const na = (va === null || va === undefined || va === "") ? NaN : Number(va);
+        const nb = (vb === null || vb === undefined || vb === "") ? NaN : Number(vb);
+        if (!Number.isFinite(na) && !Number.isFinite(nb)) return 0;
+        if (!Number.isFinite(na)) return 1;
+        if (!Number.isFinite(nb)) return -1;
+        return ui.clubSortAsc ? (na - nb) : (nb - na);
       });
 
       const cth = (col, lbl, cls = "", tip = "") => {
@@ -3724,7 +3734,7 @@ HTML_TEMPLATE = r"""<!doctype html>
         ${renderMyTeamDrawerHtml(meta)}
         <div class="card tbl-card desk-only">
           <div class="section-hdr">
-            <span>Club Exposure · Total, Attack (MID + FWD) &amp; Defense (DEF + GK)</span>
+            <span>Club Exposure · Total, Attack (MID + FW) &amp; Defense (DEF + GK)</span>
             <span class="tabular">Scale: ${unitLabel} · Click any club to inspect players</span>
           </div>
           <div class="tbl-wrap">
@@ -3733,7 +3743,7 @@ HTML_TEMPLATE = r"""<!doctype html>
                 <tr class="grp-head">
                   <th>Club</th>
                   <th class="ctr grp-sep" colspan="3">Total (${hasTeam ? `${fmtYou(sumTotYou)} vs ` : ""}${sumTotBench.toFixed(1)})</th>
-                  <th class="ctr grp-sep" colspan="3">Attack · MID + FWD (${hasTeam ? `${fmtYou(sumAtkYou)} vs ` : ""}${sumAtkBench.toFixed(1)})</th>
+                  <th class="ctr grp-sep" colspan="3">Attack · MID + FW (${hasTeam ? `${fmtYou(sumAtkYou)} vs ` : ""}${sumAtkBench.toFixed(1)})</th>
                   <th class="ctr grp-sep" colspan="3">Defense · DEF + GK (${hasTeam ? `${fmtYou(sumDefYou)} vs ` : ""}${sumDefBench.toFixed(1)})</th>
                 </tr>
                 <tr>
@@ -3741,8 +3751,8 @@ HTML_TEMPLATE = r"""<!doctype html>
                   ${cth("you_tot", "You", "ctr grp-sep", "Your total exposure to this club")}
                   ${cth("bench_tot", meta.short, "ctr", "Benchmark total exposure to this club")}
                   ${cth("tot_delta", "Δ", "ctr", "Delta: You − Benchmark (total)")}
-                  ${cth("you_atk", "You", "ctr grp-sep", "Your attacking exposure (MID + FWD)")}
-                  ${cth("bench_atk", meta.short, "ctr", "Benchmark attacking exposure (MID + FWD)")}
+                  ${cth("you_atk", "You", "ctr grp-sep", "Your attacking exposure (MID + FW)")}
+                  ${cth("bench_atk", meta.short, "ctr", "Benchmark attacking exposure (MID + FW)")}
                   ${cth("atk_delta", "Δ", "ctr", "Delta: You − Benchmark (attack)")}
                   ${cth("you_def", "You", "ctr grp-sep", "Your defensive exposure (DEF + GK)")}
                   ${cth("bench_def", meta.short, "ctr", "Benchmark defensive exposure (DEF + GK)")}
@@ -3942,7 +3952,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       return `
         <div class="club-det-cols">
           <div class="club-det-box">
-            <div class="club-det-hdr">Your ${ui.fixGroup === "atk" ? "MID + FWD" : "DEF + GK"} Picks</div>
+            <div class="club-det-hdr">Your ${ui.fixGroup === "atk" ? "MID + FW" : "DEF + GK"} Picks</div>
             <div class="club-chip-list">${ownedHtml}</div>
           </div>
           <div class="club-det-box">
@@ -4144,7 +4154,7 @@ HTML_TEMPLATE = r"""<!doctype html>
                 <div class="ctrl-group">
                   <span class="fix-lbl">Group</span>
                   <div class="seg">
-                    <button type="button" class="${ctx.isAtk ? "active" : ""}" data-fgrp="atk">Attack<span class="hide-sm">&nbsp;(MID+FWD)</span></button>
+                    <button type="button" class="${ctx.isAtk ? "active" : ""}" data-fgrp="atk">Attack<span class="hide-sm">&nbsp;(MID+FW)</span></button>
                     <button type="button" class="${!ctx.isAtk ? "active" : ""}" data-fgrp="def">Defense<span class="hide-sm">&nbsp;(DEF+GK)</span></button>
                   </div>
                 </div>
@@ -4231,7 +4241,12 @@ HTML_TEMPLATE = r"""<!doctype html>
           default: va = a.calScore; vb = b.calScore; break;
         }
         if (typeof va === "string") return ui.fixSortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
-        return ui.fixSortAsc ? (va - vb) : (vb - va);
+        const na = (va === null || va === undefined || va === "") ? NaN : Number(va);
+        const nb = (vb === null || vb === undefined || vb === "") ? NaN : Number(vb);
+        if (!Number.isFinite(na) && !Number.isFinite(nb)) return 0;
+        if (!Number.isFinite(na)) return 1;
+        if (!Number.isFinite(nb)) return -1;
+        return ui.fixSortAsc ? (na - nb) : (nb - na);
       });
 
       const fth = (col, lbl, cls = "", tip = "") => {
@@ -4993,7 +5008,12 @@ HTML_TEMPLATE = r"""<!doctype html>
           default: va = a.bp; vb = b.bp; break;
         }
         if (typeof va === "string") return ui.h2hSortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
-        const diff = ui.h2hSortAsc ? (va - vb) : (vb - va);
+        const na = (va === null || va === undefined || va === "") ? NaN : Number(va);
+        const nb = (vb === null || vb === undefined || vb === "") ? NaN : Number(vb);
+        if (!Number.isFinite(na) && !Number.isFinite(nb)) return b.bp - a.bp;
+        if (!Number.isFinite(na)) return 1;
+        if (!Number.isFinite(nb)) return -1;
+        const diff = ui.h2hSortAsc ? (na - nb) : (nb - na);
         return diff !== 0 ? diff : (b.bp - a.bp);
       });
 
@@ -5154,7 +5174,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       if (ui.h2hGwMode === "both") {
         gwChartsHtml = `
           <div class="h2h-sub-hdr">
-            <span>Attack · MID + FWD</span>
+            <span>Attack · MID + FW</span>
             <span class="tabular">${gwAtkSummary}</span>
           </div>
           ${renderH2HGwChartSVG(ctx, gwAtkSeries, true, true)}
@@ -5167,7 +5187,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       } else if (ui.h2hGwMode === "atk") {
         gwChartsHtml = `
           <div class="h2h-sub-hdr">
-            <span>Attack · MID + FWD</span>
+            <span>Attack · MID + FW</span>
             <span class="tabular">${gwAtkSummary}</span>
           </div>
           ${renderH2HGwChartSVG(ctx, gwAtkSeries, true, false)}
@@ -5247,7 +5267,12 @@ HTML_TEMPLATE = r"""<!doctype html>
           default: va = a.attCal; vb = b.attCal; break;
         }
         if (typeof va === "string") return ui.h2hClubSortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
-        return ui.h2hClubSortAsc ? (va - vb) : (vb - va);
+        const na = (va === null || va === undefined || va === "") ? NaN : Number(va);
+        const nb = (vb === null || vb === undefined || vb === "") ? NaN : Number(vb);
+        if (!Number.isFinite(na) && !Number.isFinite(nb)) return 0;
+        if (!Number.isFinite(na)) return 1;
+        if (!Number.isFinite(nb)) return -1;
+        return ui.h2hClubSortAsc ? (na - nb) : (nb - na);
       });
 
       const hcth = (col, lbl, cls = "", tip = "") => {

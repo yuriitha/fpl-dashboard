@@ -542,13 +542,27 @@ mask = (
     df['Pos'].isin(selected_positions if selected_positions else []) &
     df['Team'].isin(selected_teams if selected_teams else []) &
     play_pos_mask &
-    (df['Price'] >= f_cost[0]) & (df['Price'] <= f_cost[1]) &
-    (df['Mins'] >= f_mins[0]) & (df['Mins'] <= f_mins[1]) &
-    (df['Selected'] >= f_selected[0]) & (df['Selected'] <= f_selected[1]) &
-    (df['PPM'] >= f_ppm[0]) & (df['PPM'] <= f_ppm[1]) &
     (df['Player'].str.contains(search_name, case=False, na=False))
 )
+for _cn, _val, _lim in [
+    ('Price', f_cost, GB['f_cost']),
+    ('Mins', f_mins, GB['f_mins']),
+    ('Selected', f_selected, GB['f_selected']),
+    ('PPM', f_ppm, GB['f_ppm']),
+]:
+    if _cn in df.columns:
+        _lo_c = _val[0] > _lim[0] + 1e-4
+        _hi_c = _val[1] < _lim[1] - 1e-4
+        if _lo_c and _hi_c:
+            mask &= (df[_cn] >= _val[0]) & (df[_cn] <= _val[1])
+        elif _lo_c:
+            mask &= (df[_cn] >= _val[0])
+        elif _hi_c:
+            mask &= (df[_cn] <= _val[1]) | df[_cn].isna()
 filtered_df = df[mask].copy()
+for _tc in ("Pl Pos", "Foot"):
+    if _tc in filtered_df.columns:
+        filtered_df[_tc] = filtered_df[_tc].fillna("—").replace({"": "—", "None": "—", "nan": "—", "NaN": "—"})
 sort_cols = [c for c in ['Price', 'TM Value'] if c in filtered_df.columns]
 if sort_cols:
     filtered_df = filtered_df.sort_values(by=sort_cols, ascending=[False] * len(sort_cols))
@@ -632,8 +646,8 @@ format_map = {
     "POTM": ("NumberColumn", "%d", "POTM", "right", "Player of the Match awards this season"),
     "In": ("NumberColumn", "localized", "In", "right", "Current matchday transfers in"),
     "Out": ("NumberColumn", "localized", "Out", "right", "Current matchday transfers out"),
-    "In 24": ("NumberColumn", "localized", "In 24", "right", "Transfers in over the last 24 hours"),
-    "Out 24": ("NumberColumn", "localized", "Out 24", "right", "Transfers out over the last 24 hours"),
+    "In 24": ("NumberColumn", "localized", "In 24h", "right", "Transfers in over the last 24 hours"),
+    "Out 24": ("NumberColumn", "localized", "Out 24h", "right", "Transfers out over the last 24 hours"),
     "Player": ("TextColumn", None, "Player", "left", "Player name"),
     "Pos": ("TextColumn", None, "Pos", "center", "UCL Fantasy position (GK / DEF / MID / FW)"),
     "Pl Pos": ("TextColumn", None, "Pl Pos", "left", "Primary tactical playing position"),
