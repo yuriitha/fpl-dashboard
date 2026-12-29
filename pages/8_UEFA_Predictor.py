@@ -714,6 +714,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     vertical-align: middle;
   }
   .cs-table th { color: var(--muted); font-weight: 700; }
+  .cs-table th:nth-child(6), .cs-table td:nth-child(6),
+  .cs-table th:nth-child(7), .cs-table td:nth-child(7) {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
   .cs-table tr:hover td { background: var(--card-2); cursor: pointer; }
   .cs-crests { display: inline-flex; align-items: center; justify-content: center; gap: 3px; }
   .cs-vs { color: var(--muted); font-size: 10px; }
@@ -1377,8 +1382,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
   @media (max-width: 1120px) {
     .workbench { grid-template-columns: minmax(250px, 37%) minmax(0, 1fr); }
+    table.heatmap { min-width: 520px; }
+    .cs-table { min-width: 560px; }
     .tiers-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+
+  @media (max-width: 980px) {
+    .workbench { grid-template-columns: 1fr; }
   }
 
   @media (max-width: 760px) {
@@ -1426,13 +1437,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       justify-content: space-between;
       width: 100%;
       gap: 2px;
-      font-size: 8.4px;
+      font-size: 9px;
       letter-spacing: -0.02em;
       white-space: nowrap;
     }
     .matrix-controls .cell-sev,
     .matrix-controls .cell-pop-mini,
-    .matrix-controls .mid-fact-legend { font-size: 7.6px !important; padding: 0.5px 2px; }
+    .matrix-controls .mid-fact-legend { font-size: 9.5px !important; padding: 0.5px 2.5px; }
     .matrix-controls .s-prefix,
     .matrix-controls .cell-pop-mini svg,
     .matrix-controls .fact-chk-desk { display: none; }
@@ -1443,7 +1454,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .cs-table th, .cs-table td { padding: 5px 2px; line-height: 1.15; }
     .cs-col-1x2 { display: none; }
     .cs-table .crest-wrap { width: 16px; height: 16px; }
-    .cs-table .badge { font-size: 8.4px; padding: 1px 4px; gap: 2px; }
+    .cs-table .badge { font-size: 9.5px; padding: 1px 4px; gap: 2px; }
     .cs-stack { display: flex; flex-direction: column; align-items: center; line-height: 1.15; }
     .cs-stack .cs-sep { display: none; }
     .cs-score { font-size: 11px !important; }
@@ -1582,8 +1593,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   }
   @media (max-width: 375px) {
     .matrix-legend-items { font-size: 7.8px; gap: 1.5px; }
-    .cs-table { font-size: 8.8px; }
-    .cs-table .badge { font-size: 7.8px; padding: 1px 3px; }
+    .cs-table { font-size: 9.2px; }
+    .cs-table .badge { font-size: 9px; padding: 1px 3px; }
   }
 
   /* Extra / Bonus Predictions */

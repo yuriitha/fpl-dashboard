@@ -125,8 +125,8 @@ st.markdown("""
 
         [data-testid="stSidebar"] [data-testid="stHorizontalBlock"] button {
             width: 100% !important; max-width: none !important; min-width: 0px !important;
-            height: 18px !important; min-height: 18px !important; font-size: 0.6rem !important;
-            padding: 0px !important; line-height: 1 !important; border: none !important;
+            min-height: 24px !important; height: auto !important; font-size: 0.72rem !important;
+            padding: 2px 4px !important; line-height: 1.2 !important; border: none !important;
         }
         [data-testid="stSidebar"] [data-testid="stHorizontalBlock"] { gap: 0.1rem !important; }
 
@@ -730,7 +730,7 @@ else:
         filtered_df[existing_display_cols],
         width="stretch",
         hide_index=True,
-        height=min(760, max(180, 42 + len(filtered_df) * 35)),
+        height=min(640, max(180, 42 + len(filtered_df) * 35)),
         column_config=smart_column_config
     )
 

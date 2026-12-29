@@ -1837,7 +1837,7 @@ HTML_TEMPLATE = r"""<!doctype html>
     .crest-ico { width: 17px !important; height: 17px !important; }
     .p-name { font-size: 11.4px; gap: 3px; white-space: nowrap; flex-wrap: nowrap; }
     .p-sub { font-size: 9.8px; }
-    .badge { padding: 0 4px; font-size: 8.6px; }
+    .badge { padding: 0 4px; font-size: 9.5px; }
     .own-wrap { min-width: 50px; gap: 2px; }
     .own-val { font-size: 11px; }
     .own-track { width: 48px; height: 4.5px; }
@@ -2283,7 +2283,7 @@ HTML_TEMPLATE = r"""<!doctype html>
   .h2h-pitch .h2h-ptile-top { min-height: 26px; }
   .h2h-pcap {
     position: absolute; top: -3px; right: -11px;
-    font-size: 8.5px; font-weight: 800; padding: 0 3.5px; border-radius: 999px;
+    font-size: 9.5px; font-weight: 800; padding: 0 3.5px; border-radius: 999px;
     background: var(--primary); color: var(--primary-fg); line-height: 1.35;
   }
   .h2h-pitch .h2h-pcap {
@@ -2295,7 +2295,7 @@ HTML_TEMPLATE = r"""<!doctype html>
     overflow: hidden; text-overflow: ellipsis; max-width: 100%; line-height: 1.15;
   }
   .h2h-pitch .h2h-pname { font-size: 12.2px; }
-  .h2h-pmeta { font-size: 9.2px; font-weight: 700; color: var(--muted); white-space: nowrap; line-height: 1.15; }
+  .h2h-pmeta { font-size: 9.5px; font-weight: 700; color: var(--muted); white-space: nowrap; line-height: 1.15; }
   .h2h-pitch .h2h-pmeta { font-size: 10.6px; }
   .h2h-bench-strip {
     display: grid;
@@ -2326,7 +2326,7 @@ HTML_TEMPLATE = r"""<!doctype html>
     .h2h-side-name { font-size: 12px; }
     .h2h-side-sub { font-size: 10.2px; }
     .h2h-side-stats { font-size: 10px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-    .h2h-ft-pill { font-size: 8.8px; padding: 0.5px 5px; }
+    .h2h-ft-pill { font-size: 9.5px; padding: 0.5px 5px; }
     .h2h-vs-badge { font-size: 9.5px; padding: 1.5px 7px; }
     .h2h-pts-gap { font-size: 10.5px; }
     .h2h-gw-body { padding: 8px 8px; }
@@ -2358,13 +2358,13 @@ HTML_TEMPLATE = r"""<!doctype html>
     .h2h-pname { font-size: 9.8px; }
     .h2h-pitch .h2h-pname { font-size: 10.2px; }
     .h2h-pitch-row.is-five .h2h-pname {
-      font-size: 8.6px; letter-spacing: -0.025em; line-height: 1.12;
+      font-size: 9.2px; letter-spacing: -0.025em; line-height: 1.12;
       white-space: normal; overflow-wrap: break-word; hyphens: auto;
       display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
     }
-    .h2h-pmeta { font-size: 8.6px; }
-    .h2h-pitch-row.is-five .h2h-pmeta { font-size: 7.8px; letter-spacing: -0.02em; }
-    .h2h-pitch .h2h-pmeta { font-size: 8.8px; }
+    .h2h-pmeta { font-size: 9.5px; }
+    .h2h-pitch-row.is-five .h2h-pmeta { font-size: 8.8px; letter-spacing: -0.02em; }
+    .h2h-pitch .h2h-pmeta { font-size: 9.5px; }
     .mob-inline { display: inline !important; }
   }
   .mob-inline { display: none; }

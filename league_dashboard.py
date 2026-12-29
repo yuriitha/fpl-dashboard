@@ -2251,6 +2251,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     padding: 0.5px 4px;
     border-radius: 4px;
   }
+  .ratings-tbl th[data-rsort="att"],
+  .ratings-tbl th[data-rsort="def"],
+  .ratings-tbl th[data-rsort="overall"],
+  .ratings-tbl td:nth-child(n+3) {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .ratings-tbl .r-val-wrap { justify-content: flex-end; }
   .r-delta.pos { color: var(--green); background: rgba(16, 185, 129, 0.14); }
   .r-delta.neg { color: var(--red); background: rgba(225, 29, 72, 0.13); }
   .r-delta.flat { color: var(--muted); background: rgba(100, 116, 139, 0.10); }
@@ -2313,7 +2321,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .desk-matches-tbl .m-score-cell { min-width: 36px; }
   .m-team-abbr, .m-date-short { display: none; }
   .m-team-full, .m-date-full { display: inline; }
-  @media (min-width: 981px) and (max-width: 1380px), (min-width: 641px) and (max-width: 840px) {
+  @media (min-width: 981px) and (max-width: 1380px), (min-width: 641px) and (max-width: 980px) {
     .m-team-abbr, .m-date-short { display: inline; }
     .m-team-full, .m-date-full { display: none; }
     .desk-matches-tbl th, .desk-matches-tbl td { padding: 5.5px 3px; font-size: 11.5px; }
@@ -3066,8 +3074,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
     table.cal-tbl th.sticky-right, table.cal-tbl td.avg-cell { min-width: 38px; font-size: 9.8px; }
     .cal-val { font-size: 9.8px; line-height: 1.05; }
-    .cal-opp { font-size: 8px; line-height: 1.02; }
-    .cal-dgw .cal-opp { font-size: 7.2px; line-height: 1.0; white-space: normal; }
+    .cal-opp { font-size: 9px; line-height: 1.04; }
+    .cal-dgw .cal-opp { font-size: 8.2px; line-height: 1.02; white-space: normal; }
     .cal-bgw { font-size: 9px; }
     table.cal-tbl td.cal-has-odds::after { top: 1.5px; right: 1.5px; width: 2.5px; height: 2.5px; }
     .cal-gw-top { gap: 2px; }

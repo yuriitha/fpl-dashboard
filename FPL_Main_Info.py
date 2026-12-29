@@ -1197,10 +1197,10 @@ HTML_TEMPLATE = r"""<!doctype html>
     .upd-meta { font-size: 10.5px; }
     .kpi-grid { gap: 6px; }
     .kpi-card { padding: 7.5px 9px; gap: 2px; border-radius: 10px; }
-    .kpi-lbl { font-size: 9.2px; letter-spacing: 0.04em; }
+    .kpi-lbl { font-size: 9.8px; letter-spacing: 0.04em; }
     .kpi-val { font-size: 15.5px; line-height: 1.15; }
     .kpi-sub { font-size: 10px; line-height: 1.25; gap: 3.5px; }
-    .kpi-sub .tag { font-size: 8.6px; padding: 1px 4.5px; }
+    .kpi-sub .tag { font-size: 9.5px; padding: 1px 4.5px; }
     .fx-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 8px; }
     .fx-card { padding: 7px 9px; gap: 5px; }
     .fx-card .crest-ico { width: 15px !important; height: 15px !important; }
@@ -1225,7 +1225,7 @@ HTML_TEMPLATE = r"""<!doctype html>
     table.runs-tbl .crest-ico { width: 15px !important; height: 15px !important; }
     .run-pills { gap: 3px; }
     .run-pill { padding: 2.5px 2px; border-radius: 4.5px; }
-    .run-opp { font-size: 9px; }
+    .run-opp { font-size: 9.5px; }
     .run-val { display: none; }
   }
 </style>
@@ -2206,7 +2206,7 @@ def main() -> None:
         html_str = inject_cookie_sync(html_str, {COOKIE_FPL_TEAM_ID: active_tid})
     else:
         html_str = inject_tz_cookie_sync(html_str)
-    components.html(html_str, height=1850, scrolling=False)
+    components.html(html_str, height=1200, scrolling=False)
     _watch_data_updates(str(meta.get("scraped_at") or ""))
 
 
