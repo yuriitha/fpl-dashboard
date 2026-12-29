@@ -38,8 +38,10 @@ from fpl_common import (
     get_cookie_int_str,
     get_user_tz,
     inject_cookie_sync,
+    inject_tz_cookie_sync,
     load_shared_fpl_metadata,
     load_shared_fpl_players_df,
+    render_api_error,
     render_data_health_banner,
     run_parallel,
     shift_iso_labels_to_user_tz,
@@ -3473,7 +3475,7 @@ def main() -> None:
         players_payload = build_players_payload(df_players, spark_map)
         render_data_health_banner(meta.get("scraped_at"), sla_minutes=45, label="FPL data", data_empty=df_players.empty)
     except Exception as e:
-        st.error(f"Помилка завантаження даних FPL Transfer Room: {e}")
+        render_api_error("FPL Transfer Room", e)
         st.stop()
 
     if "tr_team_id" not in st.session_state:
@@ -3569,6 +3571,8 @@ def main() -> None:
     html = HTML_TEMPLATE.replace("__BUNDLE_JSON__", bundle_json)
     if not active_tid or not my_team_err:
         html = inject_cookie_sync(html, {COOKIE_FPL_TEAM_ID: active_tid})
+    else:
+        html = inject_tz_cookie_sync(html)
     components.html(html, height=820, scrolling=False)
     _watch_data_updates(str(meta.get("scraped_at") or ""))
 

@@ -17,18 +17,25 @@ if _ROOT_DIR not in _sys.path:
     _sys.path.insert(0, _ROOT_DIR)
 import sidebar_icons
 from sidebar_icons import inject_sidebar_icons
-from fpl_common import api_get, api_read_parquet, format_ts_user, load_shared_fpl_metadata
+from fpl_common import (
+    api_get,
+    api_read_parquet,
+    format_ts_user,
+    load_shared_fpl_metadata,
+    render_api_error,
+    render_data_health_banner,
+)
 inject_sidebar_icons()
 
 PL_ICON_URI = f"data:image/png;base64,{sidebar_icons._PL_MASK_B64}"
 
 
-def load_fpl_updated_ts() -> str:
+def load_fpl_updated_ts() -> tuple[str, str]:
     meta = load_shared_fpl_metadata()
     raw_ts = str(meta.get("scraped_at") or meta.get("last_updated") or meta.get("updated_at") or "")
     if not raw_ts:
-        return ""
-    return format_ts_user(raw_ts, fmt="%a, %d %b %H:%M", include_tz=True)
+        return "", ""
+    return raw_ts, format_ts_user(raw_ts, fmt="%a, %d %b %H:%M", include_tz=True)
 
 
 
@@ -250,13 +257,18 @@ def load_data():
 try:
     df = load_data()
 except Exception as e:
-    st.error(f"Помилка завантаження: {e}")
+    render_api_error("FPL Players Form", e)
+    st.stop()
+
+_raw_updated_ts, _updated_str = load_fpl_updated_ts()
+render_data_health_banner(_raw_updated_ts, sla_minutes=45, label="FPL data", data_empty=df.empty)
+if df.empty:
     st.stop()
 
 
-all_teams = sorted(df['team_short_name'].unique().tolist())
+all_teams = sorted(df['team_short_name'].dropna().unique().tolist())
 pos_order = ['GK', 'DEF', 'MID', 'FW']
-actual_pos = df['element_type'].unique().tolist()
+actual_pos = df['element_type'].dropna().unique().tolist()
 sorted_positions = [p for p in pos_order if p in actual_pos] + sorted([p for p in actual_pos if p not in pos_order])
 
 pl_lines = [['GK'], ['RB', 'CB', 'LB'], ['RM', 'DM', 'CM', 'LM'], ['RW', 'AM', 'LW'], ['SS', 'CF']]
@@ -267,8 +279,8 @@ if others: pl_lines.append(others)
 all_pl_pos = [p for line in pl_lines for p in line if p in actual_pl_pos]
 
 def _slider_bounds(min_val, max_val, default_span=1.0):
-    mn = float(min_val)
-    mx = float(max_val)
+    mn = 0.0 if pd.isna(min_val) else float(min_val)
+    mx = 0.0 if pd.isna(max_val) else float(max_val)
     if mn >= mx:
         mx = mn + default_span
     return (mn, mx)
@@ -817,7 +829,6 @@ styled_df = filtered_df[existing_cols].style\
     .apply(soft_green_gradient, subset=[c for c in ['scoring_potential', 'creative_potential', 'nxP_90', 'pct_goals_1y', 'pct_xg_1y', 'pct_xgot_1y', 'pct_assists_1y', 'pct_xa_1y', 'pct_goals_3y', 'pct_xg_3y', 'pct_xgot_3y', 'pct_assists_3y', 'pct_xa_3y'] if c in existing_cols])\
     .apply(soft_blue_gradient, subset=[c for c in ['defensive_potential', 'pct_clearances_1y', 'pct_blocks_1y', 'pct_interceptions_1y', 'pct_tackles_1y', 'pct_recoveries_1y', 'pct_clearances_3y', 'pct_blocks_3y', 'pct_interceptions_3y', 'pct_tackles_3y', 'pct_recoveries_3y'] if c in existing_cols])
 
-_updated_str = load_fpl_updated_ts()
 _upd_html = f'<div class="fpl-upd-meta">Updated: <b>{_updated_str}</b></div>' if _updated_str else ""
 st.markdown(
     f"""
@@ -866,29 +877,29 @@ format_map = {
     "defensive_potential":    ("NumberColumn", "%.1f",    "DCP"),
     "nxP_90":                 ("NumberColumn", "%.2f",    "nxP/90"),
     "min_played_1y":          ("NumberColumn", "%d",       "Mins 1y"),
-    "pct_mins_avail_1y":      ("NumberColumn", "%.1f",    "Avail 1y"),
-    "pct_goals_1y":           ("NumberColumn", "%.1f",    "G 1y"),
-    "pct_xg_1y":              ("NumberColumn", "%.1f",    "xG 1y"),
-    "pct_xgot_1y":            ("NumberColumn", "%.1f",    "xGOT 1y"),
-    "pct_assists_1y":         ("NumberColumn", "%.1f",    "A 1y"),
-    "pct_xa_1y":              ("NumberColumn", "%.1f",    "xA 1y"),
-    "pct_clearances_1y":      ("NumberColumn", "%.1f",    "Clr 1y"),
-    "pct_blocks_1y":          ("NumberColumn", "%.1f",    "Blk 1y"),
-    "pct_interceptions_1y":   ("NumberColumn", "%.1f",    "Int 1y"),
-    "pct_tackles_1y":         ("NumberColumn", "%.1f",    "Tck 1y"),
-    "pct_recoveries_1y":      ("NumberColumn", "%.1f",    "Rec 1y"),
+    "pct_mins_avail_1y":      ("NumberColumn", "%.1f%%",  "Avail 1y"),
+    "pct_goals_1y":           ("NumberColumn", "%.1f%%",  "G 1y"),
+    "pct_xg_1y":              ("NumberColumn", "%.1f%%",  "xG 1y"),
+    "pct_xgot_1y":            ("NumberColumn", "%.1f%%",  "xGOT 1y"),
+    "pct_assists_1y":         ("NumberColumn", "%.1f%%",  "A 1y"),
+    "pct_xa_1y":              ("NumberColumn", "%.1f%%",  "xA 1y"),
+    "pct_clearances_1y":      ("NumberColumn", "%.1f%%",  "Clr 1y"),
+    "pct_blocks_1y":          ("NumberColumn", "%.1f%%",  "Blk 1y"),
+    "pct_interceptions_1y":   ("NumberColumn", "%.1f%%",  "Int 1y"),
+    "pct_tackles_1y":         ("NumberColumn", "%.1f%%",  "Tck 1y"),
+    "pct_recoveries_1y":      ("NumberColumn", "%.1f%%",  "Rec 1y"),
     "min_played_3y":          ("NumberColumn", "%d",       "Mins 3y"),
-    "pct_mins_avail_3y":      ("NumberColumn", "%.1f",    "Avail 3y"),
-    "pct_goals_3y":           ("NumberColumn", "%.1f",    "G 3y"),
-    "pct_xg_3y":              ("NumberColumn", "%.1f",    "xG 3y"),
-    "pct_xgot_3y":            ("NumberColumn", "%.1f",    "xGOT 3y"),
-    "pct_assists_3y":         ("NumberColumn", "%.1f",    "A 3y"),
-    "pct_xa_3y":              ("NumberColumn", "%.1f",    "xA 3y"),
-    "pct_clearances_3y":      ("NumberColumn", "%.1f",    "Clr 3y"),
-    "pct_blocks_3y":          ("NumberColumn", "%.1f",    "Blk 3y"),
-    "pct_interceptions_3y":   ("NumberColumn", "%.1f",    "Int 3y"),
-    "pct_tackles_3y":         ("NumberColumn", "%.1f",    "Tck 3y"),
-    "pct_recoveries_3y":      ("NumberColumn", "%.1f",    "Rec 3y"),
+    "pct_mins_avail_3y":      ("NumberColumn", "%.1f%%",  "Avail 3y"),
+    "pct_goals_3y":           ("NumberColumn", "%.1f%%",  "G 3y"),
+    "pct_xg_3y":              ("NumberColumn", "%.1f%%",  "xG 3y"),
+    "pct_xgot_3y":            ("NumberColumn", "%.1f%%",  "xGOT 3y"),
+    "pct_assists_3y":         ("NumberColumn", "%.1f%%",  "A 3y"),
+    "pct_xa_3y":              ("NumberColumn", "%.1f%%",  "xA 3y"),
+    "pct_clearances_3y":      ("NumberColumn", "%.1f%%",  "Clr 3y"),
+    "pct_blocks_3y":          ("NumberColumn", "%.1f%%",  "Blk 3y"),
+    "pct_interceptions_3y":   ("NumberColumn", "%.1f%%",  "Int 3y"),
+    "pct_tackles_3y":         ("NumberColumn", "%.1f%%",  "Tck 3y"),
+    "pct_recoveries_3y":      ("NumberColumn", "%.1f%%",  "Rec 3y"),
 }
 
 for col in existing_cols:
@@ -916,10 +927,13 @@ for col in existing_cols:
     else:
         smart_column_config[col] = st.column_config.Column(**kwargs)
 
-st.dataframe(
-    styled_df,
-    width="stretch",
-    hide_index=True,
-    height=800,
-    column_config=smart_column_config
-)
+if filtered_df.empty:
+    st.info("No FPL players match the current filters. Try widening your filter ranges or clicking Reset All Filters.")
+else:
+    st.dataframe(
+        styled_df,
+        width="stretch",
+        hide_index=True,
+        height=min(760, max(180, 42 + len(filtered_df) * 35)),
+        column_config=smart_column_config
+    )

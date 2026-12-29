@@ -12,23 +12,107 @@ import os as _os, sys as _sys
 _ROOT_DIR = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
 if _ROOT_DIR not in _sys.path:
     _sys.path.insert(0, _ROOT_DIR)
+import sidebar_icons
 from sidebar_icons import inject_sidebar_icons
-from fpl_common import api_read_parquet, load_shared_ucl_players_df
+from fpl_common import (
+    api_read_parquet,
+    format_ts_user,
+    inject_tz_cookie_sync,
+    load_shared_ucl_metadata,
+    load_shared_ucl_players_df,
+    render_api_error,
+    render_data_health_banner,
+)
 inject_sidebar_icons()
+
+UEFA_ICON_URI = f"data:image/png;base64,{sidebar_icons._UEFA_MASK_B64}"
 
 
 st.markdown("""
     <style>
+        :root {
+            --tr-card: var(--background-color, #ffffff);
+            --tr-card-2: var(--secondary-background-color, #f8fafc);
+            --tr-border: color-mix(in srgb, var(--text-color, #0f172a) 15%, transparent);
+            --tr-text: var(--text-color, #0f172a);
+            --tr-muted: color-mix(in srgb, var(--text-color, #0f172a) 62%, transparent);
+            --tr-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+        }
         html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"], [data-testid="stDataFrame"] {
             overscroll-behavior: none !important;
         }
         [data-testid="stHeaderActionElements"], a.header-anchor {
             display: none !important;
         }
-        .block-container {
-            padding-top: 2.5rem !important;
+        .block-container,
+        [data-testid="stMainBlockContainer"] {
+            padding-top: 2.8rem !important;
             padding-bottom: 1rem !important;
+            padding-left: 1.5rem !important;
+            padding-right: 1.5rem !important;
             max-width: 100% !important;
+        }
+        @media (min-width: 641px) {
+            header[data-testid="stHeader"] {
+                background: transparent !important;
+                height: 2.5rem !important;
+                pointer-events: none !important;
+            }
+            header[data-testid="stHeader"] button,
+            header[data-testid="stHeader"] a,
+            [data-testid="stToolbar"],
+            [data-testid="stSidebarCollapsedControl"] {
+                pointer-events: auto !important;
+            }
+        }
+        @media (max-width: 640px) {
+            .block-container,
+            [data-testid="stMainBlockContainer"] {
+                padding-top: 3.3rem !important;
+                padding-left: 0.35rem !important;
+                padding-right: 0.35rem !important;
+            }
+        }
+        .fpl-unified-nav {
+            max-width: 100%;
+            margin: 0 auto 10px auto;
+            background: var(--tr-card);
+            border: 1px solid var(--tr-border);
+            border-radius: 12px;
+            box-shadow: var(--tr-shadow);
+            padding: 8px 14px;
+            min-height: 42px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px 14px;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+            font-variant-numeric: tabular-nums;
+        }
+        .fpl-nav-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .fpl-pl-emblem {
+            width: 24px; height: 24px; display: inline-block;
+            background-color: var(--tr-text);
+            -webkit-mask-size: contain; mask-size: contain;
+            -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+            -webkit-mask-position: center; mask-position: center;
+            flex-shrink: 0;
+        }
+        .fpl-nav-title { font-size: 16.5px; font-weight: 800; letter-spacing: -0.02em; color: var(--tr-text); line-height: 1.2; white-space: nowrap; }
+        .fpl-nav-pill {
+            font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+            background: var(--tr-card-2); border: 1px solid var(--tr-border);
+            color: var(--tr-muted); line-height: 1.3; white-space: nowrap;
+        }
+        .fpl-upd-meta { font-size: 11.5px; color: var(--tr-muted); font-weight: 600; white-space: nowrap; }
+        .fpl-upd-meta b { color: var(--tr-text); font-weight: 700; }
+        @media (max-width: 640px) {
+            .fpl-unified-nav { padding: 7px 10px; gap: 6px 8px; min-height: 36px; margin-bottom: 6px; }
+            .fpl-pl-emblem { width: 20px; height: 20px; }
+            .fpl-nav-title { font-size: 14.2px; }
+            .fpl-nav-pill { font-size: 10px; padding: 1.5px 7px; }
+            .fpl-upd-meta { font-size: 10.5px; }
         }
         [data-testid="stTable"] th, [data-testid="stDataFrame"] th { text-align: center !important; }
         [data-testid="stDataFrame"] td { text-align: center !important; }
@@ -72,8 +156,15 @@ def load_data():
 
 try:
     df = load_data()
+    ucl_meta = load_shared_ucl_metadata()
 except Exception as e:
-    st.error(f"Помилка завантаження: {e}")
+    render_api_error("UCL Players Stats", e)
+    st.stop()
+
+_raw_ucl_ts = str(ucl_meta.get("scraped_at") or ucl_meta.get("last_updated_players") or ucl_meta.get("last_updated") or "")
+_ucl_upd_str = format_ts_user(_raw_ucl_ts, fmt="%a, %d %b %H:%M", include_tz=True) if _raw_ucl_ts else ""
+render_data_health_banner(_raw_ucl_ts, sla_minutes=60, label="UCL data", data_empty=df.empty)
+if df.empty:
     st.stop()
 
 display_columns = [
@@ -326,8 +417,13 @@ auto_update_slider('f_selected', 'Selected', float)
 auto_update_slider('f_ppm',      'PPM',      float)
 
 if st.sidebar.button("Reset All Filters", width="stretch", type="primary"):
+    _ucl_reset_keys = {
+        "pills_teams", "pills_pos", "pills_pl_pos",
+        "f_cost", "f_mins", "f_selected", "f_ppm", "search_name",
+    }
     for key in list(st.session_state.keys()):
-        del st.session_state[key]
+        if key in _ucl_reset_keys or key.startswith(("pills_pl_line_", "_hash_f_")):
+            del st.session_state[key]
     st.rerun()
 
 search_name = st.sidebar.text_input("Search Player", placeholder="Enter name...", key="search_name")
@@ -409,17 +505,30 @@ if sort_cols:
     filtered_df = filtered_df.sort_values(by=sort_cols, ascending=[False] * len(sort_cols))
 
 
-st.subheader(f"UCL Players filtered: {len(filtered_df)}", anchor=False)
+_upd_html = f'<div class="fpl-upd-meta">Updated: <b>{_ucl_upd_str}</b></div>' if _ucl_upd_str else ""
+st.markdown(
+    f"""
+    <div class="fpl-unified-nav">
+      <div class="fpl-nav-left">
+        <span class="fpl-pl-emblem" style="-webkit-mask-image:url('{UEFA_ICON_URI}');mask-image:url('{UEFA_ICON_URI}');"></span>
+        <span class="fpl-nav-title">UCL Main Info</span>
+        <span class="fpl-nav-pill tabular">{len(filtered_df)} players</span>
+      </div>
+      {_upd_html}
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 existing_display_cols = [c for c in display_columns if c in filtered_df.columns]
 
 format_map = {
     "Price": ("NumberColumn", "%.1f", "Price"),
     "TM Value": ("NumberColumn", "%.1f", "TM Value"),
-    "Selected": ("NumberColumn", "%.1f", "Sel %"),
-    "Top 1K": ("NumberColumn", "%.1f", "Top 1K"),
-    "Top 5K": ("NumberColumn", "%.1f", "Top 5K"),
-    "Captain": ("NumberColumn", "%.1f", "Cap"),
+    "Selected": ("NumberColumn", "%.1f%%", "Sel %"),
+    "Top 1K": ("NumberColumn", "%.1f%%", "Top 1K"),
+    "Top 5K": ("NumberColumn", "%.1f%%", "Top 5K"),
+    "Captain": ("NumberColumn", "%.1f%%", "Cap"),
     "PPM": ("NumberColumn", "%.1f", "PPM"),
     "Value": ("NumberColumn", "%.1f", "Value"),
     "Age": ("NumberColumn", None, "Age"),
@@ -506,10 +615,13 @@ for col in existing_display_cols:
     else:
         smart_column_config[col] = st.column_config.Column(**kwargs)
 
-st.dataframe(
-    filtered_df[existing_display_cols],
-    width="stretch",
-    hide_index=True,
-    height=800,
-    column_config=smart_column_config
-)
+if filtered_df.empty:
+    st.info("No UCL players match the current filters. Try widening your filter ranges or clicking Reset All Filters.")
+else:
+    st.dataframe(
+        filtered_df[existing_display_cols],
+        width="stretch",
+        hide_index=True,
+        height=min(760, max(180, 42 + len(filtered_df) * 35)),
+        column_config=smart_column_config
+    )

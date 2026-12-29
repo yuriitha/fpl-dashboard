@@ -52,7 +52,7 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-from fpl_common import API_BASE, api_get, format_ts_user, get_user_tz, inject_tz_cookie_sync
+from fpl_common import API_BASE, api_get, format_ts_user, get_user_tz, inject_tz_cookie_sync, render_data_health_banner
 POINT_TIERS = (0, 2, 3, 5, 6, 10, 15)
 
 
@@ -363,6 +363,11 @@ if not bundle:
     st.stop()
 
 st.session_state["predictor_data_ver"] = bundle.get("manifest_ver") or _fetch_predictor_version()
+
+_first_tour = (bundle.get("tournaments") or [None])[0]
+_first_md = ((bundle.get("meta") or {}).get(_first_tour) or {}).get("current_matchday") if _first_tour else None
+_first_ds = ((bundle.get("datasets") or {}).get(_first_tour) or {}).get(str(_first_md)) or ((bundle.get("datasets") or {}).get(_first_tour) or {}).get(_first_md) or {}
+render_data_health_banner(_first_ds.get("last_updated_raw") or _first_ds.get("last_updated"), sla_minutes=180, label="UEFA Predictor", data_empty=False)
 
 _utz = get_user_tz()
 _out_datasets = {

@@ -43,8 +43,10 @@ from fpl_common import (
     get_user_tz,
     get_user_tz_label,
     inject_cookie_sync,
+    inject_tz_cookie_sync,
     load_shared_fpl_metadata,
     load_shared_fpl_players_df,
+    render_api_error,
     render_data_health_banner,
     run_parallel,
     PL_FOTMOB_IDS,
@@ -565,7 +567,7 @@ HTML_TEMPLATE = r"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
 <style>
   :root {
     --bg: #ffffff;
@@ -1329,13 +1331,17 @@ HTML_TEMPLATE = r"""<!doctype html>
     }
 
     function updateFrameHeight() {
+      const app = document.getElementById("app");
+      const h = Math.max(540, (app ? app.scrollHeight : document.body.scrollHeight) + 12);
       try {
         const frame = window.frameElement;
-        if (!frame) return;
-        const app = document.getElementById("app");
-        const h = Math.max(540, (app ? app.scrollHeight : document.body.scrollHeight) + 12);
-        frame.style.height = h + "px";
-        frame.style.minHeight = h + "px";
+        if (frame) {
+          frame.style.height = h + "px";
+          frame.style.minHeight = h + "px";
+        }
+      } catch (_) {}
+      try {
+        window.parent.postMessage({ isStreamlitMessage: true, type: "streamlit:setFrameHeight", height: h }, "*");
       } catch (_) {}
     }
 
@@ -1422,6 +1428,21 @@ HTML_TEMPLATE = r"""<!doctype html>
     function render() {
       const app = document.getElementById("app");
       if (!app) return;
+
+      if (!Object.keys(DATA.players_lite || {}).length && !(DATA.gw_fixtures || []).length) {
+        app.innerHTML = `
+          <section class="card nav-bar">
+            <div class="nav-left">
+              <span class="pl-emblem" style="-webkit-mask-image:url('${DATA.pl_icon || ""}');mask-image:url('${DATA.pl_icon || ""}');"></span>
+              <span class="nav-title">FPL Main Hub</span>
+            </div>
+            <div class="upd-meta">Updated: <b>${esc(DATA.updated_at || "—")}</b></div>
+          </section>
+          <section class="card"><div class="empty-box">FPL data is temporarily unavailable. Please refresh in a few moments.</div></section>
+        `;
+        updateFrameHeight();
+        return;
+      }
 
       // Evaluate Squad Alerts dynamically from PLAYERS_LITE + localStorage swaps
       const squadFlagged = [];
@@ -2017,16 +2038,20 @@ def main() -> None:
     }
     if active_tid.isdigit() and int(active_tid) > 0:
         tasks["my_team"] = lambda tid=int(active_tid): load_my_team(tid)
-    res = run_parallel(tasks, max_workers=4)
-    my_team_data, my_team_err = res.get("my_team", (None, None))
-    meta = res["meta"]
-    df = res["df"]
-    render_data_health_banner(meta.get("scraped_at"), sla_minutes=45, label="FPL data", data_empty=df.empty)
-    pstats = res["pstats"]
-    fx_df = res["fx_df"]
-    teams_meta = res["teams_meta"]
-    pair_to_odds = res["odds"]
+    try:
+        res = run_parallel(tasks, max_workers=4)
+        my_team_data, my_team_err = res.get("my_team", (None, None))
+        meta = res["meta"]
+        df = res["df"]
+        pstats = res["pstats"]
+        fx_df = res["fx_df"]
+        teams_meta = res["teams_meta"]
+        pair_to_odds = res["odds"]
+    except Exception as e:
+        render_api_error("FPL Main Hub", e)
+        st.stop()
 
+    render_data_health_banner(meta.get("scraped_at"), sla_minutes=45, label="FPL data", data_empty=df.empty)
     bundle = build_bundle(
         df, pstats, fx_df, teams_meta, meta, my_team_data, my_team_err, active_tid,
         pair_to_odds=pair_to_odds,
@@ -2035,6 +2060,8 @@ def main() -> None:
     html_str = HTML_TEMPLATE.replace("__BUNDLE_JSON__", bundle_json)
     if not active_tid or not my_team_err:
         html_str = inject_cookie_sync(html_str, {COOKIE_FPL_TEAM_ID: active_tid})
+    else:
+        html_str = inject_tz_cookie_sync(html_str)
     components.html(html_str, height=1850, scrolling=False)
 
 

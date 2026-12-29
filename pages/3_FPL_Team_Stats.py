@@ -30,6 +30,7 @@ from fpl_common import (
     format_ts_user,
     inject_tz_cookie_sync,
     load_shared_fpl_metadata,
+    render_api_error,
     render_data_health_banner,
 )
 LOCAL_STREAMLIT_DIR = "/opt/streamlit"
@@ -116,7 +117,7 @@ HTML_TEMPLATE = r"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
 <style>
   :root {
     --bg: #ffffff;
@@ -688,13 +689,17 @@ HTML_TEMPLATE = r"""<!doctype html>
     }
 
     function updateFrameHeight() {
+      const app = document.getElementById("app");
+      const h = Math.max(480, (app ? app.scrollHeight : document.body.scrollHeight) + 12);
       try {
         const frame = window.frameElement;
-        if (!frame) return;
-        const app = document.getElementById("app");
-        const h = Math.max(480, (app ? app.scrollHeight : document.body.scrollHeight) + 12);
-        frame.style.height = h + "px";
-        frame.style.minHeight = h + "px";
+        if (frame) {
+          frame.style.height = h + "px";
+          frame.style.minHeight = h + "px";
+        }
+      } catch (_) {}
+      try {
+        window.parent.postMessage({ isStreamlitMessage: true, type: "streamlit:setFrameHeight", height: h }, "*");
       } catch (_) {}
     }
 
@@ -984,6 +989,22 @@ HTML_TEMPLATE = r"""<!doctype html>
       const winW = window.innerWidth || 1200;
       const isMob = winW <= 640;
       const rows = aggregateTeams();
+      if (!MATCHES.length || !Object.keys(TEAMS).length || !rows.length) {
+        app.innerHTML = `
+          <section class="card nav-bar">
+            <div class="nav-left">
+              <span class="pl-emblem" style="-webkit-mask-image:url('${DATA.pl_icon}');mask-image:url('${DATA.pl_icon}');"></span>
+              <span class="nav-title">FPL Team Stats</span>
+            </div>
+            <div class="upd-meta">Updated: <b>${esc(DATA.updated_at || "—")}</b></div>
+          </section>
+          <section class="card" style="padding:28px 16px;text-align:center;color:var(--muted);font-weight:600;">
+            No team stats available for the selected range.
+          </section>
+        `;
+        updateFrameHeight();
+        return;
+      }
       const cols = getColumns();
       const bounds = computeBounds(rows, cols);
 
@@ -1300,8 +1321,12 @@ HTML_TEMPLATE = r"""<!doctype html>
 
 def main() -> None:
     _inject_page_chrome_css()
-    stats_data = load_team_stats_bundle()
-    meta = load_fpl_metadata()
+    try:
+        stats_data = load_team_stats_bundle()
+        meta = load_fpl_metadata()
+    except Exception as e:
+        render_api_error("FPL Team Stats", e)
+        st.stop()
     raw_upd = stats_data.get("generated_at") or meta.get("scraped_at") or meta.get("last_updated_players") or meta.get("last_updated")
     upd_str = _format_updated_ts(raw_upd)
     render_data_health_banner(raw_upd, sla_minutes=90, label="FPL Team Stats", data_empty=not bool(stats_data.get("teams")))

@@ -75,6 +75,7 @@ from fpl_common import (
     get_user_tz,
     get_user_tz_name,
     inject_tz_cookie_sync,
+    render_api_error,
     render_data_health_banner,
     run_parallel,
     to_user_tz,
@@ -5826,7 +5827,7 @@ def render_league_page(
         )
         render_data_health_banner(last_update_str, sla_minutes=240, label=f"{league_name} ratings", data_empty=is_empty)
     except Exception as e:
-        st.error(f"Failed to load data: {e}")
+        render_api_error(f"{league_name} dashboard", e)
         st.stop()
 
     st.session_state[session_ver_key] = cur_ver

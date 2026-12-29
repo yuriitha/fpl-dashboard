@@ -37,6 +37,7 @@ from fpl_common import (
     inject_cookie_sync,
     inject_tz_cookie_sync,
     load_shared_fpl_metadata,
+    render_api_error,
     render_data_health_banner,
     PL_FOTMOB_IDS,
     PL_COLOR_OVERRIDES,
@@ -178,7 +179,7 @@ HTML_TEMPLATE = r"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
 <style>
   :root {
     --bg: #ffffff;
@@ -1035,13 +1036,17 @@ HTML_TEMPLATE = r"""<!doctype html>
     }
 
     function updateFrameHeight() {
+      const app = document.getElementById("app");
+      const h = Math.max(480, (app ? app.scrollHeight : document.body.scrollHeight) + 12);
       try {
         const frame = window.frameElement;
-        if (!frame) return;
-        const app = document.getElementById("app");
-        const h = Math.max(480, (app ? app.scrollHeight : document.body.scrollHeight) + 12);
-        frame.style.height = h + "px";
-        frame.style.minHeight = h + "px";
+        if (frame) {
+          frame.style.height = h + "px";
+          frame.style.minHeight = h + "px";
+        }
+      } catch (_) {}
+      try {
+        window.parent.postMessage({ isStreamlitMessage: true, type: "streamlit:setFrameHeight", height: h }, "*");
       } catch (_) {}
     }
 
@@ -1990,9 +1995,13 @@ def main() -> None:
     if active_tid.isdigit() and int(active_tid) > 0:
         my_team_data, my_team_err = load_my_team(int(active_tid))
 
-    stats_data = load_player_stats_bundle()
-    meta = load_fpl_metadata()
-    teams_meta = load_team_meta()
+    try:
+        stats_data = load_player_stats_bundle()
+        meta = load_fpl_metadata()
+        teams_meta = load_team_meta()
+    except Exception as e:
+        render_api_error("FPL Player Stats", e)
+        st.stop()
 
     raw_upd = stats_data.get("generated_at") or meta.get("scraped_at") or meta.get("last_updated_players") or meta.get("last_updated")
     upd_str = _format_updated_ts(raw_upd)

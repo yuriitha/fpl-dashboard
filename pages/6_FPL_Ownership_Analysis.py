@@ -40,6 +40,7 @@ from fpl_common import (
     inject_cookie_sync,
     load_shared_fpl_metadata,
     load_shared_fpl_players_df,
+    render_api_error,
     render_data_health_banner,
     run_parallel,
     PL_FOTMOB_IDS,
@@ -6454,7 +6455,7 @@ def main() -> None:
             else None
         )
     except Exception as e:
-        st.error(f"Помилка завантаження даних FPL Ownership Analysis: {e}")
+        render_api_error("FPL Ownership Analysis", e)
         st.stop()
 
     bundle = {

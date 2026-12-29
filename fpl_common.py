@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import logging
 import math
 import os
 import threading
@@ -463,6 +464,12 @@ def render_data_health_banner(
             f"⚠️ {label} last updated {int(age_min)} min ago "
             f"({format_ts_user(raw_ts, include_tz=True)})."
         )
+
+
+def render_api_error(label: str, exc: Exception) -> None:
+    """Log raw exception server-side and display a clean, non-leaking UI message."""
+    logging.getLogger("dashboard").error("%s load error: %s", label, exc)
+    st.error(f"⚠️ Unable to load {label} right now. Please refresh in a few moments.")
 
 
 PL_FOTMOB_IDS: dict[str, int] = {
