@@ -33,8 +33,11 @@ from fpl_common import (
     COOKIE_UCL_GUID,
     api_get,
     api_read_parquet,
+    format_ts_user,
     get_cookie_val,
+    get_user_tz,
     inject_cookie_sync,
+    shift_iso_labels_to_user_tz,
 )
 LOCAL_STREAMLIT_DIR = "/opt/streamlit"
 UEFA_ICON_URI = f"data:image/png;base64,{sidebar_icons._UEFA_MASK_B64}"
@@ -521,12 +524,7 @@ def _inject_page_chrome_css() -> None:
 
 
 def _format_updated_ts(dt_raw) -> str:
-    dt = pd.to_datetime(dt_raw, errors="coerce")
-    if pd.isna(dt):
-        return ""
-    add_min = (5 - (dt.minute % 5)) % 5
-    dt_rounded = dt.replace(second=0, microsecond=0) + pd.Timedelta(minutes=add_min)
-    return f"{dt_rounded.strftime('%a')}, {dt_rounded.day} {dt_rounded.strftime('%b %H:%M')}"
+    return format_ts_user(dt_raw, round_5min=True, include_tz=True, strip_day_zero=True)
 
 
 def _safe_float(val, default: float = 0.0, ndigits: int | None = None) -> float:
@@ -3297,7 +3295,18 @@ def main() -> None:
         if active_tab == "activity":
             th_14d_df = load_ucl_transfers_14d_df()
             th_fine_df = load_ucl_transfers_fine_df()
-            activity_data = build_ucl_activity_series(th_14d_df, th_fine_df)
+            _uact_cached = build_ucl_activity_series(th_14d_df, th_fine_df)
+            _utz = get_user_tz()
+            activity_data = {
+                "hourly": {
+                    "ts": shift_iso_labels_to_user_tz(_uact_cached["hourly"]["ts"], user_tz=_utz),
+                    "series": _uact_cached["hourly"]["series"],
+                },
+                "fine15": {
+                    "ts": shift_iso_labels_to_user_tz(_uact_cached["fine15"]["ts"], user_tz=_utz),
+                    "series": _uact_cached["fine15"]["series"],
+                },
+            }
         else:
             activity_data = None
     except Exception as e:
@@ -3439,11 +3448,16 @@ def main() -> None:
             my_team_data = None
             my_team_err = None
 
-    dl_display = _safe_str(meta.get("next_deadline_kyiv")).replace(" (Kyiv Time)", " Kyiv")
+    dl_iso = _deadline_iso_kyiv(meta)
+    dl_display = (
+        format_ts_user(dl_iso, fmt="%a, %d %b · %H:%M", include_tz=True)
+        if dl_iso
+        else _safe_str(meta.get("next_deadline_kyiv")).replace(" (Kyiv Time)", "")
+    )
     bundle = {
         "tab": active_tab,
         "current_md": cur_md,
-        "deadline_iso": _deadline_iso_kyiv(meta),
+        "deadline_iso": dl_iso,
         "deadline_display": dl_display,
         "players": players_payload,
         "teams": teams_meta,

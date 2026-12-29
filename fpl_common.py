@@ -6,6 +6,7 @@ import io
 import json
 import math
 import os
+from datetime import datetime, timedelta, timezone, tzinfo
 from urllib.parse import unquote as _url_unquote
 from zoneinfo import ZoneInfo
 
@@ -19,6 +20,127 @@ COOKIE_FPL_TEAM_ID = "fpl_dash_team_id"
 COOKIE_FPL_LEAGUE_ID = "fpl_dash_league_id"
 COOKIE_FPL_RIVAL_ID = "fpl_dash_rival_id"
 COOKIE_UCL_GUID = "fpl_dash_ucl_guid"
+COOKIE_USER_TZ = "fpl_dash_tz"
+
+
+def _normalize_tz_label(raw_label: str | None) -> str:
+    lbl = str(raw_label or "").strip()
+    if not lbl:
+        return "EET"
+    if lbl.startswith("GMT+") or lbl.startswith("GMT-"):
+        return "UTC" + lbl[3:]
+    return lbl
+
+
+def get_user_tz() -> tzinfo:
+    """Detect user's browser timezone safely via st.context, cookie, offset, or Kyiv fallback."""
+    try:
+        tz_name = getattr(st.context, "timezone", None)
+        if tz_name and str(tz_name).strip():
+            return ZoneInfo(str(tz_name).strip())
+    except Exception:
+        pass
+    try:
+        cookie_tz = get_cookie_val(COOKIE_USER_TZ)
+        if cookie_tz:
+            return ZoneInfo(cookie_tz)
+    except Exception:
+        pass
+    try:
+        off = getattr(st.context, "timezone_offset", None)
+        if isinstance(off, (int, float)) and -840 <= int(off) <= 840:
+            return timezone(timedelta(minutes=-int(off)))
+    except Exception:
+        pass
+    return KYIV_TZ
+
+
+def get_user_tz_name(user_tz: tzinfo | None = None) -> str:
+    tz = user_tz or get_user_tz()
+    key = getattr(tz, "key", None)
+    if key:
+        return str(key)
+    try:
+        return _normalize_tz_label(datetime.now(tz).tzname())
+    except Exception:
+        return "Europe/Kyiv"
+
+
+def get_user_tz_label(user_tz: tzinfo | None = None, ref_dt: datetime | pd.Timestamp | None = None) -> str:
+    tz = user_tz or get_user_tz()
+    try:
+        if ref_dt is not None:
+            dt = ref_dt
+            if getattr(dt, "tzinfo", None) is None:
+                dt = dt.replace(tzinfo=tz) if isinstance(dt, datetime) and not isinstance(dt, pd.Timestamp) else dt.tz_localize(tz)
+            else:
+                dt = dt.astimezone(tz) if isinstance(dt, datetime) and not isinstance(dt, pd.Timestamp) else dt.tz_convert(tz)
+            return _normalize_tz_label(dt.tzname())
+        return _normalize_tz_label(datetime.now(tz).tzname())
+    except Exception:
+        return "EET"
+
+
+def to_user_tz(raw_ts, source_tz: tzinfo = KYIV_TZ, user_tz: tzinfo | None = None) -> pd.Timestamp | None:
+    if raw_ts is None or str(raw_ts).strip() == "":
+        return None
+    target_tz = user_tz or get_user_tz()
+    try:
+        dt = pd.to_datetime(raw_ts, errors="coerce")
+        if pd.isna(dt):
+            return None
+        if dt.tzinfo is not None:
+            return dt.tz_convert(target_tz)
+        return dt.tz_localize(source_tz, nonexistent="shift_forward", ambiguous="NaT").tz_convert(target_tz)
+    except Exception:
+        return None
+
+
+def format_ts_user(
+    raw_ts,
+    fmt: str = "%a, %d %b %H:%M",
+    source_tz: tzinfo = KYIV_TZ,
+    round_5min: bool = False,
+    include_tz: bool = False,
+    strip_day_zero: bool = False,
+    user_tz: tzinfo | None = None,
+) -> str:
+    target_tz = user_tz or get_user_tz()
+    dt = to_user_tz(raw_ts, source_tz=source_tz, user_tz=target_tz)
+    if dt is None or pd.isna(dt):
+        return ""
+    if round_5min:
+        add_min = (5 - (dt.minute % 5)) % 5
+        dt = dt.replace(second=0, microsecond=0) + pd.Timedelta(minutes=add_min)
+    if strip_day_zero:
+        out = f"{dt.strftime('%a')}, {dt.day} {dt.strftime('%b %H:%M')}"
+    else:
+        out = dt.strftime(fmt)
+    if include_tz:
+        out = f"{out} {get_user_tz_label(target_tz, dt)}"
+    return out
+
+
+def shift_iso_labels_to_user_tz(
+    labels: list[str],
+    out_fmt: str = "%Y-%m-%dT%H:%M",
+    source_tz: tzinfo = KYIV_TZ,
+    user_tz: tzinfo | None = None,
+) -> list[str]:
+    if not labels:
+        return []
+    target_tz = user_tz or get_user_tz()
+    try:
+        s = pd.to_datetime(labels, errors="coerce")
+        if getattr(s, "tz", None) is None:
+            s = s.tz_localize(source_tz, nonexistent="shift_forward", ambiguous="NaT")
+        s = s.tz_convert(target_tz)
+        out = []
+        for orig, dt in zip(labels, s):
+            out.append(dt.strftime(out_fmt) if pd.notna(dt) else str(orig))
+        return out
+    except Exception:
+        return list(labels)
 
 
 def parse_ts_kyiv(raw_ts) -> pd.Timestamp | None:
@@ -59,9 +181,40 @@ def get_cookie_int_str(name: str) -> str:
     return ""
 
 
+_TZ_SYNC_JS = (
+    "try{const _tz=Intl.DateTimeFormat().resolvedOptions().timeZone;"
+    "if(_tz){"
+    "const _t=encodeURIComponent('" + COOKIE_USER_TZ + "')+'='+encodeURIComponent(_tz);"
+    "if(!(doc.cookie||'').split('; ').includes(_t)){"
+    "doc.cookie=_t+'; max-age=31536000; path=/; SameSite=Lax'+sec;"
+    "}"
+    "}}catch(_){}"
+)
+
+
+def inject_tz_cookie_sync(html_str: str) -> str:
+    snippet = (
+        "<script>(function(){"
+        "const targets=[];"
+        "try{if(window.parent&&window.parent.document)targets.push(window.parent.document);}catch(_){}"
+        "try{if(window.top&&window.top.document&&!targets.includes(window.top.document))targets.push(window.top.document);}catch(_){}"
+        "if(!targets.length)targets.push(document);"
+        "for(const doc of targets){"
+        "try{const sec=(doc.location&&doc.location.protocol==='https:')?'; Secure':'';"
+        + _TZ_SYNC_JS +
+        "}catch(_){}"
+        "}"
+        "})();</script>"
+    )
+    idx = html_str.lower().rfind("</body>")
+    if idx != -1:
+        return html_str[:idx] + snippet + html_str[idx:]
+    return html_str + snippet
+
+
 def inject_cookie_sync(html_str: str, cookies: dict[str, str]) -> str:
     if not cookies:
-        return html_str
+        return inject_tz_cookie_sync(html_str)
     clean_map = {
         str(k): (str(v).strip() if v is not None else "")
         for k, v in cookies.items()
@@ -81,6 +234,7 @@ def inject_cookie_sync(html_str: str, cookies: dict[str, str]) -> str:
         "if(v){doc.cookie=encodeURIComponent(k)+'='+encodeURIComponent(v)+'; max-age=31536000; path=/; SameSite=Lax'+sec;}"
         "else{doc.cookie=encodeURIComponent(k)+'=; max-age=0; path=/; SameSite=Lax'+sec;}"
         "}"
+        + _TZ_SYNC_JS +
         "}catch(_){}"
         "}"
         "})();</script>"

@@ -34,8 +34,11 @@ from fpl_common import (
     COOKIE_FPL_TEAM_ID,
     api_get,
     api_read_parquet,
+    format_ts_user,
     get_cookie_int_str,
+    get_user_tz,
     inject_cookie_sync,
+    shift_iso_labels_to_user_tz,
     PL_FOTMOB_IDS,
     PL_COLOR_OVERRIDES_EXT as PL_COLOR_OVERRIDES,
     load_team_meta as _shared_load_team_meta,
@@ -479,12 +482,7 @@ def _inject_page_chrome_css() -> None:
 
 
 def _format_updated_ts(dt_raw) -> str:
-    dt = pd.to_datetime(dt_raw, errors="coerce")
-    if pd.isna(dt):
-        return ""
-    add_min = (5 - (dt.minute % 5)) % 5
-    dt_rounded = dt.replace(second=0, microsecond=0) + pd.Timedelta(minutes=add_min)
-    return f"{dt_rounded.strftime('%a')}, {dt_rounded.day} {dt_rounded.strftime('%b %H:%M')}"
+    return format_ts_user(dt_raw, round_5min=True, include_tz=True, strip_day_zero=True)
 
 
 def _safe_float(val, default: float = 0.0, ndigits: int | None = None) -> float:
@@ -693,7 +691,7 @@ def build_sparkline_map(fine_df: pd.DataFrame, hourly_df: pd.DataFrame) -> dict[
                     if last_valid_cost is not None and c_int != last_valid_cost:
                         pc = round((c_int - last_valid_cost) / 10.0, 1)
                     last_valid_cost = c_int
-            lbl = pd.Timestamp(t).strftime("%d %b %H:%M")
+            lbl = pd.Timestamp(t).strftime("%Y-%m-%dT%H:%M")
             pts.append([lbl, round(float(v), 1), pc] if pc != 0.0 else [lbl, round(float(v), 1)])
 
         if len(pts) >= 2:
@@ -711,6 +709,7 @@ def build_sparkline_map(fine_df: pd.DataFrame, hourly_df: pd.DataFrame) -> dict[
 
 
 def build_players_payload(df: pd.DataFrame, spark_map: dict[int, list[list]]) -> list[dict]:
+    _utz = get_user_tz()
     players = []
     for _, r in df.iterrows():
         pid = _safe_int(r.get("id"))
@@ -720,6 +719,12 @@ def build_players_payload(df: pd.DataFrame, spark_map: dict[int, list[list]]) ->
         hr_pct = _safe_float(_safe_float(r.get("price_change_hourly_rate"), 0.0) / 1000.0, 0.0, 2)
         in24 = _safe_int(r.get("transfers_in_24"), 0)
         out24 = _safe_int(r.get("transfers_out_24"), 0)
+        raw_sp = spark_map.get(pid, [])
+        if raw_sp:
+            sp_lbls = shift_iso_labels_to_user_tz([p[0] for p in raw_sp], out_fmt="%d %b %H:%M", user_tz=_utz)
+            spark_pts = [[lbl, *pt[1:]] for lbl, pt in zip(sp_lbls, raw_sp)]
+        else:
+            spark_pts = []
         players.append({
             "id": pid,
             "name": _safe_str(r.get("web_name") or r.get("full_name")),
@@ -750,7 +755,7 @@ def build_players_payload(df: pd.DataFrame, spark_map: dict[int, list[list]]) ->
             "inj": _safe_str(r.get("injury_name")),
             "ret": _safe_str(r.get("expected_return")),
             "yc": _safe_int(r.get("fpl_yellow_cards"), 0),
-            "spark": spark_map.get(pid, []),
+            "spark": spark_pts,
         })
     return players
 
@@ -3517,7 +3522,21 @@ def main() -> None:
         my_team_data, my_team_err = load_my_team(int(active_tid))
 
     price_history_data = load_price_history() if active_tab == "history" else None
-    activity_data = build_activity_series(th_df, fine_df) if active_tab == "activity" else None
+    if active_tab == "activity":
+        _act_cached = build_activity_series(th_df, fine_df)
+        _utz = get_user_tz()
+        activity_data = {
+            "hourly": {
+                "ts": shift_iso_labels_to_user_tz(_act_cached["hourly"]["ts"], user_tz=_utz),
+                "series": _act_cached["hourly"]["series"],
+            },
+            "fine15": {
+                "ts": shift_iso_labels_to_user_tz(_act_cached["fine15"]["ts"], user_tz=_utz),
+                "series": _act_cached["fine15"]["series"],
+            },
+        }
+    else:
+        activity_data = None
 
     cur_gw = _safe_int(meta.get("current_gameweek"), 15)
     next_gw = _safe_int(meta.get("next_gameweek"), cur_gw + 1)

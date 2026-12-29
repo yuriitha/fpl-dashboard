@@ -24,7 +24,7 @@ if "FPL_Team_Stats" not in getattr(sidebar_icons, "_SIDEBAR_ICONS_CSS", ""):
     importlib.reload(sidebar_icons)
 sidebar_icons.inject_sidebar_icons()
 
-from fpl_common import API_BASE, api_get
+from fpl_common import API_BASE, api_get, format_ts_user, inject_tz_cookie_sync
 LOCAL_STREAMLIT_DIR = "/opt/streamlit"
 PL_ICON_URI = f"data:image/png;base64,{sidebar_icons._PL_MASK_B64}"
 
@@ -82,11 +82,8 @@ def _inject_page_chrome_css() -> None:
 def _format_updated_ts(raw_ts: str | None) -> str:
     if not raw_ts:
         return ""
-    try:
-        dt = pd.to_datetime(raw_ts)
-        return dt.strftime("%a, %d %b %H:%M")
-    except Exception:
-        return str(raw_ts)
+    res = format_ts_user(raw_ts, fmt="%a, %d %b %H:%M", include_tz=True)
+    return res or str(raw_ts)
 
 
 @st.cache_data(ttl=180, max_entries=2)
@@ -1323,7 +1320,7 @@ def main() -> None:
         "matches": stats_data.get("matches") or [],
     }
     bundle_json = json.dumps(bundle, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
-    html_str = HTML_TEMPLATE.replace("__BUNDLE_JSON__", bundle_json)
+    html_str = inject_tz_cookie_sync(HTML_TEMPLATE.replace("__BUNDLE_JSON__", bundle_json))
     components.html(html_str, height=1720, scrolling=False)
 
 

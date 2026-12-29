@@ -64,7 +64,16 @@ def _inject_page_chrome_css():
 """, unsafe_allow_html=True)
 
 
-from fpl_common import API_BASE, api_get, api_head, api_read_parquet
+from fpl_common import (
+    API_BASE,
+    api_get,
+    api_head,
+    api_read_parquet,
+    format_ts_user,
+    get_user_tz,
+    inject_tz_cookie_sync,
+    to_user_tz,
+)
 
 
 def resolve_team_colors(
@@ -350,14 +359,14 @@ def load_data(league_name: str, div_key: str, cache_ver: int = 3):
             div_data = meta_json.get("divisions", {}).get(div_key, {})
             dt_raw = div_data.get("last_scraped") or meta_json.get("last_scraped_at") or meta_json.get("last_processed_date")
             if dt_raw:
-                last_update_str = _format_updated_ts(dt_raw)
+                last_update_str = str(dt_raw)
     except Exception:
         pass
 
     if not last_update_str and "match_date" in df.columns:
         played = df.dropna(subset=["match_result"])
         if not played.empty:
-            last_update_str = _format_updated_ts(played["match_date"].max())
+            last_update_str = str(played["match_date"].max())
 
     return df, last_update_str or "Recent"
 
@@ -454,7 +463,7 @@ def _extract_neutral_sc(df_src: pd.DataFrame | None, fallback: float = 0.75) -> 
     return round(math.sqrt(float(hs.loc[last_idx]) * float(as_.loc[last_idx])), 4)
 
 
-def _build_season_archive(df_all: pd.DataFrame, current_season: str, df_hist_cal: pd.DataFrame | None) -> dict:
+def _build_season_archive(df_all: pd.DataFrame, current_season: str, df_hist_cal: pd.DataFrame | None, user_tz=None) -> dict:
     """Build compact per-season archives for historical seasons present in FotMob calendars."""
     if df_hist_cal is None or df_hist_cal.empty or df_all is None or df_all.empty:
         return {}
@@ -609,7 +618,9 @@ def _build_season_archive(df_all: pd.DataFrame, current_season: str, df_hist_cal
                 continue
             gws_seen.add(ev)
 
-            dt = r["match_dt"]
+            dt = to_user_tz(r["match_dt"], user_tz=user_tz) if user_tz is not None else r["match_dt"]
+            if dt is None or pd.isna(dt):
+                dt = r["match_dt"]
             date_str = f"{dt.strftime('%a')}, {dt.day} {dt.strftime('%b')} · {dt.strftime('%H:%M')}"
             date_short = f"{dt.day} {dt.strftime('%b')} · {dt.strftime('%H:%M')}"
             iso_date = dt.strftime("%Y-%m-%d")
@@ -682,7 +693,13 @@ def build_bundle(
     color_overrides: dict[str, tuple[str, str]] | None = None,
     df_hist_cal: pd.DataFrame | None = None,
     df_snapshots: pd.DataFrame | None = None,
+    user_tz=None,
 ) -> dict:
+    _utz = user_tz or get_user_tz()
+    if last_update_str and last_update_str != "Recent":
+        _fmt_upd = format_ts_user(last_update_str, round_5min=True, include_tz=True, strip_day_zero=True, user_tz=_utz)
+        if _fmt_upd:
+            last_update_str = _fmt_upd
     df_league_all = df_all[df_all["league"] == league_name].copy()
     df_pl = df_league_all.copy()
     if "is_cross_tier" in df_pl.columns:
@@ -1000,9 +1017,12 @@ def build_bundle(
         round_label = ""
         if pd.notna(gw_val) and pd.notna(orig_gw_val) and int(orig_gw_val) != int(gw_val):
             round_label = f"GW {int(orig_gw_val)}"
+        _md_disp = to_user_tz(r["match_date"], user_tz=_utz)
+        if _md_disp is None or pd.isna(_md_disp):
+            _md_disp = r["match_date"]
         return {
-            "date_str": r["match_date"].strftime("%a, %d %b · %H:%M"),
-            "date_short": r["match_date"].strftime("%d %b · %H:%M"),
+            "date_str": _md_disp.strftime("%a, %d %b · %H:%M"),
+            "date_short": _md_disp.strftime("%d %b · %H:%M"),
             "home": str(r["home_team"]),
             "away": str(r["away_team"]),
             "home_code": str(r["home_team_code"]),
@@ -1382,7 +1402,7 @@ def build_bundle(
         fix["event"] = pd.to_numeric(fix["event"], errors="coerce")
         fix = fix.dropna(subset=["event"]).copy()
         if "kickoff_time" in fix.columns:
-            fix["kickoff_dt"] = pd.to_datetime(fix["kickoff_time"], errors="coerce", utc=True, format="mixed")
+            fix["kickoff_dt"] = pd.to_datetime(fix["kickoff_time"], errors="coerce", utc=True, format="mixed").dt.tz_convert(_utz)
         if not fix.empty:
             fix["event"] = fix["event"].astype(int)
             fix_events = set(fix["event"].tolist())
@@ -1589,7 +1609,7 @@ def build_bundle(
                     "logo": team_logo_url(tname, c, fotmob_by_name, fotmob_by_code),
                 }
 
-    season_archive = _build_season_archive(df_league_all, str(current_season or ""), df_hist_cal)
+    season_archive = _build_season_archive(df_league_all, str(current_season or ""), df_hist_cal, user_tz=_utz)
     cur_s_str = str(current_season or "")
 
     # Append daily end-of-day live snapshots between matchdays + per-run 7d live history
@@ -1628,9 +1648,17 @@ def build_bundle(
             if season_finished and pd.notna(season_end_dt):
                 snap = snap[snap["ts_dt"] <= season_end_dt]
             if not snap.empty:
+                try:
+                    if snap["ts_dt"].dt.tz is None:
+                        _ts_disp = snap["ts_dt"].dt.tz_localize("Europe/Kyiv", nonexistent="shift_forward", ambiguous="NaT").dt.tz_convert(_utz)
+                    else:
+                        _ts_disp = snap["ts_dt"].dt.tz_convert(_utz)
+                    _ts_disp = _ts_disp.fillna(snap["ts_dt"])
+                except Exception:
+                    _ts_disp = snap["ts_dt"]
                 snap["code"] = snap["code"].astype(str)
-                snap["d_str"] = snap["ts_dt"].dt.strftime("%Y-%m-%d")
-                snap["ts_min"] = snap["ts_dt"].dt.strftime("%Y-%m-%d %H:%M")
+                snap["d_str"] = _ts_disp.dt.strftime("%Y-%m-%d")
+                snap["ts_min"] = _ts_disp.dt.strftime("%Y-%m-%d %H:%M")
 
                 # 1) Daily end-of-day points on main Ratings History (skip matchdays)
                 snap_daily = snap.drop_duplicates(subset=["code", "d_str"], keep="last")
@@ -1680,7 +1708,7 @@ def build_bundle(
 
     # Fallback: ensure today's live calibrated rating point (R_live) is present unless team played today
     try:
-        live_d_str = pd.Timestamp.now(tz="Europe/Kyiv").strftime("%Y-%m-%d")
+        live_d_str = pd.Timestamp.now(tz=_utz).strftime("%Y-%m-%d")
     except Exception:
         live_d_str = pd.Timestamp.now().strftime("%Y-%m-%d")
     if cur_s_str and not season_finished:
@@ -5453,7 +5481,7 @@ def render_league_page(
     st.session_state[session_ver_key] = cur_ver
 
     bundle_json = json.dumps(bundle, ensure_ascii=False).replace("</", "<\\/")
-    rendered_html = HTML_TEMPLATE.replace("__BUNDLE_JSON__", bundle_json)
+    rendered_html = inject_tz_cookie_sync(HTML_TEMPLATE.replace("__BUNDLE_JSON__", bundle_json))
     components.html(rendered_html, height=900, scrolling=False)
     del bundle, bundle_json, rendered_html
     _release_pyarrow_memory()

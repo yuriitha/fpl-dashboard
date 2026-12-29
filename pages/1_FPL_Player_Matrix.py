@@ -33,6 +33,7 @@ from fpl_common import (
     COOKIE_FPL_TEAM_ID,
     api_get,
     api_read_parquet,
+    format_ts_user,
     get_cookie_int_str,
     inject_cookie_sync,
     PL_FOTMOB_IDS,
@@ -133,11 +134,8 @@ def _safe_str(val, default: str = "") -> str:
 def _format_updated_ts(raw_ts: str | None) -> str:
     if not raw_ts:
         return ""
-    try:
-        dt = pd.to_datetime(raw_ts)
-        return dt.strftime("%a, %d %b %H:%M")
-    except Exception:
-        return str(raw_ts)
+    res = format_ts_user(raw_ts, fmt="%a, %d %b %H:%M", include_tz=True)
+    return res or str(raw_ts)
 
 
 def load_team_meta() -> dict[str, dict]:

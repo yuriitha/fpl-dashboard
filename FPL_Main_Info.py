@@ -38,7 +38,10 @@ from fpl_common import (
     COOKIE_FPL_TEAM_ID,
     api_get,
     api_read_parquet,
+    format_ts_user,
     get_cookie_int_str,
+    get_user_tz,
+    get_user_tz_label,
     inject_cookie_sync,
     PL_FOTMOB_IDS,
     PL_COLOR_OVERRIDES,
@@ -136,11 +139,8 @@ def _safe_str(val, default: str = "") -> str:
 def _format_updated_ts(raw_ts: str | None) -> str:
     if not raw_ts:
         return ""
-    try:
-        dt = pd.to_datetime(raw_ts)
-        return dt.strftime("%a, %d %b %H:%M")
-    except Exception:
-        return str(raw_ts)
+    res = format_ts_user(raw_ts, fmt="%a, %d %b %H:%M", include_tz=True)
+    return res or str(raw_ts)
 
 
 def load_team_meta() -> dict[str, dict]:
@@ -328,7 +328,7 @@ def build_bundle(
             ko_str = ""
             if ko_raw:
                 try:
-                    ko_str = pd.to_datetime(ko_raw, utc=True).tz_convert("Europe/Kyiv").strftime("%a %H:%M")
+                    ko_str = pd.to_datetime(ko_raw, utc=True).tz_convert(get_user_tz()).strftime("%a %H:%M")
                 except Exception:
                     ko_str = ko_raw[:16]
             gw_fixtures.append({
@@ -542,8 +542,9 @@ def build_bundle(
     dl_kyiv_short = _safe_str(meta.get("next_deadline_kyiv"))
     if raw_dl_utc:
         try:
-            dt_dl = pd.to_datetime(raw_dl_utc, utc=True).tz_convert("Europe/Kyiv")
-            dl_kyiv_short = f"{dt_dl.strftime('%a')}, {dt_dl.day} {dt_dl.strftime('%b')} · {dt_dl.strftime('%H:%M')}"
+            _utz = get_user_tz()
+            dt_dl = pd.to_datetime(raw_dl_utc, utc=True).tz_convert(_utz)
+            dl_kyiv_short = f"{dt_dl.strftime('%a')}, {dt_dl.day} {dt_dl.strftime('%b')} · {dt_dl.strftime('%H:%M')} {get_user_tz_label(_utz, dt_dl)}"
         except Exception:
             pass
     return {

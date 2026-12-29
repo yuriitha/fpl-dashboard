@@ -52,7 +52,7 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-from fpl_common import API_BASE, api_get
+from fpl_common import API_BASE, api_get, format_ts_user, get_user_tz, inject_tz_cookie_sync
 POINT_TIERS = (0, 2, 3, 5, 6, 10, 15)
 
 
@@ -237,7 +237,7 @@ def _fetch_single_md(tour, md):
     return None
 
 
-def _format_updated_ts(dt_raw) -> str:
+def _format_updated_ts(dt_raw, user_tz=None) -> str:
     if not dt_raw or str(dt_raw).strip() in ("", "Unknown", "None"):
         return "Unknown"
     s = str(dt_raw).strip()
@@ -253,7 +253,8 @@ def _format_updated_ts(dt_raw) -> str:
             dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
         except Exception:
             return s
-    return f"{dt.strftime('%a')}, {dt.day} {dt.strftime('%b %H:%M')}"
+    res = format_ts_user(dt, include_tz=True, strip_day_zero=True, user_tz=user_tz)
+    return res or s
 
 
 def _fetch_predictor_version():
@@ -318,7 +319,8 @@ def load_all_predictor_bundle():
             datasets[tour][str(md)] = {
                 "tournament": raw_data.get("tournament", tour),
                 "matchday": int(raw_data.get("matchday", md)),
-                "last_updated": _format_updated_ts(raw_data.get("last_updated", "Unknown")),
+                "last_updated_raw": raw_data.get("last_updated", "Unknown"),
+                "last_updated": raw_data.get("last_updated", "Unknown"),
                 "matches": [ensure_enriched_match(m) for m in raw_data.get("matches", [])],
             }
 
@@ -362,7 +364,19 @@ if not bundle:
 
 st.session_state["predictor_data_ver"] = bundle.get("manifest_ver") or _fetch_predictor_version()
 
-bundle_json = json.dumps(bundle, ensure_ascii=False).replace("</", "<\\/")
+_utz = get_user_tz()
+_out_datasets = {
+    t: {
+        md_k: {
+            **ds_v,
+            "last_updated": _format_updated_ts(ds_v.get("last_updated_raw") or ds_v.get("last_updated"), user_tz=_utz),
+        }
+        for md_k, ds_v in md_map.items()
+    }
+    for t, md_map in (bundle.get("datasets") or {}).items()
+}
+_out_bundle = {**bundle, "datasets": _out_datasets}
+bundle_json = json.dumps(_out_bundle, ensure_ascii=False).replace("</", "<\\/")
 
 HTML_TEMPLATE = r"""<!DOCTYPE html>
 <html lang="en">
@@ -2017,14 +2031,24 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return pts;
     }
 
-    function formatKyivTime(match) {
+    const USER_TZ_SHORT = (() => {
+      try {
+        const parts = new Intl.DateTimeFormat("en-GB", { timeZoneName: "short" }).formatToParts(new Date());
+        const lbl = (parts.find(p => p.type === "timeZoneName") || {}).value || "Local";
+        return lbl.startsWith("GMT+") || lbl.startsWith("GMT-") ? "UTC" + lbl.slice(3) : lbl;
+      } catch (_) {
+        return "Local";
+      }
+    })();
+
+    function formatLocalTime(match) {
       const raw = match.start_at || match.match_date || "";
       if (!raw) return "—";
       try {
-        const d = new Date(raw.includes("T") ? raw : raw.replace(" ", "T") + "Z");
+        const iso = raw.includes("T") ? raw : raw.replace(" ", "T") + "Z";
+        const d = new Date(iso);
         if (isNaN(d.getTime())) return raw.slice(0, 16);
         const parts = new Intl.DateTimeFormat("en-GB", {
-          timeZone: "Europe/Kyiv",
           day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"
         }).formatToParts(d);
         const g = (t) => (parts.find(p => p.type === t) || {}).value || "";
@@ -2625,7 +2649,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             <table class="cs-table tabular">
               <thead>
                 <tr>
-                  <th>Time<span class="desk-inline"> (Kyiv)</span></th>
+                  <th>Time<span class="desk-inline"> (${USER_TZ_SHORT})</span></th>
                   <th>Match</th>
                   <th>xG</th>
                   <th class="cs-col-1x2">1 / X / 2</th>
@@ -2641,7 +2665,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 ${sortedMaster.map(({ idx, m, a }) => {
                   const k = a.bestVisible;
                   const exPick = getPrimaryExtraPick(m);
-                  const timeStr = formatKyivTime(m);
+                  const timeStr = formatLocalTime(m);
                   const tParts = timeStr.split(" ");
                   const hw = Number(m.market_probs?.home_win ?? 0).toFixed(1);
                   const dw = Number(m.market_probs?.draw ?? 0).toFixed(1);
@@ -2778,7 +2802,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                       <span class="mi-score-wrap">${closeCallBadgeHTML(a, k)}<span class="mi-score">${k}</span></span>
                     </div>
                     <div class="mi-row2">
-                      <span>${formatKyivTime(m)} · xG <b>${Number(m.xg_home).toFixed(2)}–${Number(m.xg_away).toFixed(2)}</b></span>
+                      <span>${formatLocalTime(m)} · xG <b>${Number(m.xg_home).toFixed(2)}–${Number(m.xg_away).toFixed(2)}</b></span>
                       <span>${bRank != null ? (["🥇","🥈","🥉"][bRank] + " 2×") : ""} ${!a.pops.has(k) ? "<b style='color:var(--green)'>+5</b>" : ("👥" + (a.popDetails[k] ?? "") + "%")}</span>
                     </div>
                     <div class="mi-row2">
@@ -3094,7 +3118,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 </html>
 """
 
-rendered_html = HTML_TEMPLATE.replace("__BUNDLE_JSON__", bundle_json)
+rendered_html = inject_tz_cookie_sync(HTML_TEMPLATE.replace("__BUNDLE_JSON__", bundle_json))
 components.html(rendered_html, height=1200, scrolling=False)
 
 

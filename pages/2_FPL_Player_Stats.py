@@ -32,8 +32,10 @@ from fpl_common import (
     API_BASE,
     COOKIE_FPL_TEAM_ID,
     api_get,
+    format_ts_user,
     get_cookie_int_str,
     inject_cookie_sync,
+    inject_tz_cookie_sync,
     PL_FOTMOB_IDS,
     PL_COLOR_OVERRIDES,
     load_team_meta as _shared_load_team_meta,
@@ -122,11 +124,8 @@ def _safe_str(val, default: str = "") -> str:
 def _format_updated_ts(raw_ts: str | None) -> str:
     if not raw_ts:
         return ""
-    try:
-        dt = pd.to_datetime(raw_ts)
-        return dt.strftime("%a, %d %b %H:%M")
-    except Exception:
-        return str(raw_ts)
+    res = format_ts_user(raw_ts, fmt="%a, %d %b %H:%M", include_tz=True)
+    return res or str(raw_ts)
 
 
 def load_team_meta() -> dict[str, dict]:
@@ -2029,6 +2028,8 @@ def main() -> None:
     html_str = HTML_TEMPLATE.replace("__BUNDLE_JSON__", bundle_json)
     if not active_tid or not my_team_err:
         html_str = inject_cookie_sync(html_str, {COOKIE_FPL_TEAM_ID: active_tid})
+    else:
+        html_str = inject_tz_cookie_sync(html_str)
     components.html(html_str, height=1300, scrolling=False)
 
 

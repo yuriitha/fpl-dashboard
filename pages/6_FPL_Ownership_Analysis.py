@@ -35,6 +35,7 @@ from fpl_common import (
     COOKIE_FPL_TEAM_ID,
     api_get,
     api_read_parquet,
+    format_ts_user,
     get_cookie_int_str,
     inject_cookie_sync,
     PL_FOTMOB_IDS,
@@ -616,12 +617,7 @@ def _inject_page_chrome_css() -> None:
 
 
 def _format_updated_ts(dt_raw) -> str:
-    dt = pd.to_datetime(dt_raw, errors="coerce")
-    if pd.isna(dt):
-        return ""
-    add_min = (5 - (dt.minute % 5)) % 5
-    dt_rounded = dt.replace(second=0, microsecond=0) + pd.Timedelta(minutes=add_min)
-    return f"{dt_rounded.strftime('%a')}, {dt_rounded.day} {dt_rounded.strftime('%b %H:%M')}"
+    return format_ts_user(dt_raw, round_5min=True, include_tz=True, strip_day_zero=True)
 
 
 def _safe_float(val, default: float = 0.0, ndigits: int | None = None) -> float:
