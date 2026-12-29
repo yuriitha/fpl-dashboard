@@ -1719,7 +1719,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         MID: activeRows.filter(r => r.pos === "MID").length,
         DEF: activeRows.filter(r => r.pos === "DEF").length,
       };
-      let tblRows = activeRows.filter(r => ui.tblPos === "ALL" || r.pos === ui.tblPos);
+      const effectiveTblPos = ui.posGrp !== "ALL" ? ui.posGrp : ui.tblPos;
+      let tblRows = activeRows.filter(r => effectiveTblPos === "ALL" || r.pos === effectiveTblPos);
       tblRows.sort((a, b) => {
         if (ui.tblSort === "m_ga") {
           const av = a.minsPerGa, bv = b.minsPerGa;
@@ -2011,12 +2012,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         <section class="card tbl-card">
           <div class="section-hdr">
             <span>Players Breakdown by Position (${totalTblCount})</span>
+            ${ui.posGrp === "ALL" ? `
             <div class="seg" style="text-transform:none;letter-spacing:0;">
               <button type="button" class="${ui.tblPos === "ALL" ? "active" : ""}" data-tpos="ALL">All (${posCounts.ALL})</button>
               <button type="button" class="${ui.tblPos === "FW" ? "active" : ""}" data-tpos="FW">FW (${posCounts.FW})</button>
               <button type="button" class="${ui.tblPos === "MID" ? "active" : ""}" data-tpos="MID">MID (${posCounts.MID})</button>
               <button type="button" class="${ui.tblPos === "DEF" ? "active" : ""}" data-tpos="DEF">DEF (${posCounts.DEF})</button>
-            </div>
+            </div>` : `<span class="c-muted" style="text-transform:none;letter-spacing:0;">Filtered: ${ui.posGrp}</span>`}
           </div>
           <div class="tbl-wrap">
             <table class="xg-tbl">

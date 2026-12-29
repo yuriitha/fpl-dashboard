@@ -2098,32 +2098,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return `
         ${renderKpiBar()}
 
-        <div class="card algo-card">
-          <div class="algo-hdr" id="toggle-algo">
-            <div class="algo-title">
-              <span class="algo-tag">${ALGO.exact_acc || 97.7}% Backtest Match</span>
-              <span>UCL Fantasy Price Algorithm: 2-MD Lagged Points (MD${WIN_A} + MD${WIN_B}), NOT Transfer Volume</span>
-            </div>
-            <span style="font-size:11.5px;font-weight:700;color:var(--primary);">${ui.algoOpen ? "Hide ▲" : "Details ▼"}</span>
-          </div>
-          ${ui.algoOpen ? `
-            <div class="algo-body">
-              <div class="algo-box">
-                <b>1. Lagged 2-Matchday Window</b>
-                Prices for MD[n+1] are set using points from MD[n-2] + MD[n-1] (so MD${NEXT_MD} changes depend on MD${WIN_A} + MD${WIN_B}, already final!). Transfer In/Out correlation is only an indirect effect of managers buying recent scorers.
-              </div>
-              <div class="algo-box">
-                <b>2. Price Rises (+€0.1m / +€0.2m)</b>
-                Low-tier (GK ≤€4.9m, DEF &lt;€5.0m, MID &lt;€7.0m, FWD &lt;€7.5m): +€0.1m around 11–13 pts, +€0.2m at ≥16–17 pts (capped once per consecutive transition). Premium tier: +€0.1m at ≥16–20 pts.
-              </div>
-              <div class="algo-box">
-                <b>3. Price Falls (-€0.1m, 100% Precision)</b>
-                Any player above €3.8m who scores ≤2 pts across the 2-MD window and made ≥1 appearance drops by -€0.1m. Unused 0+0 players do not drop; €3.8m is the hard price floor.
-              </div>
-            </div>
-          ` : ""}
-        </div>
-
         <div class="card toolbar">
           <div class="ctrl-group">
             <button type="button" class="pill-btn ${ui.dir === "all" ? "active" : ""}" data-dir="all">All</button>
@@ -2188,6 +2162,32 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               <button type="button" class="pill-btn" id="btn-show-less">Show top 85</button>
             </div>
           ` : "")}
+        </div>
+
+        <div class="card algo-card">
+          <div class="algo-hdr" id="toggle-algo">
+            <div class="algo-title">
+              <span class="algo-tag">${ALGO.exact_acc || 97.7}% Backtest Match</span>
+              <span>UCL Fantasy Price Algorithm: 2-MD Lagged Points (MD${WIN_A} + MD${WIN_B}), NOT Transfer Volume</span>
+            </div>
+            <span style="font-size:11.5px;font-weight:700;color:var(--primary);">${ui.algoOpen ? "Hide ▲" : "Details ▼"}</span>
+          </div>
+          ${ui.algoOpen ? `
+            <div class="algo-body">
+              <div class="algo-box">
+                <b>1. Lagged 2-Matchday Window</b>
+                Prices for MD[n+1] are set using points from MD[n-2] + MD[n-1] (so MD${NEXT_MD} changes depend on MD${WIN_A} + MD${WIN_B}, already final!). Transfer In/Out correlation is only an indirect effect of managers buying recent scorers.
+              </div>
+              <div class="algo-box">
+                <b>2. Price Rises (+€0.1m / +€0.2m)</b>
+                Low-tier (GK ≤€4.9m, DEF &lt;€5.0m, MID &lt;€7.0m, FW &lt;€7.5m): +€0.1m around 11–13 pts, +€0.2m at ≥16–17 pts (capped once per consecutive transition). Premium tier: +€0.1m at ≥16–20 pts.
+              </div>
+              <div class="algo-box">
+                <b>3. Price Falls (-€0.1m, 100% Precision)</b>
+                Any player above €3.8m who scores ≤2 pts across the 2-MD window and made ≥1 appearance drops by -€0.1m. Unused 0+0 players do not drop; €3.8m is the hard price floor.
+              </div>
+            </div>
+          ` : ""}
         </div>
       `;
     }
@@ -2351,7 +2351,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         </div>
       `;
 
-      const showGuidHelp = !hasGuid || ui.guidHelpOpen;
+      const showGuidHelp = ui.guidHelpOpen;
       const guidHelpCard = `
         <div class="card guid-help">
           <div class="guid-help-hdr" id="toggle-guid-help">

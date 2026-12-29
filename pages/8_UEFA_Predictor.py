@@ -961,40 +961,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     gap: 10px;
     flex-wrap: wrap;
   }
-  .btn-guide {
-    appearance: none;
-    background: var(--card-2);
-    border: 1px solid var(--border);
-    color: var(--muted);
-    font-size: 11px;
-    font-weight: 700;
-    padding: 2px 8px;
-    border-radius: 6px;
-    cursor: pointer;
-    line-height: 1.4;
-    white-space: nowrap;
-  }
-  .btn-guide:hover, .btn-guide.active {
-    color: var(--primary);
-    border-color: var(--primary);
-    background: var(--primary-soft);
-  }
-  .legend-guide-box {
-    margin: 4px 0 8px;
-    padding: 8px 11px;
-    border-radius: 8px;
-    background: var(--card-2);
-    border: 1px solid var(--border);
-    font-size: 11.5px;
-    line-height: 1.45;
-    color: var(--text);
-  }
-  .legend-guide-box ul {
-    margin: 0;
-    padding-left: 16px;
-    display: grid;
-    gap: 3px;
-  }
   .legend-sq {
     display: inline-block;
     width: 11px;
