@@ -28,7 +28,14 @@ if "UCL_Transfer_Room" not in getattr(sidebar_icons, "_SIDEBAR_ICONS_CSS", ""):
     importlib.reload(sidebar_icons)
 sidebar_icons.inject_sidebar_icons()
 
-from fpl_common import API_BASE, api_get, api_read_parquet
+from fpl_common import (
+    API_BASE,
+    COOKIE_UCL_GUID,
+    api_get,
+    api_read_parquet,
+    get_cookie_val,
+    inject_cookie_sync,
+)
 LOCAL_STREAMLIT_DIR = "/opt/streamlit"
 UEFA_ICON_URI = f"data:image/png;base64,{sidebar_icons._UEFA_MASK_B64}"
 
@@ -3298,7 +3305,8 @@ def main() -> None:
         st.stop()
 
     if "utr_guid_val" not in st.session_state:
-        st.session_state["utr_guid_val"] = _extract_ucl_guid(st.query_params.get("guid", ""))
+        qp_guid = _extract_ucl_guid(st.query_params.get("guid", ""))
+        st.session_state["utr_guid_val"] = qp_guid or _extract_ucl_guid(get_cookie_val(COOKIE_UCL_GUID))
 
     my_team_data = None
     my_team_err = st.session_state.get("utr_guid_err")
@@ -3447,6 +3455,8 @@ def main() -> None:
     }
     bundle_json = json.dumps(bundle, ensure_ascii=False, allow_nan=False).replace("</", "<\\/")
     html = HTML_TEMPLATE.replace("__BUNDLE_JSON__", bundle_json)
+    if not active_guid or not my_team_err:
+        html = inject_cookie_sync(html, {COOKIE_UCL_GUID: active_guid})
     components.html(html, height=820, scrolling=False)
     _watch_data_updates(str(meta.get("scraped_at") or ""))
 

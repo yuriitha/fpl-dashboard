@@ -31,8 +31,11 @@ PL_ICON_URI = f"data:image/png;base64,{sidebar_icons._PL_MASK_B64}"
 
 from fpl_common import (
     API_BASE,
+    COOKIE_FPL_TEAM_ID,
     api_get,
     api_read_parquet,
+    get_cookie_int_str,
+    inject_cookie_sync,
     PL_FOTMOB_IDS,
     PL_COLOR_OVERRIDES_EXT as PL_COLOR_OVERRIDES,
     load_team_meta as _shared_load_team_meta,
@@ -3457,7 +3460,10 @@ def main() -> None:
 
     if "tr_team_id" not in st.session_state:
         qp_tid = str(st.query_params.get("team_id", "") or "").strip()
-        st.session_state["tr_team_id"] = qp_tid if (qp_tid.isdigit() and int(qp_tid) > 0) else ""
+        if qp_tid.isdigit() and int(qp_tid) > 0:
+            st.session_state["tr_team_id"] = qp_tid
+        else:
+            st.session_state["tr_team_id"] = get_cookie_int_str(COOKIE_FPL_TEAM_ID)
 
     my_team_data = None
     my_team_err = st.session_state.get("tr_team_err")
@@ -3529,6 +3535,8 @@ def main() -> None:
     }
     bundle_json = json.dumps(bundle, ensure_ascii=False, allow_nan=False).replace("</", "<\\/")
     html = HTML_TEMPLATE.replace("__BUNDLE_JSON__", bundle_json)
+    if not active_tid or not my_team_err:
+        html = inject_cookie_sync(html, {COOKIE_FPL_TEAM_ID: active_tid})
     components.html(html, height=820, scrolling=False)
     _watch_data_updates(str(meta.get("scraped_at") or ""))
 

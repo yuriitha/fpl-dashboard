@@ -30,8 +30,11 @@ PL_ICON_URI = f"data:image/png;base64,{sidebar_icons._PL_MASK_B64}"
 
 from fpl_common import (
     API_BASE,
+    COOKIE_FPL_TEAM_ID,
     api_get,
     api_read_parquet,
+    get_cookie_int_str,
+    inject_cookie_sync,
     PL_FOTMOB_IDS,
     PL_COLOR_OVERRIDES_EXT as PL_COLOR_OVERRIDES,
     load_team_meta as _shared_load_team_meta,
@@ -2535,7 +2538,11 @@ def main() -> None:
         st.session_state["tr_team_id_input"] = qp_tid
         st.session_state["xgi_team_err"] = None
     elif "tr_team_id" not in st.session_state:
-        st.session_state["tr_team_id"] = ""
+        saved_tid = get_cookie_int_str(COOKIE_FPL_TEAM_ID)
+        st.session_state["tr_team_id"] = saved_tid
+        if saved_tid:
+            st.session_state["oa_team_id_input"] = saved_tid
+            st.session_state["tr_team_id_input"] = saved_tid
 
     def _on_tid_bridge() -> None:
         val = str(st.session_state.get("pm_tid_bridge", "") or "").strip()
@@ -2576,6 +2583,8 @@ def main() -> None:
         int(st.session_state.get("tr_clear_swaps_nonce", 0)),
     )
     html = HTML_TEMPLATE.replace("__BUNDLE_JSON__", json.dumps(bundle, ensure_ascii=False))
+    if not active_tid or not my_team_err:
+        html = inject_cookie_sync(html, {COOKIE_FPL_TEAM_ID: active_tid})
     components.html(html, height=1420, scrolling=False)
     _watch_data_updates(str(meta.get("scraped_at") or ""))
 

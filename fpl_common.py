@@ -3,12 +3,68 @@
 from __future__ import annotations
 
 import io
+import json
 import math
 import os
+from urllib.parse import unquote as _url_unquote
 
 import pandas as pd
 import requests
 import streamlit as st
+
+COOKIE_FPL_TEAM_ID = "fpl_dash_team_id"
+COOKIE_FPL_LEAGUE_ID = "fpl_dash_league_id"
+COOKIE_FPL_RIVAL_ID = "fpl_dash_rival_id"
+COOKIE_UCL_GUID = "fpl_dash_ucl_guid"
+
+
+def get_cookie_val(name: str) -> str:
+    try:
+        raw = st.context.cookies.get(name, "")
+        if raw is None:
+            return ""
+        return _url_unquote(str(raw)).strip()
+    except Exception:
+        return ""
+
+
+def get_cookie_int_str(name: str) -> str:
+    val = get_cookie_val(name)
+    if val.isdigit() and int(val) > 0:
+        return str(int(val))
+    return ""
+
+
+def inject_cookie_sync(html_str: str, cookies: dict[str, str]) -> str:
+    if not cookies:
+        return html_str
+    clean_map = {
+        str(k): (str(v).strip() if v is not None else "")
+        for k, v in cookies.items()
+    }
+    payload = json.dumps(clean_map, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
+    snippet = (
+        "<script>(function(){"
+        "const data=" + payload + ";"
+        "const targets=[];"
+        "try{if(window.parent&&window.parent.document)targets.push(window.parent.document);}catch(_){}"
+        "try{if(window.top&&window.top.document&&!targets.includes(window.top.document))targets.push(window.top.document);}catch(_){}"
+        "if(!targets.length)targets.push(document);"
+        "for(const doc of targets){"
+        "try{"
+        "const sec=(doc.location&&doc.location.protocol==='https:')?'; Secure':'';"
+        "for(const [k,v] of Object.entries(data)){"
+        "if(v){doc.cookie=encodeURIComponent(k)+'='+encodeURIComponent(v)+'; max-age=31536000; path=/; SameSite=Lax'+sec;}"
+        "else{doc.cookie=encodeURIComponent(k)+'=; max-age=0; path=/; SameSite=Lax'+sec;}"
+        "}"
+        "}catch(_){}"
+        "}"
+        "})();</script>"
+    )
+    idx = html_str.lower().rfind("</body>")
+    if idx != -1:
+        return html_str[:idx] + snippet + html_str[idx:]
+    return html_str + snippet
 
 
 _LEGACY_API_BASE = "http://198.244.151.163:8000"

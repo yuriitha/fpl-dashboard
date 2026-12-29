@@ -30,8 +30,13 @@ PL_ICON_URI = f"data:image/png;base64,{sidebar_icons._PL_MASK_B64}"
 
 from fpl_common import (
     API_BASE,
+    COOKIE_FPL_LEAGUE_ID,
+    COOKIE_FPL_RIVAL_ID,
+    COOKIE_FPL_TEAM_ID,
     api_get,
     api_read_parquet,
+    get_cookie_int_str,
+    inject_cookie_sync,
     PL_FOTMOB_IDS,
     PL_COLOR_OVERRIDES_EXT as PL_COLOR_OVERRIDES,
     load_team_meta as _shared_load_team_meta,
@@ -6197,13 +6202,19 @@ def main() -> None:
     # Sync shared FPL Manager ID across Transfer Room & Ownership Analysis
     if "tr_team_id" not in st.session_state:
         qp_tid = str(st.query_params.get("team_id", "") or "").strip()
-        st.session_state["tr_team_id"] = qp_tid if (qp_tid.isdigit() and int(qp_tid) > 0) else ""
+        st.session_state["tr_team_id"] = (
+            qp_tid if (qp_tid.isdigit() and int(qp_tid) > 0) else get_cookie_int_str(COOKIE_FPL_TEAM_ID)
+        )
     if "oa_league_id" not in st.session_state:
         qp_lid = str(st.query_params.get("league_id", "") or "").strip()
-        st.session_state["oa_league_id"] = qp_lid if (qp_lid.isdigit() and int(qp_lid) > 0) else ""
+        st.session_state["oa_league_id"] = (
+            qp_lid if (qp_lid.isdigit() and int(qp_lid) > 0) else get_cookie_int_str(COOKIE_FPL_LEAGUE_ID)
+        )
     if "oa_rival_id" not in st.session_state:
         qp_rid = str(st.query_params.get("rival_id", "") or "").strip()
-        st.session_state["oa_rival_id"] = qp_rid if (qp_rid.isdigit() and int(qp_rid) > 0) else ""
+        st.session_state["oa_rival_id"] = (
+            qp_rid if (qp_rid.isdigit() and int(qp_rid) > 0) else get_cookie_int_str(COOKIE_FPL_RIVAL_ID)
+        )
 
     if st.session_state.pop("oa_clear_team_pending", False):
         st.session_state["oa_team_id_input"] = ""
@@ -6473,6 +6484,14 @@ def main() -> None:
         "rival_team_error": rival_team_err,
     }
     html = HTML_TEMPLATE.replace("__DATA_JSON__", json.dumps(bundle, ensure_ascii=False))
+    cookie_updates: dict[str, str] = {}
+    if not active_tid or not my_team_err:
+        cookie_updates[COOKIE_FPL_TEAM_ID] = active_tid
+    if not active_lid or not minileague_err:
+        cookie_updates[COOKIE_FPL_LEAGUE_ID] = active_lid
+    if not active_rid or not rival_team_err:
+        cookie_updates[COOKIE_FPL_RIVAL_ID] = active_rid
+    html = inject_cookie_sync(html, cookie_updates)
     components.html(html, height=1300, scrolling=False)
     _watch_data_updates(str(meta.get("scraped_at") or ""))
 
