@@ -114,8 +114,6 @@ st.markdown("""
             .fpl-nav-pill { font-size: 10px; padding: 1.5px 7px; }
             .fpl-upd-meta { font-size: 10.5px; }
         }
-        [data-testid="stTable"] th, [data-testid="stDataFrame"] th { text-align: center !important; }
-        [data-testid="stDataFrame"] td { text-align: center !important; }
 
         [data-testid="stSidebar"] [data-testid="stVerticalBlock"] {
             gap: 0.4rem !important;
@@ -168,10 +166,9 @@ if df.empty:
     st.stop()
 
 display_columns = [
-    "Player", "Age", "Pos", "Pl Pos", "Team", "Team Name", "Price", "Foot",
-    "TM Value", "Selected", "Top 1K", "Top 5K", "Captain", "Mins", "G", "A",
-    "POTM", "PPM", "Value", "In", "Out", "In 24", "Out 24",
-    "injury_name", "expected_return"
+    "Player", "Team", "Pos", "Pl Pos", "Price", "Selected", "Top 1K", "Top 5K",
+    "Captain", "Mins", "G", "A", "PPM", "Value", "POTM", "In 24", "Out 24",
+    "In", "Out", "injury_name", "expected_return", "Age", "Foot", "TM Value",
 ]
 
 all_teams = sorted(df['Team'].dropna().unique().tolist())
@@ -433,7 +430,7 @@ auto_update_slider('f_mins',     'Mins',     int)
 auto_update_slider('f_selected', 'Selected', float)
 auto_update_slider('f_ppm',      'PPM',      float)
 
-if st.sidebar.button("Reset All Filters", width="stretch", type="primary"):
+def _reset_ucl_filters():
     _ucl_reset_keys = {
         "pills_teams", "pills_pos", "pills_pl_pos",
         "f_cost", "f_mins", "f_selected", "f_ppm", "search_name",
@@ -441,6 +438,10 @@ if st.sidebar.button("Reset All Filters", width="stretch", type="primary"):
     for key in list(st.session_state.keys()):
         if key in _ucl_reset_keys or key.startswith(("pills_pl_line_", "_hash_f_")):
             del st.session_state[key]
+
+
+if st.sidebar.button("Reset All Filters", width="stretch", type="primary"):
+    _reset_ucl_filters()
     st.rerun()
 
 search_name = st.sidebar.text_input("Search Player", placeholder="Enter name...", key="search_name")
@@ -537,39 +538,83 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+# Inline active-filters summary + scoped quick reset
+_ucl_chips = []
+if search_name and search_name.strip():
+    _ucl_chips.append(f'Search: "{search_name.strip()}"')
+if selected_positions and len(selected_positions) < len(sorted_positions):
+    _ucl_chips.append("Pos: " + ", ".join(selected_positions))
+elif not selected_positions:
+    _ucl_chips.append("Pos: none")
+if selected_teams and len(selected_teams) < len(all_teams):
+    _t_lbl = ", ".join(selected_teams[:4]) + (f" +{len(selected_teams)-4}" if len(selected_teams) > 4 else "")
+    _ucl_chips.append("Team: " + _t_lbl)
+elif not selected_teams:
+    _ucl_chips.append("Team: none")
+if selected_pl_pos and len(selected_pl_pos) < len(all_pl_pos):
+    _p_lbl = ", ".join(selected_pl_pos[:4]) + (f" +{len(selected_pl_pos)-4}" if len(selected_pl_pos) > 4 else "")
+    _ucl_chips.append("Pl Pos: " + _p_lbl)
+for _lbl, _val, _lim, _is_int in [
+    ("Price", f_cost, GB['f_cost'], False),
+    ("Mins", f_mins, GB['f_mins'], True),
+    ("Sel %", f_selected, GB['f_selected'], False),
+    ("PPM", f_ppm, GB['f_ppm'], False),
+]:
+    _lo_c = _val[0] > _lim[0] + 1e-4
+    _hi_c = _val[1] < _lim[1] - 1e-4
+    if _lo_c or _hi_c:
+        _fmt = (lambda x: f"{int(round(x))}") if _is_int else (lambda x: f"{x:.1f}")
+        if _lo_c and _hi_c:
+            _ucl_chips.append(f"{_lbl}: {_fmt(_val[0])}–{_fmt(_val[1])}")
+        elif _lo_c:
+            _ucl_chips.append(f"{_lbl} ≥{_fmt(_val[0])}")
+        else:
+            _ucl_chips.append(f"{_lbl} ≤{_fmt(_val[1])}")
+
+_uc1, _uc2 = st.columns([4.4, 0.9], vertical_alignment="center")
+with _uc1:
+    if _ucl_chips:
+        st.caption("Active filters: " + " · ".join(_ucl_chips))
+    else:
+        st.caption("Showing all UCL players (no active filters)")
+with _uc2:
+    if _ucl_chips:
+        if st.button("Reset filters", key="btn_reset_inline_ucl", type="secondary", width="stretch"):
+            _reset_ucl_filters()
+            st.rerun()
+
 existing_display_cols = [c for c in display_columns if c in filtered_df.columns]
 
 format_map = {
-    "Price": ("NumberColumn", "%.1f", "Price"),
-    "TM Value": ("NumberColumn", "%.1f", "TM Value"),
-    "Selected": ("NumberColumn", "%.1f%%", "Sel %"),
-    "Top 1K": ("NumberColumn", "%.1f%%", "Top 1K"),
-    "Top 5K": ("NumberColumn", "%.1f%%", "Top 5K"),
-    "Captain": ("NumberColumn", "%.1f%%", "Cap"),
-    "PPM": ("NumberColumn", "%.1f", "PPM"),
-    "Value": ("NumberColumn", "%.1f", "Value"),
-    "Age": ("NumberColumn", None, "Age"),
-    "Mins": ("NumberColumn", None, "Mins"),
-    "G": ("NumberColumn", None, "G"),
-    "A": ("NumberColumn", None, "A"),
-    "POTM": ("NumberColumn", None, "POTM"),
-    "In": ("NumberColumn", None, "In"),
-    "Out": ("NumberColumn", None, "Out"),
-    "In 24": ("NumberColumn", None, "In 24"),
-    "Out 24": ("NumberColumn", None, "Out 24"),
-    "Player": ("TextColumn", None, "Player"),
-    "Pos": ("TextColumn", None, "Pos"),
-    "Pl Pos": ("TextColumn", None, "Pl Pos"),
-    "Team": ("TextColumn", None, "Team"),
-    "Team Name": ("TextColumn", None, "Team Name"),
-    "Foot": ("TextColumn", None, "Foot"),
-    "injury_name": ("TextColumn", None, "Injury"),
-    "expected_return": ("TextColumn", None, "Expected Return"),
+    "Price": ("NumberColumn", "€%.1fm", "Price", "right", "UEFA Champions League Fantasy price (€m)"),
+    "TM Value": ("NumberColumn", "€%.1fm", "TM Value", "right", "Transfermarkt market valuation (€m)"),
+    "Selected": ("NumberColumn", "%.1f%%", "Sel %", "right", "Overall UCL Fantasy ownership (%)"),
+    "Top 1K": ("NumberColumn", "%.1f%%", "Top 1K", "right", "Ownership (%) among Top 1,000 managers"),
+    "Top 5K": ("NumberColumn", "%.1f%%", "Top 5K", "right", "Ownership (%) among Top 5,000 managers"),
+    "Captain": ("NumberColumn", "%.1f%%", "Cap", "right", "Captaincy pick rate (%)"),
+    "PPM": ("NumberColumn", "%.1f", "PPM", "right", "Points Per Match in UCL Fantasy"),
+    "Value": ("NumberColumn", "%.1f", "Value", "right", "UCL Fantasy points per €1m price"),
+    "Age": ("NumberColumn", "%d", "Age", "right", "Player age"),
+    "Mins": ("NumberColumn", "localized", "Mins", "right", "UCL minutes played this season"),
+    "G": ("NumberColumn", "%d", "G", "right", "Goals scored in UCL this season"),
+    "A": ("NumberColumn", "%d", "A", "right", "Assists in UCL this season"),
+    "POTM": ("NumberColumn", "%d", "POTM", "right", "Player of the Match awards this season"),
+    "In": ("NumberColumn", "localized", "In", "right", "Current matchday transfers in"),
+    "Out": ("NumberColumn", "localized", "Out", "right", "Current matchday transfers out"),
+    "In 24": ("NumberColumn", "localized", "In 24", "right", "Transfers in over the last 24 hours"),
+    "Out 24": ("NumberColumn", "localized", "Out 24", "right", "Transfers out over the last 24 hours"),
+    "Player": ("TextColumn", None, "Player", "left", "Player name"),
+    "Pos": ("TextColumn", None, "Pos", "center", "UCL Fantasy position (GK / DEF / MID / FW)"),
+    "Pl Pos": ("TextColumn", None, "Pl Pos", "left", "Primary tactical playing position"),
+    "Team": ("TextColumn", None, "Team", "center", "Club code"),
+    "Foot": ("TextColumn", None, "Foot", "left", "Preferred foot"),
+    "injury_name": ("TextColumn", None, "Injury", "left", "Reported injury or suspension status"),
+    "expected_return": ("TextColumn", None, "Expected Return", "left", "Expected return date or timeline"),
 }
 
 base_widths = {}
 for col in existing_display_cols:
-    col_label = format_map.get(col, ("", "", col))[2]
+    col_label = format_map.get(col, ("", "", col, "left", ""))[2]
     if not filtered_df.empty and col in filtered_df.columns:
         val_series = filtered_df[col].dropna().astype(str)
         val_nonzero = val_series[val_series.str.strip() != '']
@@ -581,8 +626,6 @@ for col in existing_display_cols:
     bw = max_val_len * 7
     if col == "Player":
         bw = min(bw, 140)
-    elif col == "Team Name":
-        bw = min(bw, 110)
     elif col == "injury_name":
         bw = min(bw, 130)
     elif col == "expected_return":
@@ -606,8 +649,6 @@ for col in existing_display_cols:
 
     if col == "Player":
         calc_w = max(calc_w, 140)
-    elif col == "Team Name":
-        calc_w = max(calc_w, 120)
     elif col == "injury_name":
         calc_w = max(calc_w, 135)
     elif col == "expected_return":
@@ -617,13 +658,17 @@ for col in existing_display_cols:
     else:
         calc_w = max(calc_w, 52)
 
-    col_type, col_fmt, col_label = format_map.get(col, ("Column", None, col))
+    col_type, col_fmt, col_label, col_align, col_help = format_map.get(col, ("Column", None, col, "left", ""))
 
     kwargs = {"label": col_label, "width": calc_w}
     if col == "Player":
         kwargs["pinned"] = True
     if col_fmt:
         kwargs["format"] = col_fmt
+    if col_help:
+        kwargs["help"] = col_help
+    if col_type in ("NumberColumn", "TextColumn") and col_align:
+        kwargs["alignment"] = col_align
 
     if col_type == "NumberColumn":
         smart_column_config[col] = st.column_config.NumberColumn(**kwargs)

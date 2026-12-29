@@ -2208,25 +2208,26 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return html;
     }
 
-    function thSort(col, label, cls = "") {
-      const arrow = ui.sortCol === col ? (ui.sortAsc ? " ↑" : " ↓") : "";
-      return `<th class="sortable ${cls}" data-sort="${col}">${label}${arrow}</th>`;
+    function thSort(col, label, cls = "", tip = "") {
+      const arrow = ui.sortCol === col ? (ui.sortAsc ? " ▲" : " ▼") : "";
+      const titleAttr = tip ? ` title="${esc(tip)}"` : "";
+      return `<th class="sortable ${cls}" data-sort="${col}"${titleAttr}>${label}${arrow}</th>`;
     }
 
     function playerTableHeaders() {
       return `
         <tr>
           ${thSort("name", "Player")}
-          ${thSort("cost", "Price", "num")}
-          <th class="ctr hide-sm">24h Trend</th>
-          ${thSort("pcp", "Progress", "ctr")}
-          ${thSort("hr", "Per hr", "ctr hide-sm")}
-          ${thSort("pp1", "Forecast", "ctr")}
-          ${thSort("in24", "In 24", "num hide-md")}
-          ${thSort("out24", "Out 24", "num hide-md")}
-          ${thSort("net24", "Net 24", "num hide-md")}
-          ${thSort("t10k", "Top 10k", "num hide-md")}
-          ${thSort("t100k", "Top 100k", "num hide-md")}
+          ${thSort("cost", "Price", "num", "Current FPL price (£m)")}
+          <th class="ctr hide-sm" title="24-hour transfer progress trend">24h Trend</th>
+          ${thSort("pcp", "Progress", "ctr", "Current progress toward ±£0.1m price threshold (±100%)")}
+          ${thSort("hr", "Per hr", "ctr hide-sm", "Estimated hourly progress velocity")}
+          ${thSort("pp1", "Forecast", "ctr", "Projected progress at tonight's price change run")}
+          ${thSort("in24", "In 24", "num hide-md", "Transfers in over the last 24 hours")}
+          ${thSort("out24", "Out 24", "num hide-md", "Transfers out over the last 24 hours")}
+          ${thSort("net24", "Net 24", "num hide-md", "Net transfers (In − Out) over last 24 hours")}
+          ${thSort("t10k", "Top 10k", "num hide-md", "Ownership (%) among Top 10k managers")}
+          ${thSort("t100k", "Top 100k", "num hide-md", "Ownership (%) among Top 100k managers")}
         </tr>
       `;
     }

@@ -2657,16 +2657,16 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             <table class="cs-table tabular">
               <thead>
                 <tr>
-                  <th>Time<span class="desk-inline"> (${USER_TZ_SHORT})</span></th>
-                  <th>Match</th>
-                  <th>xG</th>
-                  <th class="cs-col-1x2">1 / X / 2</th>
-                  <th>Pick</th>
-                  <th>S-EV</th>
-                  <th>EV</th>
-                  <th><span class="desk-inline">P% / R%</span><span class="mob-inline">P/R</span></th>
-                  <th><span class="desk-inline">Popular / Bonus</span><span class="mob-inline">Bonus</span></th>
-                  ${hasExtraCol ? `<th>Extra<span class="desk-inline"> Q</span></th>` : ""}
+                  <th title="Kickoff time in your local timezone">Time<span class="desk-inline"> (${USER_TZ_SHORT})</span></th>
+                  <th title="Fixture pairing (Home vs Away)">Match</th>
+                  <th title="Model projected expected goals (Home – Away)">xG</th>
+                  <th class="cs-col-1x2" title="Match result probabilities: Home Win / Draw / Away Win">1 / X / 2</th>
+                  <th title="Recommended scoreline prediction">Pick</th>
+                  <th title="Smart EV: risk-adjusted expected Predictor points including differential &amp; underdog bonuses">S-EV</th>
+                  <th title="Classic EV: pure mathematical expected points from scoreline probabilities">EV</th>
+                  <th title="Exact-score hit probability (P%) vs 0-point risk probability (R%)"><span class="desk-inline">P% / R%</span><span class="mob-inline">P/R</span></th>
+                  <th title="Crowd pick popularity and Underdog Bonus (&lt;10% ownership)"><span class="desk-inline">Popular / Bonus</span><span class="mob-inline">Bonus</span></th>
+                  ${hasExtraCol ? `<th title="Qualification / extra-time edge factor">Extra<span class="desk-inline"> Q</span></th>` : ""}
                 </tr>
               </thead>
               <tbody>

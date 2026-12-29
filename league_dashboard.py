@@ -3051,7 +3051,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .cal-panel .ctrl-row { gap: 5px; margin-bottom: 5px; }
     .cal-head-row { margin-bottom: 4px !important; }
     .cal-head-row b { font-size: 12.5px !important; }
-    .cal-rel-hint { display: none; }
+    .cal-rel-hint { font-size: 9.5px; opacity: 0.9; }
     .seg-sm button { padding: 2px 6px; font-size: 9.8px; }
     table.cal-tbl th, table.cal-tbl td { min-width: 42px; padding: 2px 1px; font-size: 9.8px; }
     table.cal-tbl th { padding: 3.5px 1px; font-size: 9.8px; }
@@ -3936,11 +3936,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               <table class="data-tbl ratings-tbl">
                 <thead>
                   <tr>
-                    <th data-rsort="overall">#</th>
-                    <th class="td-left" data-rsort="name">Team${arrow("name")}</th>
-                    <th data-rsort="att">Attack${arrow("att")}</th>
-                    <th data-rsort="def">Defence${arrow("def")}</th>
-                    <th data-rsort="overall">Overall${arrow("overall")}</th>
+                    <th data-rsort="overall" title="Overall strength rank">#</th>
+                    <th class="td-left" data-rsort="name" title="Club name (click row to highlight across tabs)">Team${arrow("name")}</th>
+                    <th data-rsort="att" title="Attacking rating (higher = stronger attack)">Attack${arrow("att")}</th>
+                    <th data-rsort="def" title="Defensive rating (lower = stronger defence, fewer xG conceded)">Defence ↓${arrow("def")}</th>
+                    <th data-rsort="overall" title="Net strength: Attack − Defence (higher = stronger)">Overall${arrow("overall")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -3973,6 +3973,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           <div class="card panel">
             <div class="panel-head">
               <div class="panel-title">${gwLabel(state.selectedGw)} Matches</div>
+              <span class="panel-hint" style="font-size:11px;color:var(--muted);font-weight:600;">Delta = Odds − Model</span>
             </div>
 
             ${activeMatches.length ? `
@@ -3984,10 +3985,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                       <th class="td-right">Home</th>
                       <th>Score</th>
                       <th class="td-left">Away</th>
-                      <th>Model xG</th>
-                      <th>Odds xG</th>
-                      <th>Delta</th>
-                      <th>CS %</th>
+                      <th title="Model expected goals (Home – Away)">Model xG</th>
+                      <th title="Bookmaker market-implied expected goals (Home – Away)">Odds xG</th>
+                      <th title="Odds xG − Model xG (+ bookmaker expects more goals than model)">Delta</th>
+                      <th title="Clean sheet probability (%) for Home / Away">CS %</th>
                     </tr>
                   </thead>
                   <tbody>

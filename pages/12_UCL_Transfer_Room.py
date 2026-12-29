@@ -1968,9 +1968,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       `;
     }
 
-    function thSort(col, label, cls = "", sortKey = "sortCol", ascKey = "sortAsc") {
-      const arrow = ui[sortKey] === col ? (ui[ascKey] ? " ↑" : " ↓") : "";
-      return `<th class="sortable ${cls}" data-sort="${col}" data-sort-target="${sortKey}" data-asc-target="${ascKey}">${label}${arrow}</th>`;
+    function thSort(col, label, cls = "", sortKey = "sortCol", ascKey = "sortAsc", tip = "") {
+      const arrow = ui[sortKey] === col ? (ui[ascKey] ? " ▲" : " ▼") : "";
+      const titleAttr = tip ? ` title="${esc(tip)}"` : "";
+      return `<th class="sortable ${cls}" data-sort="${col}" data-sort-target="${sortKey}" data-asc-target="${ascKey}"${titleAttr}>${label}${arrow}</th>`;
     }
 
     function renderForecastRows(list, ownedSet, limit = 0, pickMap = null) {
@@ -2132,16 +2133,16 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               <thead>
                 <tr>
                   ${thSort("name", "Player")}
-                  ${thSort("price", "Price", "ctr")}
-                  ${thSort("p_a", "MD" + WIN_A, "ctr hide-sm")}
-                  ${thSort("p_b", "MD" + WIN_B, "ctr hide-sm")}
-                  ${thSort("sum2", "2-MD Sum", "ctr")}
-                  ${thSort("pred_delta", "MD" + NEXT_MD + " Forecast", "ctr")}
-                  ${thSort("in24", "In 24", "num hide-md")}
-                  ${thSort("out24", "Out 24", "num hide-md")}
-                  ${thSort("net24", "Net 24", "num hide-md")}
-                  ${thSort("sel", "Sel %", "num hide-md")}
-                  ${thSort(benchTierMeta()[0], benchTierMeta()[1], "num hide-md")}
+                  ${thSort("price", "Price", "ctr", "sortCol", "sortAsc", "Current UCL Fantasy price (€m)")}
+                  ${thSort("p_a", "MD" + WIN_A, "ctr hide-sm", "sortCol", "sortAsc", "Fantasy points in Matchday " + WIN_A)}
+                  ${thSort("p_b", "MD" + WIN_B, "ctr hide-sm", "sortCol", "sortAsc", "Fantasy points in Matchday " + WIN_B)}
+                  ${thSort("sum2", "2-MD Sum", "ctr", "sortCol", "sortAsc", "Combined points across the 2-MD pricing window")}
+                  ${thSort("pred_delta", "MD" + NEXT_MD + " Forecast", "ctr", "sortCol", "sortAsc", "Projected price change for Matchday " + NEXT_MD)}
+                  ${thSort("in24", "In 24", "num hide-md", "sortCol", "sortAsc", "Transfers in over the last 24 hours")}
+                  ${thSort("out24", "Out 24", "num hide-md", "sortCol", "sortAsc", "Transfers out over the last 24 hours")}
+                  ${thSort("net24", "Net 24", "num hide-md", "sortCol", "sortAsc", "Net transfers (In − Out) over last 24 hours")}
+                  ${thSort("sel", "Sel %", "num hide-md", "sortCol", "sortAsc", "Overall UCL Fantasy ownership (%)")}
+                  ${thSort(benchTierMeta()[0], benchTierMeta()[1], "num hide-md", "sortCol", "sortAsc", "Benchmark rank-tier ownership (%)")}
                 </tr>
               </thead>
               <tbody>
@@ -2442,12 +2443,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               <thead>
                 <tr>
                   ${thSort("name", "Player", "", "histSort", "histAsc")}
-                  ${thSort("to_md", "Transition", "ctr", "histSort", "histAsc")}
-                  <th class="ctr">Price Move</th>
-                  ${thSort("delta", "Δ", "ctr", "histSort", "histAsc")}
-                  ${thSort("sum2", "2-MD Pts Window", "ctr", "histSort", "histAsc")}
-                  ${thSort("season_delta", "Season Δ", "num hide-sm", "histSort", "histAsc")}
-                  ${thSort("sel", "Sel%", "num hide-md", "histSort", "histAsc")}
+                  ${thSort("to_md", "Transition", "ctr", "histSort", "histAsc", "Matchday transition when price updated")}
+                  <th class="ctr" title="Old price → New price (€m)">Price Move</th>
+                  ${thSort("delta", "Δ", "ctr", "histSort", "histAsc", "Price change (€m)")}
+                  ${thSort("sum2", "2-MD Pts Window", "ctr", "histSort", "histAsc", "2-matchday points window used for price change")}
+                  ${thSort("season_delta", "Season Δ", "num hide-sm", "histSort", "histAsc", "Cumulative season price change (€m)")}
+                  ${thSort("sel", "Sel%", "num hide-md", "histSort", "histAsc", "Overall UCL Fantasy ownership (%)")}
                 </tr>
               </thead>
               <tbody>

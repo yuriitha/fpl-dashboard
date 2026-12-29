@@ -171,12 +171,6 @@ st.markdown("""
                 font-size: 10.5px;
             }
         }
-        [data-testid="stTable"] th, [data-testid="stDataFrame"] th {
-            text-align: center !important;
-        }
-        [data-testid="stDataFrame"] td {
-            text-align: center !important;
-        }
         [data-testid="stSidebar"] [data-testid="stVerticalBlock"] { gap: 0.5rem !important; }
         [data-testid="stSidebar"] button {
             width: 60px !important; min-width: 60px !important; max-width: 60px !important;
@@ -581,10 +575,15 @@ auto_update_slider('f_avail3y_form',  'pct_mins_avail_3y',   float)
 auto_update_slider('f_bcc3y_form',    'pct_bcc_3y',          float)
 
 
-if st.sidebar.button("Reset All Filters", width="stretch", type="primary"):
-    keys_to_delete = [k for k in st.session_state.keys() if '_form' in k]
+def _reset_form_filters():
+    keep_keys = {"window_mode_form"}
+    keys_to_delete = [k for k in st.session_state.keys() if '_form' in k and k not in keep_keys]
     for key in keys_to_delete:
         del st.session_state[key]
+
+
+if st.sidebar.button("Reset All Filters", width="stretch", type="primary"):
+    _reset_form_filters()
     st.rerun()
 
 search_name = st.sidebar.text_input("Search Player", placeholder="Enter name...", key="search_name_form")
@@ -719,16 +718,114 @@ if sort_cols:
     filtered_df = filtered_df.sort_values(by=sort_cols, ascending=[False] * len(sort_cols))
 
 
-display_columns = [
-    "full_name", "Age", "element_type", "Play Pos", "team_short_name", "now_cost", "selected_by_percent",
-    "scoring_potential",
-    "creative_potential",
-    "defensive_potential", "nxP_90",
-    "min_played_1y", "pct_mins_avail_1y", "pct_goals_1y", "pct_xg_1y", "pct_xgot_1y", "pct_assists_1y", "pct_xa_1y",
-    "pct_clearances_1y", "pct_blocks_1y", "pct_interceptions_1y", "pct_tackles_1y", "pct_recoveries_1y",
-    "min_played_3y", "pct_mins_avail_3y", "pct_goals_3y", "pct_xg_3y", "pct_xgot_3y", "pct_assists_3y", "pct_xa_3y",
-    "pct_clearances_3y", "pct_blocks_3y", "pct_interceptions_3y", "pct_tackles_3y", "pct_recoveries_3y"
+_upd_html = f'<div class="fpl-upd-meta">Updated: <b>{_updated_str}</b></div>' if _updated_str else ""
+st.markdown(
+    f"""
+    <div class="fpl-unified-nav">
+      <div class="fpl-nav-left">
+        <span class="fpl-pl-emblem" style="-webkit-mask-image:url('{PL_ICON_URI}');mask-image:url('{PL_ICON_URI}');"></span>
+        <span class="fpl-nav-title">FPL Players Form</span>
+        <span class="fpl-nav-pill tabular">{len(filtered_df)} players</span>
+      </div>
+      {_upd_html}
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+# Compact main-area window toggle + active filters summary + quick reset
+_ctrl_c1, _ctrl_c2, _ctrl_c3 = st.columns([1.35, 3.25, 0.9], vertical_alignment="center")
+with _ctrl_c1:
+    _win_sel = st.segmented_control(
+        "Window",
+        options=["1Y", "3Y", "Both"],
+        default="1Y",
+        key="window_mode_form",
+        label_visibility="collapsed",
+    ) or "1Y"
+
+_active_chips = []
+if search_name and search_name.strip():
+    _active_chips.append(f'Search: "{search_name.strip()}"')
+if selected_positions and len(selected_positions) < len(sorted_positions):
+    _active_chips.append("Pos: " + ", ".join(selected_positions))
+elif not selected_positions:
+    _active_chips.append("Pos: none")
+if selected_teams and len(selected_teams) < len(all_teams):
+    _teams_lbl = ", ".join(selected_teams[:4]) + (f" +{len(selected_teams)-4}" if len(selected_teams) > 4 else "")
+    _active_chips.append("Team: " + _teams_lbl)
+elif not selected_teams:
+    _active_chips.append("Team: none")
+if selected_pl_pos and len(selected_pl_pos) < len(all_pl_pos):
+    _pl_lbl = ", ".join(selected_pl_pos[:4]) + (f" +{len(selected_pl_pos)-4}" if len(selected_pl_pos) > 4 else "")
+    _active_chips.append("Pl Pos: " + _pl_lbl)
+
+_slider_labels = {
+    'matches_played': 'Matches',
+    'min_played_1y': 'Mins 1y',
+    'min_played_3y': 'Mins 3y',
+    'now_cost': 'Price',
+    'selected_by_percent': 'Sel %',
+    'transfer_activity_pct': 'Activity %',
+    'pct_goals_1y': 'G 1y%',
+    'pct_xg_1y': 'xG 1y%',
+    'pct_assists_1y': 'A 1y%',
+    'pct_xa_1y': 'xA 1y%',
+    'pct_mins_avail_1y': 'Avail 1y%',
+    'pct_bcc_1y': 'BCC 1y%',
+    'pct_goals_3y': 'G 3y%',
+    'pct_xg_3y': 'xG 3y%',
+    'pct_assists_3y': 'A 3y%',
+    'pct_xa_3y': 'xA 3y%',
+    'pct_mins_avail_3y': 'Avail 3y%',
+    'pct_bcc_3y': 'BCC 3y%',
+}
+for _cn, _val, _lim in filter_vars:
+    _lo_chg = _val[0] > _lim[0] + 1e-4
+    _hi_chg = _val[1] < _lim[1] - 1e-4
+    if _lo_chg or _hi_chg:
+        _lbl = _slider_labels.get(_cn, _cn)
+        _fmt_v = (lambda x: f"{int(round(x))}") if _cn in ('matches_played', 'min_played_1y', 'min_played_3y', 'transfer_activity_pct') else (lambda x: f"{x:.1f}")
+        if _lo_chg and _hi_chg:
+            _active_chips.append(f"{_lbl}: {_fmt_v(_val[0])}–{_fmt_v(_val[1])}")
+        elif _lo_chg:
+            _active_chips.append(f"{_lbl} ≥{_fmt_v(_val[0])}")
+        else:
+            _active_chips.append(f"{_lbl} ≤{_fmt_v(_val[1])}")
+
+with _ctrl_c2:
+    if _active_chips:
+        st.caption("Active filters: " + " · ".join(_active_chips))
+    else:
+        st.caption("Showing all players (no active filters)")
+
+with _ctrl_c3:
+    if _active_chips:
+        if st.button("Reset filters", key="btn_reset_inline_form", type="secondary", width="stretch"):
+            _reset_form_filters()
+            st.rerun()
+
+base_cols = [
+    "full_name", "team_short_name", "element_type", "now_cost", "selected_by_percent",
+    "scoring_potential", "creative_potential", "defensive_potential", "nxP_90",
+    "Play Pos", "Age",
 ]
+cols_1y = [
+    "min_played_1y", "pct_mins_avail_1y", "pct_goals_1y", "pct_xg_1y", "pct_xgot_1y",
+    "pct_assists_1y", "pct_xa_1y", "pct_clearances_1y", "pct_blocks_1y",
+    "pct_interceptions_1y", "pct_tackles_1y", "pct_recoveries_1y",
+]
+cols_3y = [
+    "min_played_3y", "pct_mins_avail_3y", "pct_goals_3y", "pct_xg_3y", "pct_xgot_3y",
+    "pct_assists_3y", "pct_xa_3y", "pct_clearances_3y", "pct_blocks_3y",
+    "pct_interceptions_3y", "pct_tackles_3y", "pct_recoveries_3y",
+]
+if _win_sel == "1Y":
+    display_columns = base_cols + cols_1y
+elif _win_sel == "3Y":
+    display_columns = base_cols + cols_3y
+else:
+    display_columns = base_cols + cols_1y + cols_3y
 
 existing_cols = [c for c in display_columns if c in filtered_df.columns]
 
@@ -836,21 +933,6 @@ styled_df = filtered_df[existing_cols].style\
     .apply(soft_green_gradient, subset=[c for c in ['scoring_potential', 'creative_potential', 'nxP_90', 'pct_goals_1y', 'pct_xg_1y', 'pct_xgot_1y', 'pct_assists_1y', 'pct_xa_1y', 'pct_goals_3y', 'pct_xg_3y', 'pct_xgot_3y', 'pct_assists_3y', 'pct_xa_3y'] if c in existing_cols])\
     .apply(soft_blue_gradient, subset=[c for c in ['defensive_potential', 'pct_clearances_1y', 'pct_blocks_1y', 'pct_interceptions_1y', 'pct_tackles_1y', 'pct_recoveries_1y', 'pct_clearances_3y', 'pct_blocks_3y', 'pct_interceptions_3y', 'pct_tackles_3y', 'pct_recoveries_3y'] if c in existing_cols])
 
-_upd_html = f'<div class="fpl-upd-meta">Updated: <b>{_updated_str}</b></div>' if _updated_str else ""
-st.markdown(
-    f"""
-    <div class="fpl-unified-nav">
-      <div class="fpl-nav-left">
-        <span class="fpl-pl-emblem" style="-webkit-mask-image:url('{PL_ICON_URI}');mask-image:url('{PL_ICON_URI}');"></span>
-        <span class="fpl-nav-title">FPL Players Form</span>
-        <span class="fpl-nav-pill tabular">{len(filtered_df)} players</span>
-      </div>
-      {_upd_html}
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
-
 base_widths = {}
 for col in existing_cols:
     if not filtered_df.empty and col in filtered_df.columns:
@@ -868,45 +950,45 @@ for col in existing_cols:
 
 inv_weights = {col: 1.0 / (w ** 0.5) for col, w in base_widths.items()}
 sum_inv_weights = sum(inv_weights.values())
-TOTAL_PADDING_BUDGET = 650
+TOTAL_PADDING_BUDGET = 420 if _win_sel in ("1Y", "3Y") else 650
 
 smart_column_config = {}
 format_map = {
-    "full_name":              ("TextColumn",   None,      "Player"),
-    "Age":                    ("NumberColumn", "%d",       "Age"),
-    "element_type":           ("TextColumn",   None,      "Pos"),
-    "Play Pos":               ("TextColumn",   None,      "Pl Pos"),
-    "team_short_name":        ("TextColumn",   None,      "Team"),
-    "now_cost":               ("NumberColumn", "%.1f",    "Price"),
-    "selected_by_percent":    ("NumberColumn", "%.1f%%",  "Sel %"),
-    "scoring_potential":      ("NumberColumn", "%.1f",    "SP"),
-    "creative_potential":     ("NumberColumn", "%.1f",    "CP"),
-    "defensive_potential":    ("NumberColumn", "%.1f",    "DCP"),
-    "nxP_90":                 ("NumberColumn", "%.2f",    "nxP/90"),
-    "min_played_1y":          ("NumberColumn", "%d",       "Mins 1y"),
-    "pct_mins_avail_1y":      ("NumberColumn", "%.1f%%",  "Avail 1y"),
-    "pct_goals_1y":           ("NumberColumn", "%.1f%%",  "G 1y"),
-    "pct_xg_1y":              ("NumberColumn", "%.1f%%",  "xG 1y"),
-    "pct_xgot_1y":            ("NumberColumn", "%.1f%%",  "xGOT 1y"),
-    "pct_assists_1y":         ("NumberColumn", "%.1f%%",  "A 1y"),
-    "pct_xa_1y":              ("NumberColumn", "%.1f%%",  "xA 1y"),
-    "pct_clearances_1y":      ("NumberColumn", "%.1f%%",  "Clr 1y"),
-    "pct_blocks_1y":          ("NumberColumn", "%.1f%%",  "Blk 1y"),
-    "pct_interceptions_1y":   ("NumberColumn", "%.1f%%",  "Int 1y"),
-    "pct_tackles_1y":         ("NumberColumn", "%.1f%%",  "Tck 1y"),
-    "pct_recoveries_1y":      ("NumberColumn", "%.1f%%",  "Rec 1y"),
-    "min_played_3y":          ("NumberColumn", "%d",       "Mins 3y"),
-    "pct_mins_avail_3y":      ("NumberColumn", "%.1f%%",  "Avail 3y"),
-    "pct_goals_3y":           ("NumberColumn", "%.1f%%",  "G 3y"),
-    "pct_xg_3y":              ("NumberColumn", "%.1f%%",  "xG 3y"),
-    "pct_xgot_3y":            ("NumberColumn", "%.1f%%",  "xGOT 3y"),
-    "pct_assists_3y":         ("NumberColumn", "%.1f%%",  "A 3y"),
-    "pct_xa_3y":              ("NumberColumn", "%.1f%%",  "xA 3y"),
-    "pct_clearances_3y":      ("NumberColumn", "%.1f%%",  "Clr 3y"),
-    "pct_blocks_3y":          ("NumberColumn", "%.1f%%",  "Blk 3y"),
-    "pct_interceptions_3y":   ("NumberColumn", "%.1f%%",  "Int 3y"),
-    "pct_tackles_3y":         ("NumberColumn", "%.1f%%",  "Tck 3y"),
-    "pct_recoveries_3y":      ("NumberColumn", "%.1f%%",  "Rec 3y"),
+    "full_name":              ("TextColumn",   None,        "Player",   "left",   "Player full name"),
+    "Age":                    ("NumberColumn", "%d",        "Age",      "right",  "Player age"),
+    "element_type":           ("TextColumn",   None,        "Pos",      "center", "FPL position (GK / DEF / MID / FWD)"),
+    "Play Pos":               ("TextColumn",   None,        "Pl Pos",   "left",   "Primary tactical playing position"),
+    "team_short_name":        ("TextColumn",   None,        "Team",     "center", "Premier League club"),
+    "now_cost":               ("NumberColumn", "£%.1fm",    "Price",    "right",  "Current FPL price (£m)"),
+    "selected_by_percent":    ("NumberColumn", "%.1f%%",    "Sel %",    "right",  "Overall FPL ownership (%)"),
+    "scoring_potential":      ("NumberColumn", "%.1f",      "SP",       "right",  "Weighted 1y/3y scoring potential index (higher = stronger goal threat)"),
+    "creative_potential":     ("NumberColumn", "%.1f",      "CP",       "right",  "Weighted 1y/3y creative potential index (higher = stronger assist threat)"),
+    "defensive_potential":    ("NumberColumn", "%.1f",      "DCP",      "right",  "Probability (%) of reaching FPL defensive contribution bonus threshold"),
+    "nxP_90":                 ("NumberColumn", "%.2f",      "nxP/90",   "right",  "Non-penalty expected FPL points per 90 mins (can be negative when card/conceded penalties exceed returns)"),
+    "min_played_1y":          ("NumberColumn", "localized", "Mins 1y",  "right",  "League minutes played over the last 1 year"),
+    "pct_mins_avail_1y":      ("NumberColumn", "%.1f%%",    "Avail 1y", "right",  "% of available club league minutes played over last 1y"),
+    "pct_goals_1y":           ("NumberColumn", "%.1f%%",    "G 1y",     "right",  "Player's % share of team's total goals over last 1y (not a percentile rank)"),
+    "pct_xg_1y":              ("NumberColumn", "%.1f%%",    "xG 1y",    "right",  "Player's % share of team's total xG over last 1y (not a percentile rank)"),
+    "pct_xgot_1y":            ("NumberColumn", "%.1f%%",    "xGOT 1y",  "right",  "Player's % share of team's total xGOT over last 1y (not a percentile rank)"),
+    "pct_assists_1y":         ("NumberColumn", "%.1f%%",    "A 1y",     "right",  "Player's % share of team's total assists over last 1y (not a percentile rank)"),
+    "pct_xa_1y":              ("NumberColumn", "%.1f%%",    "xA 1y",    "right",  "Player's % share of team's total xA over last 1y (not a percentile rank)"),
+    "pct_clearances_1y":      ("NumberColumn", "%.1f%%",    "Clr 1y",   "right",  "Player's % share of team's total clearances over last 1y (not a percentile rank)"),
+    "pct_blocks_1y":          ("NumberColumn", "%.1f%%",    "Blk 1y",   "right",  "Player's % share of team's total blocks over last 1y (not a percentile rank)"),
+    "pct_interceptions_1y":   ("NumberColumn", "%.1f%%",    "Int 1y",   "right",  "Player's % share of team's total interceptions over last 1y (not a percentile rank)"),
+    "pct_tackles_1y":         ("NumberColumn", "%.1f%%",    "Tck 1y",   "right",  "Player's % share of team's total tackles over last 1y (not a percentile rank)"),
+    "pct_recoveries_1y":      ("NumberColumn", "%.1f%%",    "Rec 1y",   "right",  "Player's % share of team's total recoveries over last 1y (not a percentile rank)"),
+    "min_played_3y":          ("NumberColumn", "localized", "Mins 3y",  "right",  "League minutes played over the last 3 years"),
+    "pct_mins_avail_3y":      ("NumberColumn", "%.1f%%",    "Avail 3y", "right",  "% of available club league minutes played over last 3y"),
+    "pct_goals_3y":           ("NumberColumn", "%.1f%%",    "G 3y",     "right",  "Player's % share of team's total goals over last 3y (not a percentile rank)"),
+    "pct_xg_3y":              ("NumberColumn", "%.1f%%",    "xG 3y",    "right",  "Player's % share of team's total xG over last 3y (not a percentile rank)"),
+    "pct_xgot_3y":            ("NumberColumn", "%.1f%%",    "xGOT 3y",  "right",  "Player's % share of team's total xGOT over last 3y (not a percentile rank)"),
+    "pct_assists_3y":         ("NumberColumn", "%.1f%%",    "A 3y",     "right",  "Player's % share of team's total assists over last 3y (not a percentile rank)"),
+    "pct_xa_3y":              ("NumberColumn", "%.1f%%",    "xA 3y",    "right",  "Player's % share of team's total xA over last 3y (not a percentile rank)"),
+    "pct_clearances_3y":      ("NumberColumn", "%.1f%%",    "Clr 3y",   "right",  "Player's % share of team's total clearances over last 3y (not a percentile rank)"),
+    "pct_blocks_3y":          ("NumberColumn", "%.1f%%",    "Blk 3y",   "right",  "Player's % share of team's total blocks over last 3y (not a percentile rank)"),
+    "pct_interceptions_3y":   ("NumberColumn", "%.1f%%",    "Int 3y",   "right",  "Player's % share of team's total interceptions over last 3y (not a percentile rank)"),
+    "pct_tackles_3y":         ("NumberColumn", "%.1f%%",    "Tck 3y",   "right",  "Player's % share of team's total tackles over last 3y (not a percentile rank)"),
+    "pct_recoveries_3y":      ("NumberColumn", "%.1f%%",    "Rec 3y",   "right",  "Player's % share of team's total recoveries over last 3y (not a percentile rank)"),
 }
 
 for col in existing_cols:
@@ -917,15 +999,19 @@ for col in existing_cols:
     if col == "full_name":
         calc_w = max(calc_w, 140)
     else:
-        calc_w = max(calc_w, 48)
+        calc_w = max(calc_w, 52)
 
-    col_type, col_fmt, col_label = format_map.get(col, ("Column", None, col))
+    col_type, col_fmt, col_label, col_align, col_help = format_map.get(col, ("Column", None, col, "left", ""))
 
     kwargs = {"label": col_label, "width": calc_w}
     if col == "full_name":
         kwargs["pinned"] = True
     if col_fmt:
         kwargs["format"] = col_fmt
+    if col_help:
+        kwargs["help"] = col_help
+    if col_type in ("NumberColumn", "TextColumn") and col_align:
+        kwargs["alignment"] = col_align
 
     if col_type == "NumberColumn":
         smart_column_config[col] = st.column_config.NumberColumn(**kwargs)

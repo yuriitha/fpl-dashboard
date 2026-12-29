@@ -3278,10 +3278,11 @@ HTML_TEMPLATE = r"""<!doctype html>
 
       const shown = filtered.slice(0, ui.limit);
       const colSpan = effectiveMode === "eo" ? 8 : 7;
-      const thSort = (col, lbl, cls = "") => {
+      const thSort = (col, lbl, cls = "", tip = "") => {
         const act = ui.sortCol === col;
         const arr = act ? (ui.sortAsc ? " ▲" : " ▼") : "";
-        return `<th class="sortable ${cls}" data-sort="${col}">${lbl}${arr}</th>`;
+        const titleAttr = tip ? ` title="${esc(tip)}"` : "";
+        return `<th class="sortable ${cls}" data-sort="${col}"${titleAttr}>${lbl}${arr}</th>`;
       };
 
       let rowsHtml = "";
@@ -3403,13 +3404,13 @@ HTML_TEMPLATE = r"""<!doctype html>
               <thead>
                 <tr>
                   ${thSort("name", "Player")}
-                  ${thSort("my", effectiveMode === "eo" ? 'My<span class="hide-sm"> EO</span>' : 'My<span class="hide-sm"> Team</span>', "ctr")}
-                  ${thSort("bench", meta.short + (effectiveMode === "eo" ? " EO%" : " %"), "ctr")}
-                  ${thSort("diff", 'Diff<span class="hide-sm"> (Δ)</span>', "ctr")}
-                  ${thSort("t10k", effectiveMode === "eo" && HAS_GLOBAL_EO ? "10k EO" : "Top 10k", "num hide-sm")}
-                  ${thSort("t100k", effectiveMode === "eo" && HAS_GLOBAL_EO ? "100k EO" : "Top 100k", "num hide-md")}
-                  ${thSort("gw_pts", POINTS_GW ? `GW${POINTS_GW} Pts` : "GW Pts", "num")}
-                  ${effectiveMode === "eo" ? thSort("eo_pts", 'EO<span class="hide-sm"> Pts</span>', "num") : ""}
+                  ${thSort("my", effectiveMode === "eo" ? 'My<span class="hide-sm"> EO</span>' : 'My<span class="hide-sm"> Team</span>', "ctr", effectiveMode === "eo" ? "Your Effective Ownership (1 = XI, 2 = Captain, 3 = TC, 0 = not starting)" : "Whether the player is in your squad")}
+                  ${thSort("bench", meta.short + (effectiveMode === "eo" ? " EO%" : " %"), "ctr", effectiveMode === "eo" ? "Benchmark Effective Ownership (Own% + Captain%)" : "Benchmark ownership (%)")}
+                  ${thSort("diff", 'Diff<span class="hide-sm"> (Δ)</span>', "ctr", "Your exposure minus benchmark exposure (Δ)")}
+                  ${thSort("t10k", effectiveMode === "eo" && HAS_GLOBAL_EO ? "10k EO" : "Top 10k", "num hide-sm", effectiveMode === "eo" && HAS_GLOBAL_EO ? "Top 10k Effective Ownership (Own% + Captain%)" : "Top 10k ownership (%)")}
+                  ${thSort("t100k", effectiveMode === "eo" && HAS_GLOBAL_EO ? "100k EO" : "Top 100k", "num hide-md", effectiveMode === "eo" && HAS_GLOBAL_EO ? "Top 100k Effective Ownership (Own% + Captain%)" : "Top 100k ownership (%)")}
+                  ${thSort("gw_pts", POINTS_GW ? `GW${POINTS_GW} Pts` : "GW Pts", "num", "Player FPL points in this gameweek")}
+                  ${effectiveMode === "eo" ? thSort("eo_pts", 'EO<span class="hide-sm"> Pts</span>', "num", "Rank impact: (My EO − Benchmark EO) × GW Pts") : ""}
                 </tr>
               </thead>
               <tbody>${rowsHtml}</tbody>
@@ -3515,10 +3516,11 @@ HTML_TEMPLATE = r"""<!doctype html>
         return ui.clubSortAsc ? (va - vb) : (vb - va);
       });
 
-      const cth = (col, lbl, cls = "") => {
+      const cth = (col, lbl, cls = "", tip = "") => {
         const act = ui.clubSortCol === col;
         const arr = act ? (ui.clubSortAsc ? " ▲" : " ▼") : "";
-        return `<th class="sortable ${cls}" data-csort="${col}">${lbl}${arr}</th>`;
+        const titleAttr = tip ? ` title="${esc(tip)}"` : "";
+        return `<th class="sortable ${cls}" data-csort="${col}"${titleAttr}>${lbl}${arr}</th>`;
       };
       const fmtYou = v => hasTeam ? (effectiveMode === "eo" ? v.toFixed(2) : String(Math.round(v))) : "—";
 
@@ -3700,15 +3702,15 @@ HTML_TEMPLATE = r"""<!doctype html>
                 </tr>
                 <tr>
                   ${cth("name", "Team")}
-                  ${cth("you_tot", "You", "ctr grp-sep")}
-                  ${cth("bench_tot", meta.short, "ctr")}
-                  ${cth("tot_delta", "Δ", "ctr")}
-                  ${cth("you_atk", "You", "ctr grp-sep")}
-                  ${cth("bench_atk", meta.short, "ctr")}
-                  ${cth("atk_delta", "Δ", "ctr")}
-                  ${cth("you_def", "You", "ctr grp-sep")}
-                  ${cth("bench_def", meta.short, "ctr")}
-                  ${cth("def_delta", "Δ", "ctr")}
+                  ${cth("you_tot", "You", "ctr grp-sep", "Your total exposure to this club")}
+                  ${cth("bench_tot", meta.short, "ctr", "Benchmark total exposure to this club")}
+                  ${cth("tot_delta", "Δ", "ctr", "Delta: You − Benchmark (total)")}
+                  ${cth("you_atk", "You", "ctr grp-sep", "Your attacking exposure (MID + FWD)")}
+                  ${cth("bench_atk", meta.short, "ctr", "Benchmark attacking exposure (MID + FWD)")}
+                  ${cth("atk_delta", "Δ", "ctr", "Delta: You − Benchmark (attack)")}
+                  ${cth("you_def", "You", "ctr grp-sep", "Your defensive exposure (DEF + GK)")}
+                  ${cth("bench_def", meta.short, "ctr", "Benchmark defensive exposure (DEF + GK)")}
+                  ${cth("def_delta", "Δ", "ctr", "Delta: You − Benchmark (defense)")}
                 </tr>
               </thead>
               <tbody>${deskRowsHtml}</tbody>
@@ -4196,10 +4198,11 @@ HTML_TEMPLATE = r"""<!doctype html>
         return ui.fixSortAsc ? (va - vb) : (vb - va);
       });
 
-      const fth = (col, lbl, cls = "") => {
+      const fth = (col, lbl, cls = "", tip = "") => {
         const act = ui.fixSortCol === col;
         const arr = act ? (ui.fixSortAsc ? " ▲" : " ▼") : "";
-        return `<th class="sortable ${cls}" data-fsort="${col}">${lbl}${arr}</th>`;
+        const titleAttr = tip ? ` title="${esc(tip)}"` : "";
+        return `<th class="sortable ${cls}" data-fsort="${col}"${titleAttr}>${lbl}${arr}</th>`;
       };
       const fmtYouVal = v => hasTeam ? (ctx.effectiveMode === "eo" ? v.toFixed(2) : String(Math.round(v))) : "—";
 
@@ -4262,10 +4265,10 @@ HTML_TEMPLATE = r"""<!doctype html>
                 <thead>
                   <tr>
                     ${fth("name", "Club")}
-                    ${fth("cal", unitLbl, "ctr")}
-                    ${fth("you", "You", "ctr")}
-                    ${fth("bench", meta.short, "ctr")}
-                    ${fth("delta", "Δ", "ctr")}
+                    ${fth("cal", unitLbl, "ctr", "Calendar fixture strength metric for selected GW window")}
+                    ${fth("you", "You", "ctr", "Your exposure to this club")}
+                    ${fth("bench", meta.short, "ctr", "Benchmark exposure to this club")}
+                    ${fth("delta", "Δ", "ctr", "Delta: You − Benchmark")}
                   </tr>
                 </thead>
                 <tbody>${tblBodyHtml}</tbody>
@@ -4958,10 +4961,11 @@ HTML_TEMPLATE = r"""<!doctype html>
         return diff !== 0 ? diff : (b.bp - a.bp);
       });
 
-      const hth = (col, lbl, cls = "") => {
+      const hth = (col, lbl, cls = "", tip = "") => {
         const act = ui.h2hSortCol === col;
         const arr = act ? (ui.h2hSortAsc ? " ▲" : " ▼") : "";
-        return `<th class="sortable ${cls}" data-h2h-sort="${col}">${lbl}${arr}</th>`;
+        const titleAttr = tip ? ` title="${esc(tip)}"` : "";
+        return `<th class="sortable ${cls}" data-h2h-sort="${col}"${titleAttr}>${lbl}${arr}</th>`;
       };
 
       const buildH2HRowsHtml = list => list.length ? list.map(r => {
@@ -5210,10 +5214,11 @@ HTML_TEMPLATE = r"""<!doctype html>
         return ui.h2hClubSortAsc ? (va - vb) : (vb - va);
       });
 
-      const hcth = (col, lbl, cls = "") => {
+      const hcth = (col, lbl, cls = "", tip = "") => {
         const act = ui.h2hClubSortCol === col;
         const arr = act ? (ui.h2hClubSortAsc ? " ▲" : " ▼") : "";
-        return `<th class="sortable ${cls}" data-h2h-csort="${col}">${lbl}${arr}</th>`;
+        const titleAttr = tip ? ` title="${esc(tip)}"` : "";
+        return `<th class="sortable ${cls}" data-h2h-csort="${col}"${titleAttr}>${lbl}${arr}</th>`;
       };
       const fmtUnit = v => (effectiveMode === "eo" ? v.toFixed(2) : String(Math.round(v)));
       const mobClubAtk = (ui.h2hClubMobGrp !== "def");

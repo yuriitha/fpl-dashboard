@@ -1812,7 +1812,7 @@ HTML_TEMPLATE = r"""<!doctype html>
               <span class="c-muted">xGI/90 × Team xG</span>
             </div>
             <table class="mini-tbl">
-              <thead><tr><th class="l">Player</th><th>Fixture</th><th>Tm xG</th><th>xGI/90</th><th>100K%</th></tr></thead>
+              <thead><tr><th class="l">Player</th><th title="Next gameweek fixture">Fixture</th><th title="Team projected expected goals">Tm xG</th><th title="Non-penalty expected goal involvements per 90 mins">xGI/90</th><th title="Effective ownership among Top 100k managers">100K%</th></tr></thead>
               <tbody>${capHtml}</tbody>
             </table>
           </section>
@@ -1823,7 +1823,7 @@ HTML_TEMPLATE = r"""<!doctype html>
               <span class="c-muted">6-GW xG + Form</span>
             </div>
             <table class="mini-tbl">
-              <thead><tr><th class="l">Player</th><th>xGI/90</th><th>6GW xG</th><th>Form</th><th>100K%</th></tr></thead>
+              <thead><tr><th class="l">Player</th><th title="Non-penalty expected goal involvements per 90 mins">xGI/90</th><th title="Projected team xG sum over next 6 gameweeks">6GW xG</th><th title="Recent FPL points form">Form</th><th title="Effective ownership among Top 100k managers">100K%</th></tr></thead>
               <tbody>${diffHtml}</tbody>
             </table>
           </section>
@@ -1839,7 +1839,7 @@ HTML_TEMPLATE = r"""<!doctype html>
               </div>
             </div>
             <table class="mini-tbl">
-              <thead><tr><th class="l">Player</th><th class="ctr">Progress</th><th class="ctr hide-sm">Per Hr</th><th class="ctr">Forecast</th></tr></thead>
+              <thead><tr><th class="l">Player</th><th class="ctr" title="Current progress toward next ±£0.1m price threshold (±100%)">Progress</th><th class="ctr hide-sm" title="Estimated hourly progress velocity">Per Hr</th><th class="ctr" title="Projected progress at tonight's price change run">Forecast</th></tr></thead>
               <tbody>${priceHtml}</tbody>
             </table>
           </section>
@@ -1853,7 +1853,7 @@ HTML_TEMPLATE = r"""<!doctype html>
               </div>
             </div>
             <table class="mini-tbl">
-              <thead><tr><th class="l">Player</th><th class="hide-sm">In 24h</th><th class="hide-sm">Out 24h</th><th>Net 24h</th><th>100K%</th></tr></thead>
+              <thead><tr><th class="l">Player</th><th class="hide-sm" title="Transfers in over the last 24 hours">In 24h</th><th class="hide-sm" title="Transfers out over the last 24 hours">Out 24h</th><th title="Net transfers (In − Out) over last 24h">Net 24h</th><th title="Ownership among Top 100k managers">100K%</th></tr></thead>
               <tbody>${txHtml}</tbody>
             </table>
           </section>
@@ -1877,7 +1877,7 @@ HTML_TEMPLATE = r"""<!doctype html>
               </div>
             </div>
             <table class="mini-tbl runs-tbl">
-              <thead><tr><th class="l">Club</th><th class="ctr">${ui.attRunMode === "fdr" ? "Att FDR" : "xG/GW"}</th><th class="ctr hide-sm">${ui.attRunMode === "fdr" ? "xG/GW" : "6-GW xG"}</th><th class="l">Next 6 Opponents</th></tr></thead>
+              <thead><tr><th class="l">Club</th><th class="ctr" title="${ui.attRunMode === "fdr" ? "Opponent-relative attacking fixture difficulty (>1.00 easier)" : "Average projected team xG per gameweek"}">${ui.attRunMode === "fdr" ? "Att FDR" : "xG/GW"}</th><th class="ctr hide-sm" title="${ui.attRunMode === "fdr" ? "Average projected team xG per gameweek" : "Total projected team xG over next 6 gameweeks"}">${ui.attRunMode === "fdr" ? "xG/GW" : "6-GW xG"}</th><th class="l">Next 6 Opponents</th></tr></thead>
               <tbody>${renderRuns(true)}</tbody>
             </table>
           </section>
@@ -1891,7 +1891,7 @@ HTML_TEMPLATE = r"""<!doctype html>
               </div>
             </div>
             <table class="mini-tbl runs-tbl">
-              <thead><tr><th class="l">Club</th><th class="ctr">${ui.defRunMode === "fdr" ? "Def FDR" : "CS%"}</th><th class="ctr hide-sm">${ui.defRunMode === "fdr" ? "CS%" : "6-GW xCS"}</th><th class="l">Next 6 Opponents</th></tr></thead>
+              <thead><tr><th class="l">Club</th><th class="ctr" title="${ui.defRunMode === "fdr" ? "Opponent-relative defensive fixture difficulty (>1.00 easier)" : "Average clean sheet probability per gameweek"}">${ui.defRunMode === "fdr" ? "Def FDR" : "CS%"}</th><th class="ctr hide-sm" title="${ui.defRunMode === "fdr" ? "Average clean sheet probability per gameweek" : "Expected clean sheets summed over next 6 gameweeks"}">${ui.defRunMode === "fdr" ? "CS%" : "6-GW xCS"}</th><th class="l">Next 6 Opponents</th></tr></thead>
               <tbody>${renderRuns(false)}</tbody>
             </table>
           </section>
