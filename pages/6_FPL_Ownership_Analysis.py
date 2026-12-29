@@ -68,14 +68,14 @@ def _inject_page_chrome_css() -> None:
         """
     <style>
         :root {
-            --tr-card: #ffffff;
-            --tr-card-2: #f8fafc;
-            --tr-border: rgba(15, 23, 42, 0.11);
-            --tr-text: #0f172a;
-            --tr-muted: #64748b;
-            --tr-primary: #0284c7;
+            --tr-card: var(--background-color, #ffffff);
+            --tr-card-2: var(--secondary-background-color, #f8fafc);
+            --tr-border: color-mix(in srgb, var(--text-color, #0f172a) 15%, transparent);
+            --tr-text: var(--text-color, #0f172a);
+            --tr-muted: color-mix(in srgb, var(--text-color, #0f172a) 62%, transparent);
+            --tr-primary: #0369a1;
             --tr-primary-fg: #ffffff;
-            --tr-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+            --tr-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
         }
         html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
             overscroll-behavior: none !important;
@@ -467,6 +467,21 @@ def _inject_page_chrome_css() -> None:
             display: flex !important;
             align-items: center !important;
             justify-content: center !important;
+        }
+        @media (max-width: 1024px) {
+            .st-key-oa_tabs_row [data-testid="stHorizontalBlock"] {
+                max-width: 100% !important;
+                overflow-x: auto !important;
+                -webkit-overflow-scrolling: touch !important;
+                scrollbar-width: none !important;
+            }
+            .st-key-oa_tabs_row [data-testid="stHorizontalBlock"]::-webkit-scrollbar {
+                display: none !important;
+            }
+            .st-key-oa_tabs_row button {
+                padding: 0 10px !important;
+                font-size: 11.8px !important;
+            }
         }
         @media (max-width: 640px) {
             .fpl-unified-nav {

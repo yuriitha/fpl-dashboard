@@ -968,6 +968,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .c-red { color: var(--red); }
   .c-muted { color: var(--muted); }
 
+  @media (max-width: 960px) {
+    .toolbar { padding: 8px 10px; gap: 6px; }
+    .tb-row, .filter-row { flex-wrap: wrap; gap: 6px; }
+  }
   @media (max-width: 640px) {
     .hide-sm { display: none !important; }
     .nav-bar { padding: 7px 10px; gap: 6px 8px; min-height: 36px; }

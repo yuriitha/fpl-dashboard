@@ -404,7 +404,7 @@ HTML_TEMPLATE = r"""<!doctype html>
     gap: 6px;
   }
   .chart-body { padding: 6px 10px 8px; position: relative; }
-  .tm-svg { width: 100%; height: auto; display: block; overflow: visible; user-select: none; }
+  .tm-svg { width: 100%; height: auto; display: block; overflow: visible; user-select: none; touch-action: pan-y; }
   .tm-node { cursor: pointer; }
   .tm-tip {
     display: none;
@@ -522,6 +522,10 @@ HTML_TEMPLATE = r"""<!doctype html>
   .c-red { color: var(--red); }
   .c-muted { color: var(--muted); }
 
+  @media (max-width: 960px) {
+    .toolbar { padding: 8px 10px; gap: 6px; }
+    .tb-row, .filter-row { flex-wrap: wrap; gap: 6px; }
+  }
   @media (max-width: 640px) {
     .hide-sm { display: none !important; }
     .nav-bar { padding: 7px 10px; gap: 6px 8px; min-height: 36px; }
@@ -1284,6 +1288,9 @@ HTML_TEMPLATE = r"""<!doctype html>
           g.addEventListener("mouseenter", ev => showTip(Number(g.dataset.ti), ev.clientX, ev.clientY));
           g.addEventListener("mousemove", ev => showTip(Number(g.dataset.ti), ev.clientX, ev.clientY));
           g.addEventListener("mouseleave", hideTip);
+          g.addEventListener("pointerdown", ev => {
+            if (ev.pointerType !== "mouse") showTip(Number(g.dataset.ti), ev.clientX, ev.clientY);
+          }, { passive: true });
           g.addEventListener("click", ev => {
             ev.stopPropagation();
             const ts = g.dataset.ts;

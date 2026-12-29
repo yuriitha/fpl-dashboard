@@ -3011,6 +3011,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .mob-inline { display: none; }
 
   .overview-grid > *, .quad-layout > * { min-width: 0; }
+  .hist-svg, .quad-svg, #hist-svg, #quad-svg { touch-action: pan-y; }
   @media (max-width: 980px) {
     .overview-grid { grid-template-columns: 1fr; }
     .quad-layout { grid-template-columns: 1fr; }
@@ -5693,6 +5694,57 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         render();
       }
     });
+
+    const _handleTouchInspect = (e) => {
+      const t0 = e.touches && e.touches[0];
+      if (!t0) return;
+      const qNode = e.target.closest("#quad-svg [data-qteam]");
+      const tip = document.getElementById("quad-tip");
+      if (qNode && tip) {
+        const t = (window.__QUAD_MAP && window.__QUAD_MAP[qNode.dataset.qteam]) || ALL_TEAM_MAP[qNode.dataset.qteam] || TEAM_MAP[qNode.dataset.qteam];
+        const stage = tip.parentElement;
+        if (t && stage) {
+          tip.innerHTML = `
+            <div class="quad-tip-head">${crestHTML(t.code, 18, 2)}<span>${t.name}</span></div>
+            <div class="quad-tip-grid">
+              <span style="color:var(--muted);">Attack</span><b>${t.att.toFixed(2)} <span style="color:var(--primary)">#${t.att_rank}</span></b>
+              <span style="color:var(--muted);">Defence</span><b>${t.def.toFixed(2)} <span style="color:var(--primary)">#${t.def_rank}</span></b>
+              <span style="color:var(--muted);">Overall</span><b>${t.overall >= 0 ? "+" : ""}${t.overall.toFixed(2)} <span style="color:var(--primary)">#${t.ovr_rank}</span></b>
+            </div>
+          `;
+          tip.style.display = "block";
+          const sr = stage.getBoundingClientRect();
+          let lx = t0.clientX - sr.left + 12;
+          let ly = t0.clientY - sr.top - 18;
+          if (lx + tip.offsetWidth + 8 > sr.width) lx = Math.max(8, sr.width - tip.offsetWidth - 8);
+          if (ly + tip.offsetHeight + 8 > sr.height) ly = Math.max(8, sr.height - tip.offsetHeight - 8);
+          if (ly < 8) ly = 8;
+          tip.style.left = `${lx}px`;
+          tip.style.top = `${ly}px`;
+        }
+        return;
+      } else if (tip && !e.target.closest("#quad-svg")) {
+        tip.style.display = "none";
+      }
+      const svg = e.target.closest("#hist-svg");
+      const meta = window.__HIST_META;
+      if (!svg || !meta || !meta.datesTs || meta.datesTs.length <= 1) return;
+      const rect = svg.getBoundingClientRect();
+      const svgX = ((t0.clientX - rect.left) / rect.width) * meta.W;
+      const frac = Math.max(0, Math.min(1, (svgX - meta.PL) / (meta.W - meta.PL - meta.PR)));
+      const targetTs = meta.minTs + frac * (meta.maxTs - meta.minTs);
+      let bestIdx = 0, bestDiff = Infinity;
+      for (let i = 0; i < meta.datesTs.length; i++) {
+        const d = Math.abs(meta.datesTs[i] - targetTs);
+        if (d < bestDiff) { bestDiff = d; bestIdx = i; }
+      }
+      if (bestIdx !== state.histHoverIdx) {
+        state.histHoverIdx = bestIdx;
+        render();
+      }
+    };
+    document.addEventListener("touchstart", _handleTouchInspect, { passive: true });
+    document.addEventListener("touchmove", _handleTouchInspect, { passive: true });
 
     let lastIsMob = window.innerWidth <= 640;
     window.addEventListener("resize", () => {

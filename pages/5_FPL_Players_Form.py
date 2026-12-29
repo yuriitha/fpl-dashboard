@@ -42,22 +42,12 @@ def load_fpl_updated_ts() -> tuple[str, str]:
 st.markdown("""
     <style>
         :root {
-            --tr-card: #ffffff;
-            --tr-card-2: #f8fafc;
-            --tr-border: rgba(15, 23, 42, 0.11);
-            --tr-text: #0f172a;
-            --tr-muted: #64748b;
-            --tr-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
-        }
-        @media (prefers-color-scheme: dark) {
-            :root {
-                --tr-card: #161b26;
-                --tr-card-2: #1e2536;
-                --tr-border: rgba(255, 255, 255, 0.11);
-                --tr-text: #f1f5f9;
-                --tr-muted: #94a3b8;
-                --tr-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
-            }
+            --tr-card: var(--background-color, #ffffff);
+            --tr-card-2: var(--secondary-background-color, #f8fafc);
+            --tr-border: color-mix(in srgb, var(--text-color, #0f172a) 15%, transparent);
+            --tr-text: var(--text-color, #0f172a);
+            --tr-muted: color-mix(in srgb, var(--text-color, #0f172a) 62%, transparent);
+            --tr-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
         }
         html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"], [data-testid="stDataFrame"] {
             overscroll-behavior: none !important;
@@ -95,7 +85,7 @@ st.markdown("""
             }
         }
         .fpl-unified-nav {
-            max-width: 1560px;
+            max-width: 100%;
             margin: 0 auto 10px auto;
             background: var(--tr-card);
             border: 1px solid var(--tr-border);

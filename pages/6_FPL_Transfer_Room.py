@@ -65,14 +65,14 @@ def _inject_page_chrome_css() -> None:
         """
     <style>
         :root {
-            --tr-card: #ffffff;
-            --tr-card-2: #f8fafc;
-            --tr-border: rgba(15, 23, 42, 0.11);
-            --tr-text: #0f172a;
-            --tr-muted: #64748b;
-            --tr-primary: #0284c7;
+            --tr-card: var(--background-color, #ffffff);
+            --tr-card-2: var(--secondary-background-color, #f8fafc);
+            --tr-border: color-mix(in srgb, var(--text-color, #0f172a) 15%, transparent);
+            --tr-text: var(--text-color, #0f172a);
+            --tr-muted: color-mix(in srgb, var(--text-color, #0f172a) 62%, transparent);
+            --tr-primary: #0369a1;
             --tr-primary-fg: #ffffff;
-            --tr-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+            --tr-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
         }
         html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"] {
             overscroll-behavior: none !important;
@@ -411,6 +411,21 @@ def _inject_page_chrome_css() -> None:
             display: flex !important;
             align-items: center !important;
             justify-content: center !important;
+        }
+        @media (max-width: 1024px) {
+            .st-key-tr_tabs_row [data-testid="stHorizontalBlock"] {
+                max-width: 100% !important;
+                overflow-x: auto !important;
+                -webkit-overflow-scrolling: touch !important;
+                scrollbar-width: none !important;
+            }
+            .st-key-tr_tabs_row [data-testid="stHorizontalBlock"]::-webkit-scrollbar {
+                display: none !important;
+            }
+            .st-key-tr_tabs_row button {
+                padding: 0 10px !important;
+                font-size: 11.8px !important;
+            }
         }
         @media (max-width: 640px) {
             .fpl-unified-nav {
@@ -3146,6 +3161,18 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             sparkTip.style.left = Math.max(6, x) + "px";
             sparkTip.style.top = Math.max(6, y) + "px";
           });
+          el.addEventListener("pointerdown", ev => {
+            const p = PMAP[parseInt(el.dataset.spid, 10)];
+            if (!p) return;
+            const html = buildSparkPopoverHTML(p);
+            if (!html) return;
+            sparkTip.innerHTML = html;
+            sparkTip.style.display = "block";
+            const x = Math.min(window.innerWidth - 220, (ev.clientX || 12) + 10);
+            const y = Math.min(window.innerHeight - 165, (ev.clientY || 12) + 10);
+            sparkTip.style.left = Math.max(6, x) + "px";
+            sparkTip.style.top = Math.max(6, y) + "px";
+          }, { passive: true });
           el.addEventListener("mouseleave", () => { sparkTip.style.display = "none"; });
         });
       }
@@ -3196,6 +3223,34 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             tip.style.left = Math.max(4, left) + "px";
             tip.style.top = Math.max(4, relY - 35) + "px";
           });
+          rect.addEventListener("pointerdown", ev => {
+            const i = parseInt(rect.dataset.i, 10);
+            if (!len || !sList[0].pts[i]) return;
+            const xSvg = padL + (len === 1 ? cw / 2 : (i / (len - 1)) * cw);
+            if (xhair) { xhair.setAttribute("x1", xSvg); xhair.setAttribute("x2", xSvg); xhair.style.display = "block"; }
+            const lbl = fmtAxisLabel(sList[0].pts[i].label);
+            let rows = "";
+            if (sList.length === 1) {
+              const pt = sList[0].pts[i];
+              rows = isFlow
+                ? `<div class="c-green">In/${uLbl}: +${fmtNum(pt.inH)}</div><div class="c-red">Out/${uLbl}: -${fmtNum(pt.outH)}</div><div><b>Net/${uLbl}: ${fmtSignedInt(pt.netH)}</b></div>`
+                : `<div class="c-green">Cum In: +${fmtNum(pt.cumIn)}</div><div class="c-red">Cum Out: -${fmtNum(pt.cumOut)}</div><div class="c-primary"><b>Cum Net: ${fmtSignedInt(pt.cumNet)}</b></div>`;
+            } else {
+              rows = sList.map((s, si) => {
+                const pt = s.pts[i];
+                const v = isFlow ? pt.netH : pt.cumNet;
+                return `<div style="color:${CMP_COLORS[si % CMP_COLORS.length]};font-weight:700;">${esc(s.player.name)}: ${fmtSignedInt(v)}</div>`;
+              }).join("");
+            }
+            tip.innerHTML = `<div style="font-weight:800;margin-bottom:4px;">${lbl}</div>${rows}`;
+            tip.style.display = "block";
+            const box = wrap.getBoundingClientRect();
+            const relX = ev.clientX - box.left;
+            const relY = ev.clientY - box.top;
+            const left = relX > box.width * 0.65 ? relX - 175 : relX + 12;
+            tip.style.left = Math.max(4, left) + "px";
+            tip.style.top = Math.max(4, relY - 35) + "px";
+          }, { passive: true });
         });
         wrap.addEventListener("mouseleave", () => {
           if (tip) tip.style.display = "none";

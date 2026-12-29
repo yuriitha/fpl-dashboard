@@ -433,7 +433,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .tabular { font-variant-numeric: tabular-nums; }
   .app-shell {
     width: 100%;
-    max-width: 100%;
+    max-width: 1560px;
+    margin: 0 auto;
     padding: 2px 2px 14px 2px;
     display: flex;
     flex-direction: column;
@@ -1530,6 +1531,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
   }
   @media (max-width: 420px) {
+    .toolbar-selects { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .toolbar-selects > :last-child { grid-column: 1 / -1; }
     .booster-card { padding: 9px 10px; }
     .booster-metrics { font-size: 10.6px; gap: 3px; }
     .booster-metrics .badge { font-size: 10.3px; padding: 1.5px 5px; gap: 2px; }
