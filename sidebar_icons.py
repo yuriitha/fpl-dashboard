@@ -526,6 +526,66 @@ _FLAG_ICONS = {
         '<path d="M8.8 11.4 Q12.8 13.8 16.8 11.4 Q12.8 15.2 8.8 11.4 Z" fill="#fec50c"/>'
         '</svg>'
     ),
+    # Latvia flag
+    "lva": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="18" fill="#9e3039"/>'
+        '<rect y="7.2" width="24" height="3.6" fill="#ffffff"/>'
+        '</svg>'
+    ),
+    # Albania flag
+    "alb": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="18" fill="#e41e20"/>'
+        '<g fill="#111111">'
+        '<path d="M12 4.2 L13.4 3.4 L14.1 4.4 L13.2 5.4 L13.8 6.8 L16.9 5.3 L16.3 8.0 L17.3 9.2 L14.0 10.6 L14.8 13.1 L13.2 12.1 L12 14.4 L10.8 12.1 L9.2 13.1 L10.0 10.6 L6.7 9.2 L7.7 8.0 L7.1 5.3 L10.2 6.8 L10.8 5.4 L9.9 4.4 L10.6 3.4 Z"/>'
+        '</g>'
+        '</svg>'
+    ),
+    # North Macedonia flag
+    "mkd": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="18" fill="#d20000"/>'
+        '<g fill="#ffe600">'
+        '<polygon points="10.8,0 13.2,0 12,9"/>'
+        '<polygon points="10.8,18 13.2,18 12,9"/>'
+        '<polygon points="0,7.6 0,10.4 12,9"/>'
+        '<polygon points="24,7.6 24,10.4 12,9"/>'
+        '<polygon points="0,0 3.6,0 12,9"/>'
+        '<polygon points="20.4,0 24,0 12,9"/>'
+        '<polygon points="0,18 3.6,18 12,9"/>'
+        '<polygon points="20.4,18 24,18 12,9"/>'
+        '</g>'
+        '<circle cx="12" cy="9" r="3.4" fill="#d20000"/>'
+        '<circle cx="12" cy="9" r="2.6" fill="#ffe600"/>'
+        '</svg>'
+    ),
+    # Lithuania flag
+    "ltu": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="6" y="0" fill="#fdb913"/>'
+        '<rect width="24" height="6" y="6" fill="#006a44"/>'
+        '<rect width="24" height="6" y="12" fill="#c1272d"/>'
+        '</svg>'
+    ),
+    # Moldova flag
+    "mda": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="8" height="18" x="0" fill="#0046ae"/>'
+        '<rect width="8" height="18" x="8" fill="#ffd200"/>'
+        '<rect width="8" height="18" x="16" fill="#cc092f"/>'
+        '<path d="M10.4 6.6 H13.6 V10.1 L12 11.7 L10.4 10.1 Z" fill="#8b5a2b"/>'
+        '<circle cx="12" cy="8.9" r="0.9" fill="#cc092f"/>'
+        '</svg>'
+    ),
+    # Estonia flag
+    "est": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="6" y="0" fill="#0072ce"/>'
+        '<rect width="24" height="6" y="6" fill="#000000"/>'
+        '<rect width="24" height="6" y="12" fill="#ffffff"/>'
+        '</svg>'
+    ),
 }
 
 _PAGE_ICONS = [
@@ -583,6 +643,12 @@ _PAGE_ICONS = [
     ("Kosovo_Superliga", "kos"),
     ("WWIN_Liga_BiH", "bih"),
     ("Kazakhstan_Premier_League", "kaz"),
+    ("Virsliga", "lva"),
+    ("Abissnet_Superiore", "alb"),
+    ("1._MFL", "mkd"),
+    ("Toplyga", "ltu"),
+    ("Moldova_Super_Liga", "mda"),
+    ("Meistriliiga", "est"),
 ]
 
 _PL_FIRST_SELECTORS = (
