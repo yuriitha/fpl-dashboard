@@ -586,6 +586,105 @@ _FLAG_ICONS = {
         '<rect width="24" height="6" y="12" fill="#ffffff"/>'
         '</svg>'
     ),
+    # Georgia flag
+    "geo": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="18" fill="#ffffff"/>'
+        '<rect x="10" width="4" height="18" fill="#ff0000"/>'
+        '<rect y="7" width="24" height="4" fill="#ff0000"/>'
+        '<g fill="#ff0000">'
+        '<rect x="4.3" y="1.7" width="1.4" height="3.6"/><rect x="3.2" y="2.8" width="3.6" height="1.4"/>'
+        '<rect x="18.3" y="1.7" width="1.4" height="3.6"/><rect x="17.2" y="2.8" width="3.6" height="1.4"/>'
+        '<rect x="4.3" y="12.7" width="1.4" height="3.6"/><rect x="3.2" y="13.8" width="3.6" height="1.4"/>'
+        '<rect x="18.3" y="12.7" width="1.4" height="3.6"/><rect x="17.2" y="13.8" width="3.6" height="1.4"/>'
+        '</g></svg>'
+    ),
+    # Northern Ireland flag (Ulster Banner)
+    "nir": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="18" fill="#ffffff"/>'
+        '<rect x="10" width="4" height="18" fill="#d91023"/>'
+        '<rect y="7" width="24" height="4" fill="#d91023"/>'
+        '<polygon points="12,5 13.4,7.8 16.5,7.8 14,9.6 15,12.6 12,10.8 9,12.6 10,9.6 7.5,7.8 10.6,7.8" fill="#ffffff" stroke="#d91023" stroke-width="0.4"/>'
+        '<rect x="11.2" y="7.5" width="1.6" height="3" fill="#d91023"/>'
+        '</svg>'
+    ),
+    # Montenegro flag
+    "mne": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="18" fill="#d4af37"/>'
+        '<rect x="1.3" y="1.3" width="21.4" height="15.4" fill="#c40308"/>'
+        '<path d="M12 5.2 L13.8 6.4 L16 5.8 L14.8 9 L15.6 11.8 L12 13 L8.4 11.8 L9.2 9 L8 5.8 L10.2 6.4 Z" fill="#d4af37"/>'
+        '<rect x="10.7" y="7.8" width="2.6" height="3" fill="#2a6cb8"/>'
+        '</svg>'
+    ),
+    # Wales flag
+    "wal": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="9" y="0" fill="#ffffff"/>'
+        '<rect width="24" height="9" y="9" fill="#00ab39"/>'
+        '<path d="M5.5 11.5 L7.5 6.8 L10.5 7.4 L12.5 5.2 L15 6.8 L18.5 5.8 L17.4 9.5 L18.6 12.2 L15.2 11.4 L13.2 13 L10.2 11.6 L7.6 13.2 Z" fill="#d30731"/>'
+        '</svg>'
+    ),
+    # Malta flag
+    "mlt": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="12" height="18" x="0" fill="#ffffff"/>'
+        '<rect width="12" height="18" x="12" fill="#cf142b"/>'
+        '<path d="M3.2 1.8 H4.8 V3.2 H6.2 V4.8 H4.8 V6.2 H3.2 V4.8 H1.8 V3.2 H3.2 Z" fill="#c0c0c0" stroke="#cf142b" stroke-width="0.45"/>'
+        '</svg>'
+    ),
+    # Faroe Islands flag
+    "fro": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="18" fill="#ffffff"/>'
+        '<rect x="6" width="5" height="18" fill="#005eb8"/>'
+        '<rect y="6.5" width="24" height="5" fill="#005eb8"/>'
+        '<rect x="7.3" width="2.4" height="18" fill="#ed2939"/>'
+        '<rect y="7.8" width="24" height="2.4" fill="#ed2939"/>'
+        '</svg>'
+    ),
+    # Luxembourg flag
+    "lux": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="6" y="0" fill="#ea141d"/>'
+        '<rect width="24" height="6" y="6" fill="#ffffff"/>'
+        '<rect width="24" height="6" y="12" fill="#51adfb"/>'
+        '</svg>'
+    ),
+    # Andorra flag
+    "and": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="8" height="18" x="0" fill="#10069f"/>'
+        '<rect width="8" height="18" x="8" fill="#fedd00"/>'
+        '<rect width="8" height="18" x="16" fill="#d50032"/>'
+        '<path d="M10.2 6.8 H13.8 V10.2 L12 11.8 L10.2 10.2 Z" fill="#d50032" stroke="#8b5a2b" stroke-width="0.6"/>'
+        '<rect x="10.8" y="7.3" width="1.2" height="1.5" fill="#fedd00"/>'
+        '<rect x="12" y="8.8" width="1.2" height="1.4" fill="#fedd00"/>'
+        '</svg>'
+    ),
+    # Gibraltar flag
+    "gib": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="12" y="0" fill="#ffffff"/>'
+        '<rect width="24" height="6" y="12" fill="#da000c"/>'
+        '<rect x="8.2" y="6.8" width="7.6" height="5.2" fill="#da000c"/>'
+        '<rect x="8.2" y="5.2" width="1.8" height="2" fill="#da000c"/>'
+        '<rect x="11.1" y="4.2" width="1.8" height="3" fill="#da000c"/>'
+        '<rect x="14" y="5.2" width="1.8" height="2" fill="#da000c"/>'
+        '<rect x="11.4" y="10.5" width="1.2" height="4.5" fill="#f8d80e"/>'
+        '<circle cx="12" cy="15.3" r="1.1" fill="#f8d80e"/>'
+        '</svg>'
+    ),
+    # San Marino flag
+    "smr": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="9" y="0" fill="#ffffff"/>'
+        '<rect width="24" height="9" y="9" fill="#5eb6e4"/>'
+        '<ellipse cx="12" cy="9" rx="2.4" ry="2.8" fill="#4f9a3f" stroke="#d4af37" stroke-width="0.6"/>'
+        '<rect x="11.1" y="7.8" width="1.8" height="2.2" fill="#ffffff"/>'
+        '</svg>'
+    ),
 }
 
 _PAGE_ICONS = [
@@ -649,6 +748,16 @@ _PAGE_ICONS = [
     ("Toplyga", "ltu"),
     ("Moldova_Super_Liga", "mda"),
     ("Meistriliiga", "est"),
+    ("Erovnuli_Liga", "geo"),
+    ("NIFL_Premiership", "nir"),
+    ("Prva_Crnogorska_Liga", "mne"),
+    ("Cymru_Premier", "wal"),
+    ("Malta_Premier_League", "mlt"),
+    ("Faroe_Islands_Premier_League", "fro"),
+    ("BGL_Ligue", "lux"),
+    ("Andorra_Primera_Divisio", "and"),
+    ("Gibraltar_National_League", "gib"),
+    ("Campionato_Sammarinese", "smr"),
 ]
 
 _PL_FIRST_SELECTORS = (
