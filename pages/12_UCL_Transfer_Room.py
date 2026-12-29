@@ -37,6 +37,9 @@ from fpl_common import (
     get_cookie_val,
     get_user_tz,
     inject_cookie_sync,
+    load_shared_ucl_metadata,
+    load_shared_ucl_players_df,
+    render_data_health_banner,
     shift_iso_labels_to_user_tz,
 )
 LOCAL_STREAMLIT_DIR = "/opt/streamlit"
@@ -569,33 +572,12 @@ def _deadline_iso_kyiv(meta: dict) -> str:
     return ""
 
 
-@st.cache_data(ttl=300, max_entries=2)
 def load_ucl_metadata() -> dict:
-    try:
-        r = api_get(f"{API_BASE}/ucl_metadata", timeout=8)
-        if r.ok:
-            return r.json()
-    except Exception:
-        pass
-    local_p = os.path.join(LOCAL_STREAMLIT_DIR, "ucl_metadata.json")
-    if os.path.exists(local_p):
-        try:
-            with open(local_p, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            pass
-    return {}
+    return load_shared_ucl_metadata()
 
 
-@st.cache_data(ttl=300, max_entries=2)
 def load_ucl_players_df() -> pd.DataFrame:
-    try:
-        return api_read_parquet(f"{API_BASE}/ucl_players")
-    except Exception:
-        local_p = os.path.join(LOCAL_STREAMLIT_DIR, "ucl_players.parquet")
-        if os.path.exists(local_p):
-            return pd.read_parquet(local_p)
-        raise FileNotFoundError("Could not load ucl_players.parquet from API or local disk")
+    return load_shared_ucl_players_df()
 
 
 @st.cache_data(ttl=300, max_entries=2)
@@ -618,8 +600,9 @@ def load_ucl_price_history() -> dict:
 
 @st.cache_data(ttl=180, max_entries=2)
 def load_ucl_transfers_14d_df() -> pd.DataFrame:
+    cols = ["ts", "id", "tin", "tout"]
     try:
-        df = api_read_parquet(f"{API_BASE}/ucl_transfers_history_14d")
+        df = api_read_parquet(f"{API_BASE}/ucl_transfers_history_14d", columns=cols)
         if df is not None:
             return df
     except Exception:
@@ -627,16 +610,17 @@ def load_ucl_transfers_14d_df() -> pd.DataFrame:
     local_p = os.path.join(LOCAL_STREAMLIT_DIR, "ucl_transfers_history_14d.parquet")
     if os.path.exists(local_p):
         try:
-            return pd.read_parquet(local_p)
+            return pd.read_parquet(local_p, columns=cols)
         except Exception:
             pass
-    return pd.DataFrame(columns=["ts", "id", "tin", "tout"])
+    return pd.DataFrame(columns=cols)
 
 
 @st.cache_data(ttl=180, max_entries=2)
 def load_ucl_transfers_fine_df() -> pd.DataFrame:
+    cols = ["ts", "id", "tin", "tout"]
     try:
-        df = api_read_parquet(f"{API_BASE}/ucl_transfers_history_fine")
+        df = api_read_parquet(f"{API_BASE}/ucl_transfers_history_fine", columns=cols)
         if df is not None:
             return df
     except Exception:
@@ -644,10 +628,10 @@ def load_ucl_transfers_fine_df() -> pd.DataFrame:
     local_p = os.path.join(LOCAL_STREAMLIT_DIR, "ucl_transfers_history_fine.parquet")
     if os.path.exists(local_p):
         try:
-            return pd.read_parquet(local_p)
+            return pd.read_parquet(local_p, columns=cols)
         except Exception:
             pass
-    return pd.DataFrame(columns=["ts", "id", "tin", "tout"])
+    return pd.DataFrame(columns=cols)
 
 
 @st.cache_data(ttl=180, max_entries=2)
@@ -3230,8 +3214,8 @@ def _watch_data_updates(rendered_ts: str) -> None:
         and st.session_state.get("_utr_last_refresh_ts") != latest_ts
     ):
         st.session_state["_utr_last_refresh_ts"] = latest_ts
-        load_ucl_metadata.clear()
-        load_ucl_players_df.clear()
+        load_shared_ucl_metadata.clear()
+        load_shared_ucl_players_df.clear()
         load_ucl_price_history.clear()
         load_ucl_transfers_14d_df.clear()
         load_ucl_transfers_fine_df.clear()
@@ -3244,6 +3228,7 @@ def main() -> None:
 
     meta = load_ucl_metadata()
     updated_str = _format_updated_ts(meta.get("scraped_at"))
+    render_data_health_banner(meta.get("scraped_at"), sla_minutes=45, label="UCL data")
 
     qp_tab = st.query_params.get("tab", "prices")
     if qp_tab not in TAB_KEYS:

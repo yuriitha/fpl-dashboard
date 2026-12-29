@@ -38,6 +38,9 @@ from fpl_common import (
     get_cookie_int_str,
     get_user_tz,
     inject_cookie_sync,
+    load_shared_fpl_metadata,
+    load_shared_fpl_players_df,
+    render_data_health_banner,
     shift_iso_labels_to_user_tz,
     PL_FOTMOB_IDS,
     PL_COLOR_OVERRIDES_EXT as PL_COLOR_OVERRIDES,
@@ -516,40 +519,12 @@ def load_team_meta() -> dict[str, dict]:
     return _shared_load_team_meta(extended_colors=True)
 
 
-@st.cache_data(ttl=180, max_entries=2)
 def load_fpl_metadata() -> dict:
-    try:
-        r = api_get(f"{API_BASE}/fpl_metadata", timeout=8)
-        if r.ok:
-            return r.json()
-    except Exception:
-        pass
-    local_p = os.path.join(LOCAL_STREAMLIT_DIR, "fpl_metadata.json")
-    if os.path.exists(local_p):
-        try:
-            with open(local_p, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            pass
-    return {}
+    return load_shared_fpl_metadata()
 
 
-@st.cache_data(ttl=180, max_entries=2)
 def load_players_df() -> pd.DataFrame:
-    try:
-        df = api_read_parquet(f"{API_BASE}/fpl_players")
-    except Exception:
-        local_paths = [
-            os.path.join(_ROOT_DIR, "streamlit", "fpl_players.parquet"),
-            os.path.join(LOCAL_STREAMLIT_DIR, "fpl_players.parquet"),
-        ]
-        df = None
-        for lp in local_paths:
-            if os.path.exists(lp):
-                df = pd.read_parquet(lp)
-                break
-        if df is None:
-            raise FileNotFoundError("Could not load fpl_players.parquet from API or local disk")
+    df = load_shared_fpl_players_df().copy()
 
     needs_ownership = (
         "top_10k" not in df.columns
@@ -575,8 +550,9 @@ def load_players_df() -> pd.DataFrame:
 
 @st.cache_data(ttl=180, max_entries=2)
 def load_transfers_history_df() -> pd.DataFrame:
+    cols = ["ts", "id", "tin", "tout"]
     try:
-        df = api_read_parquet(f"{API_BASE}/fpl_transfers_history")
+        df = api_read_parquet(f"{API_BASE}/fpl_transfers_history", columns=cols)
         if df is not None:
             return df
     except Exception:
@@ -584,16 +560,33 @@ def load_transfers_history_df() -> pd.DataFrame:
     local_p = os.path.join(LOCAL_STREAMLIT_DIR, "fpl_transfers_history_14d.parquet")
     if os.path.exists(local_p):
         try:
-            return pd.read_parquet(local_p)
+            return pd.read_parquet(local_p, columns=cols)
         except Exception:
             pass
-    return pd.DataFrame(columns=["ts", "id", "tin", "tout", "cost", "pcp"])
+    return pd.DataFrame(columns=cols)
+
+
+@st.cache_data(ttl=180, max_entries=2)
+def load_transfers_spark_df() -> pd.DataFrame:
+    cols = ["ts", "id", "pcp", "cost"]
+    try:
+        df = api_read_parquet(f"{API_BASE}/fpl_transfers_history_fine?hours=26&spark_only=true", columns=cols)
+        if df is not None:
+            return df
+    except Exception:
+        pass
+    full = load_transfers_fine_df()
+    if not full.empty:
+        keep = [c for c in cols if c in full.columns]
+        return full[keep].copy()
+    return pd.DataFrame(columns=cols)
 
 
 @st.cache_data(ttl=180, max_entries=2)
 def load_transfers_fine_df() -> pd.DataFrame:
+    cols = ["ts", "id", "tin", "tout", "cost", "pcp"]
     try:
-        df = api_read_parquet(f"{API_BASE}/fpl_transfers_history_fine")
+        df = api_read_parquet(f"{API_BASE}/fpl_transfers_history_fine", columns=cols)
         if df is not None:
             return df
     except Exception:
@@ -604,7 +597,7 @@ def load_transfers_fine_df() -> pd.DataFrame:
             return pd.read_parquet(local_p)
         except Exception:
             pass
-    return pd.DataFrame(columns=["ts", "id", "tin", "tout", "cost", "pcp"])
+    return pd.DataFrame(columns=cols)
 
 
 @st.cache_data(ttl=180, max_entries=2)
@@ -3395,9 +3388,10 @@ def _watch_data_updates(rendered_ts: str) -> None:
         and st.session_state.get("_tr_last_refresh_ts") != latest_ts
     ):
         st.session_state["_tr_last_refresh_ts"] = latest_ts
-        load_fpl_metadata.clear()
-        load_players_df.clear()
+        load_shared_fpl_metadata.clear()
+        load_shared_fpl_players_df.clear()
         load_transfers_history_df.clear()
+        load_transfers_spark_df.clear()
         load_transfers_fine_df.clear()
         load_price_history.clear()
         build_sparkline_map.clear()
@@ -3455,10 +3449,16 @@ def main() -> None:
     try:
         df_players = load_players_df()
         teams_meta = load_team_meta()
-        th_df = load_transfers_history_df()
-        fine_df = load_transfers_fine_df()
-        spark_map = build_sparkline_map(fine_df, th_df)
+        spark_df = load_transfers_spark_df()
+        if active_tab == "activity":
+            th_df = load_transfers_history_df()
+            fine_df = load_transfers_fine_df()
+        else:
+            th_df = pd.DataFrame(columns=["ts", "id", "tin", "tout"])
+            fine_df = spark_df
+        spark_map = build_sparkline_map(spark_df, th_df)
         players_payload = build_players_payload(df_players, spark_map)
+        render_data_health_banner(meta.get("scraped_at"), sla_minutes=45, label="FPL data", data_empty=df_players.empty)
     except Exception as e:
         st.error(f"Помилка завантаження даних FPL Transfer Room: {e}")
         st.stop()

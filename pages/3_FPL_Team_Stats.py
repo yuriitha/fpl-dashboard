@@ -24,7 +24,14 @@ if "FPL_Team_Stats" not in getattr(sidebar_icons, "_SIDEBAR_ICONS_CSS", ""):
     importlib.reload(sidebar_icons)
 sidebar_icons.inject_sidebar_icons()
 
-from fpl_common import API_BASE, api_get, format_ts_user, inject_tz_cookie_sync
+from fpl_common import (
+    API_BASE,
+    api_get,
+    format_ts_user,
+    inject_tz_cookie_sync,
+    load_shared_fpl_metadata,
+    render_data_health_banner,
+)
 LOCAL_STREAMLIT_DIR = "/opt/streamlit"
 PL_ICON_URI = f"data:image/png;base64,{sidebar_icons._PL_MASK_B64}"
 
@@ -86,22 +93,8 @@ def _format_updated_ts(raw_ts: str | None) -> str:
     return res or str(raw_ts)
 
 
-@st.cache_data(ttl=180, max_entries=2)
 def load_fpl_metadata() -> dict:
-    try:
-        r = api_get(f"{API_BASE}/fpl_metadata", timeout=8)
-        if r.ok:
-            return r.json()
-    except Exception:
-        pass
-    local_p = os.path.join(LOCAL_STREAMLIT_DIR, "fpl_metadata.json")
-    if os.path.exists(local_p):
-        try:
-            with open(local_p, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            pass
-    return {}
+    return load_shared_fpl_metadata()
 
 
 @st.cache_data(ttl=180, max_entries=2)
@@ -1311,6 +1304,7 @@ def main() -> None:
     meta = load_fpl_metadata()
     raw_upd = stats_data.get("generated_at") or meta.get("scraped_at") or meta.get("last_updated_players") or meta.get("last_updated")
     upd_str = _format_updated_ts(raw_upd)
+    render_data_health_banner(raw_upd, sla_minutes=90, label="FPL Team Stats", data_empty=not bool(stats_data.get("teams")))
 
     bundle = {
         "updated_at": upd_str,

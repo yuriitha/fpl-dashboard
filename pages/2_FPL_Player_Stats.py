@@ -36,6 +36,8 @@ from fpl_common import (
     get_cookie_int_str,
     inject_cookie_sync,
     inject_tz_cookie_sync,
+    load_shared_fpl_metadata,
+    render_data_health_banner,
     PL_FOTMOB_IDS,
     PL_COLOR_OVERRIDES,
     load_team_meta as _shared_load_team_meta,
@@ -132,22 +134,8 @@ def load_team_meta() -> dict[str, dict]:
     return _shared_load_team_meta(extended_colors=False)
 
 
-@st.cache_data(ttl=180, max_entries=2)
 def load_fpl_metadata() -> dict:
-    try:
-        r = api_get(f"{API_BASE}/fpl_metadata", timeout=8)
-        if r.ok:
-            return r.json()
-    except Exception:
-        pass
-    local_p = os.path.join(LOCAL_STREAMLIT_DIR, "fpl_metadata.json")
-    if os.path.exists(local_p):
-        try:
-            with open(local_p, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            pass
-    return {}
+    return load_shared_fpl_metadata()
 
 
 @st.cache_data(ttl=180, max_entries=2)
@@ -2008,6 +1996,7 @@ def main() -> None:
 
     raw_upd = stats_data.get("generated_at") or meta.get("scraped_at") or meta.get("last_updated_players") or meta.get("last_updated")
     upd_str = _format_updated_ts(raw_upd)
+    render_data_health_banner(raw_upd, sla_minutes=90, label="FPL Player Stats", data_empty=not bool(stats_data.get("players")))
 
     cur_gw = _safe_int(meta.get("current_gameweek"), int(stats_data.get("max_gw") or 15))
     next_gw = _safe_int(meta.get("next_gameweek"), cur_gw + 1)

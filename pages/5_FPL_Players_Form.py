@@ -17,25 +17,15 @@ if _ROOT_DIR not in _sys.path:
     _sys.path.insert(0, _ROOT_DIR)
 import sidebar_icons
 from sidebar_icons import inject_sidebar_icons
-from fpl_common import api_get, api_read_parquet, format_ts_user
+from fpl_common import api_get, api_read_parquet, format_ts_user, load_shared_fpl_metadata
 inject_sidebar_icons()
 
 PL_ICON_URI = f"data:image/png;base64,{sidebar_icons._PL_MASK_B64}"
 
 
-@st.cache_data(ttl=180, max_entries=2)
-def _load_fpl_raw_updated_ts() -> str:
-    try:
-        r_meta = api_get("/fpl_metadata", timeout=4)
-        r_meta.raise_for_status()
-        meta = r_meta.json()
-        return str(meta.get("scraped_at") or meta.get("last_updated") or meta.get("updated_at") or "")
-    except Exception:
-        return ""
-
-
 def load_fpl_updated_ts() -> str:
-    raw_ts = _load_fpl_raw_updated_ts()
+    meta = load_shared_fpl_metadata()
+    raw_ts = str(meta.get("scraped_at") or meta.get("last_updated") or meta.get("updated_at") or "")
     if not raw_ts:
         return ""
     return format_ts_user(raw_ts, fmt="%a, %d %b %H:%M", include_tz=True)

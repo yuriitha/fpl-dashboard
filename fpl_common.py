@@ -327,6 +327,93 @@ def api_read_parquet(
             return df[keep].copy() if keep else df
     return pd.read_parquet(bio)
 
+
+_LOCAL_STREAMLIT_DIR = "/opt/streamlit"
+
+
+@st.cache_data(ttl=120, max_entries=2)
+def load_shared_fpl_metadata() -> dict:
+    try:
+        r = api_get(f"{API_BASE}/fpl_metadata", timeout=8)
+        if r.ok:
+            return r.json()
+    except Exception:
+        pass
+    local_p = os.path.join(_LOCAL_STREAMLIT_DIR, "fpl_metadata.json")
+    if os.path.exists(local_p):
+        try:
+            with open(local_p, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
+    return {}
+
+
+@st.cache_data(ttl=180, max_entries=2)
+def load_shared_fpl_players_df() -> pd.DataFrame:
+    try:
+        return api_read_parquet(f"{API_BASE}/fpl_players")
+    except Exception:
+        local_p = os.path.join(_LOCAL_STREAMLIT_DIR, "fpl_players.parquet")
+        if os.path.exists(local_p):
+            return pd.read_parquet(local_p)
+        raise
+
+
+@st.cache_data(ttl=180, max_entries=2)
+def load_shared_ucl_metadata() -> dict:
+    try:
+        r = api_get(f"{API_BASE}/ucl_metadata", timeout=8)
+        if r.ok:
+            return r.json()
+    except Exception:
+        pass
+    local_p = os.path.join(_LOCAL_STREAMLIT_DIR, "ucl_metadata.json")
+    if os.path.exists(local_p):
+        try:
+            with open(local_p, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
+    return {}
+
+
+@st.cache_data(ttl=180, max_entries=2)
+def load_shared_ucl_players_df() -> pd.DataFrame:
+    try:
+        return api_read_parquet(f"{API_BASE}/ucl_players")
+    except Exception:
+        local_p = os.path.join(_LOCAL_STREAMLIT_DIR, "ucl_players.parquet")
+        if os.path.exists(local_p):
+            return pd.read_parquet(local_p)
+        raise
+
+
+def render_data_health_banner(
+    raw_ts,
+    sla_minutes: int = 45,
+    label: str = "Data",
+    data_empty: bool = False,
+) -> None:
+    if data_empty:
+        st.warning(f"⚠️ {label} temporarily unavailable from API — try refreshing shortly.")
+        return
+    if not raw_ts or str(raw_ts).strip() in ("", "Recent", "Unknown", "None"):
+        return
+    dt = to_user_tz(raw_ts)
+    if dt is None or pd.isna(dt):
+        return
+    try:
+        age_min = (pd.Timestamp.now(tz=get_user_tz()) - dt).total_seconds() / 60.0
+    except Exception:
+        return
+    if age_min > sla_minutes:
+        st.warning(
+            f"⚠️ {label} last updated {int(age_min)} min ago "
+            f"({format_ts_user(raw_ts, include_tz=True)})."
+        )
+
+
 PL_FOTMOB_IDS: dict[str, int] = {
     "ARS": 9825,
     "AVL": 10252,

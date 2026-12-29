@@ -43,6 +43,9 @@ from fpl_common import (
     get_user_tz,
     get_user_tz_label,
     inject_cookie_sync,
+    load_shared_fpl_metadata,
+    load_shared_fpl_players_df,
+    render_data_health_banner,
     PL_FOTMOB_IDS,
     PL_COLOR_OVERRIDES,
     load_team_meta as _shared_load_team_meta,
@@ -147,33 +150,12 @@ def load_team_meta() -> dict[str, dict]:
     return _shared_load_team_meta(extended_colors=False)
 
 
-@st.cache_data(ttl=120, max_entries=2)
 def load_fpl_metadata() -> dict:
-    try:
-        r = api_get(f"{API_BASE}/fpl_metadata", timeout=8)
-        if r.ok:
-            return r.json()
-    except Exception:
-        pass
-    local_p = os.path.join(LOCAL_STREAMLIT_DIR, "fpl_metadata.json")
-    if os.path.exists(local_p):
-        try:
-            with open(local_p, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            pass
-    return {}
+    return load_shared_fpl_metadata()
 
 
-@st.cache_data(ttl=180, max_entries=2)
 def load_players_df() -> pd.DataFrame:
-    try:
-        return api_read_parquet(f"{API_BASE}/fpl_players")
-    except Exception:
-        local_p = os.path.join(LOCAL_STREAMLIT_DIR, "fpl_players.parquet")
-        if os.path.exists(local_p):
-            return pd.read_parquet(local_p)
-        raise
+    return load_shared_fpl_players_df()
 
 
 @st.cache_data(ttl=180, max_entries=2)
@@ -2029,6 +2011,7 @@ def main() -> None:
 
     meta = load_fpl_metadata()
     df = load_players_df()
+    render_data_health_banner(meta.get("scraped_at"), sla_minutes=45, label="FPL data", data_empty=df.empty)
     pstats = load_player_stats_meta()
     fx_df = load_fixtures_model()
     teams_meta = load_team_meta()

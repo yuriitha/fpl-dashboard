@@ -36,6 +36,8 @@ from fpl_common import (
     format_ts_user,
     get_cookie_int_str,
     inject_cookie_sync,
+    load_shared_fpl_metadata,
+    load_shared_fpl_players_df,
     PL_FOTMOB_IDS,
     PL_COLOR_OVERRIDES_EXT as PL_COLOR_OVERRIDES,
     load_team_meta as _shared_load_team_meta,
@@ -142,41 +144,12 @@ def load_team_meta() -> dict[str, dict]:
     return _shared_load_team_meta(extended_colors=True)
 
 
-@st.cache_data(ttl=180, max_entries=2)
 def load_fpl_metadata() -> dict:
-    try:
-        r = api_get(f"{API_BASE}/fpl_metadata", timeout=8)
-        if r.ok:
-            return r.json()
-    except Exception:
-        pass
-    local_p = os.path.join(LOCAL_STREAMLIT_DIR, "fpl_metadata.json")
-    if os.path.exists(local_p):
-        try:
-            with open(local_p, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            pass
-    return {}
+    return load_shared_fpl_metadata()
 
 
-@st.cache_data(ttl=180, max_entries=2)
 def load_players_df() -> pd.DataFrame:
-    try:
-        df = api_read_parquet(f"{API_BASE}/fpl_players")
-    except Exception:
-        local_paths = [
-            os.path.join(_ROOT_DIR, "streamlit", "fpl_players.parquet"),
-            os.path.join(LOCAL_STREAMLIT_DIR, "fpl_players.parquet"),
-        ]
-        df = None
-        for lp in local_paths:
-            if os.path.exists(lp):
-                df = pd.read_parquet(lp)
-                break
-        if df is None:
-            raise FileNotFoundError("Could not load fpl_players.parquet from API or local disk")
-
+    df = load_shared_fpl_players_df().copy()
     for c in ["id", "now_cost", "total_points", "selected_by_percent", "top_10k", "top_100k", "av_rating", "xGI_norm", "min_played", "matches_played", "avg_mins"]:
         if c not in df.columns:
             df[c] = 0.0
@@ -2505,8 +2478,8 @@ def _watch_data_updates(rendered_ts: str) -> None:
         and st.session_state.get("_xgi_last_refresh_ts") != latest_ts
     ):
         st.session_state["_xgi_last_refresh_ts"] = latest_ts
-        load_fpl_metadata.clear()
-        load_players_df.clear()
+        load_shared_fpl_metadata.clear()
+        load_shared_fpl_players_df.clear()
         load_xgi_windows.clear()
         st.rerun(scope="app")
 

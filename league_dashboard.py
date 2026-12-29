@@ -72,6 +72,7 @@ from fpl_common import (
     format_ts_user,
     get_user_tz,
     inject_tz_cookie_sync,
+    render_data_health_banner,
     to_user_tz,
 )
 
@@ -5460,6 +5461,7 @@ def render_league_page(
             snap_ver = None
     try:
         df_raw, last_update_str = load_data(league_name, div_key, cache_ver=5)
+        render_data_health_banner(last_update_str, sla_minutes=240, label=f"{league_name} ratings", data_empty=df_raw.empty)
         df_fixtures = load_fixtures_model(fixtures_endpoint, fixtures_local_filename, version_key=cur_ver)
         df_hist_cal = load_historical_calendar(historical_slug, cache_ver=6) if historical_slug else pd.DataFrame()
         df_snapshots = load_ratings_snapshots(country, league_name, snap_ver)

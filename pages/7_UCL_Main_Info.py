@@ -13,7 +13,7 @@ _ROOT_DIR = _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))
 if _ROOT_DIR not in _sys.path:
     _sys.path.insert(0, _ROOT_DIR)
 from sidebar_icons import inject_sidebar_icons
-from fpl_common import api_read_parquet
+from fpl_common import api_read_parquet, load_shared_ucl_players_df
 inject_sidebar_icons()
 
 
@@ -55,9 +55,8 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 
-@st.cache_data(ttl=300, max_entries=2)
 def load_data():
-    df = api_read_parquet("/ucl_players")
+    df = load_shared_ucl_players_df().copy()
     for col in ['Top 1K', 'Top 5K', 'Captain']:
         if col in df.columns:
             df[col] = pd.to_numeric(df[col], errors='coerce').fillna(0.0)
