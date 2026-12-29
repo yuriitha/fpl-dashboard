@@ -1140,6 +1140,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     height: 100%;
     object-fit: contain;
     display: block;
+    filter: drop-shadow(0 0 1px rgba(128, 128, 128, 0.45));
   }
   .club-fallback {
     display: inline-flex;
@@ -1652,8 +1653,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     const CMP_COLORS = [
-      "#0284c7", "#ea580c", "#16a34a", "#dc2626", "#7c3aed",
-      "#db2777", "#0d9488", "#ca8a04", "#8b5a2b", "#64748b"
+      "#0369a1", "#c2410c", "#15803d", "#dc2626", "#7c3aed",
+      "#be185d", "#0f766e", "#a16207", "#8b5a2b", "#475569"
     ];
 
     let hasSavedActPlayers = false;

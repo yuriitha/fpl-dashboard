@@ -860,7 +860,7 @@ HTML_TEMPLATE = r"""<!doctype html>
 
   .p-cell { display: flex; align-items: center; gap: 7px; }
   .crest-ico { position: relative; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
-  .crest-img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .crest-img { width: 100%; height: 100%; object-fit: contain; display: block; filter: drop-shadow(0 0 1px rgba(128, 128, 128, 0.45)); }
   .team-dot { width: 8px; height: 8px; border-radius: 999px; display: inline-block; }
   .p-name { font-weight: 700; font-size: 12.2px; color: var(--text); }
   .p-sub { font-size: 10.2px; color: var(--muted); font-weight: 600; }

@@ -912,7 +912,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   table.xg-tbl tbody tr.is-myteam { background: rgba(2, 132, 199, 0.055); }
   .p-cell { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .crest-ico { position: relative; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
-  .crest-img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .crest-img { width: 100%; height: 100%; object-fit: contain; display: block; filter: drop-shadow(0 0 1px rgba(128, 128, 128, 0.45)); }
   .team-dot { width: 9px; height: 9px; border-radius: 999px; display: inline-block; }
   .p-meta { display: flex; flex-direction: column; min-width: 0; }
   .p-name { font-weight: 700; display: inline-flex; align-items: center; gap: 5px; }
@@ -1059,10 +1059,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     let MY_TEAM_SET = buildMyTeamSet();
 
     const POS_COLORS = {
-      GK: "#d97706",
-      DEF: "#0284c7",
-      MID: "#059669",
-      FW: "#e11d48",
+      GK: "#b45309",
+      DEF: "#0369a1",
+      MID: "#047857",
+      FW: "#be123c",
     };
 
     const TIMEFRAMES = [
@@ -1552,7 +1552,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const cy = py(d.xgi);
         const dotRad = isMob ? (2.8 + Math.pow(d.imp, 1.15) * 4.8) : d.rad;
         ptsScreen.set(d.id, { cx, cy, dotRad });
-        const col = POS_COLORS[d.pos] || "#0284c7";
+        const col = POS_COLORS[d.pos] || "#0369a1";
         const isYouHl = ui.hlMyTeam && d.isYou;
         const isHl = (d.id === ui.pinnedId) || d.isSearchMatch || isYouHl;
         const opacity = (ui.search && !d.isSearchMatch && d.id !== ui.pinnedId) ? 0.25 : (isHl ? 0.96 : baseOpacity);
@@ -1720,7 +1720,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       const tblBodyHtml = shownTblRows.length ? shownTblRows.map(d => {
         const isPin = (ui.pinnedId === d.id);
-        const posCol = POS_COLORS[d.pos] || "#0284c7";
+        const posCol = POS_COLORS[d.pos] || "#0369a1";
         const plTag = d.isOtherSample ? `<span class="badge-pl" title="${d.plPct}% minutes in Premier League">${d.plPct}% PL</span>` : "";
         const youTag = d.isYou ? `<span class="badge-you">YOU</span>` : "";
         const mGiHtml = d.minsPerGa !== null ? `${Math.round(d.minsPerGa)}m` : `<span class="c-muted">—</span>`;
@@ -2297,7 +2297,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const showTip = (idx, clientX, clientY) => {
           const d = HOVER_ROWS[idx];
           if (!d) return;
-          const posCol = POS_COLORS[d.pos] || "#0284c7";
+          const posCol = POS_COLORS[d.pos] || "#0369a1";
           const originTxt = ui.scope === "pl" ? "Premier League" : (d.plPct >= 99 ? "Premier League" : `All Leagues · ${d.plPct}% PL`);
           tip.innerHTML = `
             <div class="xg-tip-hdr">

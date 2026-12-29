@@ -1272,6 +1272,7 @@ HTML_TEMPLATE = r"""<!doctype html>
     height: 100%;
     object-fit: contain;
     display: block;
+    filter: drop-shadow(0 0 1px rgba(128, 128, 128, 0.45));
   }
   .team-dot {
     width: 10px;

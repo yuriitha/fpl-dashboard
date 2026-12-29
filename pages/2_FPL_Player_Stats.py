@@ -664,7 +664,7 @@ HTML_TEMPLATE = r"""<!doctype html>
     justify-content: center;
     flex-shrink: 0;
   }
-  .crest-img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .crest-img { width: 100%; height: 100%; object-fit: contain; display: block; filter: drop-shadow(0 0 1px rgba(128, 128, 128, 0.45)); }
   .team-dot { width: 9px; height: 9px; border-radius: 999px; display: inline-block; }
   .p-txt { display: flex; flex-direction: column; min-width: 0; }
   .p-top {

@@ -885,6 +885,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     height: 100%;
     object-fit: contain;
     display: block;
+    filter: drop-shadow(0 0 1px rgba(128, 128, 128, 0.45));
   }
 
   /* Detail Pane */
