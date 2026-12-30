@@ -2110,6 +2110,7 @@ def build_bundle(
         "teams": teams,
         "history_teams": history_teams,
         "ext_teams": ext_teams,
+        "is_uefa": bool(is_uefa),
         "neutral_sc": current_neutral_sc,
         "live_history": live_history,
         "matches": matches,
@@ -4014,27 +4015,42 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const dwKey = state.deltaWindow === "14d" ? "d14" : (state.deltaWindow === "30d" ? "d30" : "d7");
 
       const isXgMode = state.ratingMode === "xg";
+      const isUefaBundle = Boolean(BUNDLE.is_uefa);
       const sNeut = Number((snap && snap.neutral_sc) || sd.neutralSc || 0.75);
-      const meanR = activeTeams.length
-        ? activeTeams.reduce((acc, t) => acc + 0.5 * (t.att + t.def), 0) / activeTeams.length
+      const gMeanAtt = activeTeams.length
+        ? Math.exp(activeTeams.reduce((acc, t) => acc + Math.log(Math.max(1e-4, Number(t.att) || 1.0)), 0) / activeTeams.length)
         : 1.35;
-      const kScale = isXgMode ? (meanR * sNeut) : 1.0;
-      const leagueAvgXg = meanR * (meanR * sNeut);
+      const gMeanDef = activeTeams.length
+        ? Math.exp(activeTeams.reduce((acc, t) => acc + Math.log(Math.max(1e-4, Number(t.def) || 1.0)), 0) / activeTeams.length)
+        : 1.35;
+      const kAtt = isXgMode ? (gMeanDef * sNeut) : 1.0;
+      const kDef = isXgMode ? (gMeanAtt * sNeut) : 1.0;
+      const leagueAvgXg = gMeanAtt * gMeanDef * sNeut;
 
       const displayTeams = isXgMode
-        ? activeTeams.map(t => {
-            const att = t.att * kScale;
-            const def = t.def * kScale;
-            const dwRaw = t[dwKey] || null;
-            const dwScaled = dwRaw
-              ? {
-                  att: dwRaw.att != null ? dwRaw.att * kScale : null,
-                  def: dwRaw.def != null ? dwRaw.def * kScale : null,
-                  ovr: dwRaw.ovr != null ? dwRaw.ovr * kScale : null,
-                }
-              : null;
-            return { ...t, att, def, overall: att - def, [dwKey]: dwScaled };
-          })
+        ? (() => {
+            const mapped = activeTeams.map(t => {
+              const att = t.att * kAtt;
+              const def = t.def * kDef;
+              const dwRaw = t[dwKey] || null;
+              const dwScaled = dwRaw
+                ? {
+                    att: dwRaw.att != null ? dwRaw.att * kAtt : null,
+                    def: dwRaw.def != null ? dwRaw.def * kDef : null,
+                    ovr: (dwRaw.att != null && dwRaw.def != null)
+                      ? (dwRaw.att * kAtt - dwRaw.def * kDef)
+                      : (dwRaw.ovr != null ? dwRaw.ovr * (0.5 * (kAtt + kDef)) : null),
+                  }
+                : null;
+              return { ...t, att, def, overall: att - def, [dwKey]: dwScaled };
+            });
+            if (isUefaBundle) {
+              const ovrOrder = [...mapped].sort((a, b) => b.overall - a.overall);
+              const rankMap = new Map(ovrOrder.map((t, i) => [t.code, i + 1]));
+              return mapped.map(t => ({ ...t, ovr_rank: rankMap.get(t.code) || t.ovr_rank }));
+            }
+            return mapped;
+          })()
         : activeTeams;
 
       const attScale = buildHeatScale(displayTeams.map(t => t.att), { reverse: false });
@@ -4062,9 +4078,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             <div class="panel-head">
               <div class="panel-title">Team Ratings${isXgMode ? `<span style="font-size:11.5px;font-weight:600;color:var(--muted);margin-left:6px;">(avg ${leagueAvgXg.toFixed(2)})</span>` : ""}</div>
               <div class="ctrl-group">
-                <div class="seg" title="Scale: Base model ratings or Expected Goals vs league-average opponent">
-                  <button type="button" class="${state.ratingMode === "raw" ? "active" : ""}" data-rmode="raw">Base</button>
-                  <button type="button" class="${state.ratingMode === "xg" ? "active" : ""}" data-rmode="xg">xG Avg</button>
+                <div class="seg" title="${isUefaBundle ? "Scale: Global (PL = 1.0) or Expected Goals vs average opponent in this tournament" : "Scale: Base model ratings or Expected Goals vs league-average opponent"}">
+                  <button type="button" class="${state.ratingMode === "raw" ? "active" : ""}" data-rmode="raw">${isUefaBundle ? "Global" : "Base"}</button>
+                  <button type="button" class="${state.ratingMode === "xg" ? "active" : ""}" data-rmode="xg">${isUefaBundle ? "Tourn. xG" : "xG Avg"}</button>
                 </div>
                 <div class="seg" title="Delta vs prior rating">
                   <button type="button" class="${state.deltaWindow === "7d" ? "active" : ""}" data-dw="7d">7d</button>

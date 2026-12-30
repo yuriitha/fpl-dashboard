@@ -162,7 +162,9 @@ def main() -> None:
     render_data_health_banner(model_updated_at, sla_minutes=240, label="European Power Rankings", data_empty=(not clubs_raw))
 
     top_league = leagues_raw[0] if leagues_raw else {}
-    top_club = clubs_raw[0] if clubs_raw else {}
+    clubs_sorted_pure = sorted(clubs_raw, key=lambda c: float(c.get("xgd_vs_pl_pure", c.get("xgd_vs_pl", 0.0))), reverse=True)
+    top_club_pure = clubs_sorted_pure[0] if clubs_sorted_pure else {}
+    top_club_eu = clubs_raw[0] if clubs_raw else {}
     n_dash = int(data.get("n_dashboard_leagues") or 0)
     n_all_lg = int(data.get("n_leagues") or len(leagues_raw))
     n_clubs = int(data.get("n_clubs") or len(clubs_raw))
@@ -186,9 +188,9 @@ def main() -> None:
             <div class="epr-kpi-sub">{top_league.get('country', 'England')} · {float(top_league.get('global_anchor', 1.0)):.3f}</div>
           </div>
           <div class="epr-kpi">
-            <div class="epr-kpi-lbl">#1 Club (vs PL-avg)</div>
-            <div class="epr-kpi-val">{top_club.get('team', '-')}</div>
-            <div class="epr-kpi-sub">{top_club.get('country', '')} · xGD {float(top_club.get('xgd_vs_pl', 0.0)):+.2f}</div>
+            <div class="epr-kpi-lbl">#1 Club (Pure Global)</div>
+            <div class="epr-kpi-val">{top_club_pure.get('team', '-')}</div>
+            <div class="epr-kpi-sub">xGD {float(top_club_pure.get('xgd_vs_pl_pure', top_club_pure.get('xgd_vs_pl', 0.0))):+.2f} · +euΔ: {top_club_eu.get('team', '-')} ({float(top_club_eu.get('xgd_vs_pl', 0.0)):+.2f})</div>
           </div>
         </div>
         """,
@@ -315,6 +317,23 @@ def main() -> None:
 
     # ── TAB 2: CLUB POWER RANKINGS ───────────────────────────────────────────
     with tab_cl:
+        basis_choice = st.radio(
+            "Rating basis",
+            ["Pure Global (Domestic × Anchor)", "UEFA-Adjusted (+ euΔ)"],
+            horizontal=True,
+            key="epr_cl_basis",
+            help="Pure Global matches domestic league order scaled by country/division anchor. UEFA-Adjusted includes each club's learned European residual (euΔ).",
+        )
+        use_pure = basis_choice.startswith("Pure Global")
+
+        c_rank = "rank_pure" if (use_pure and "rank_pure" in df_clubs.columns) else "rank"
+        c_xgd = "xgd_vs_pl_pure" if (use_pure and "xgd_vs_pl_pure" in df_clubs.columns) else "xgd_vs_pl"
+        c_xgf = "xg_for_vs_pl_pure" if (use_pure and "xg_for_vs_pl_pure" in df_clubs.columns) else "xg_for_vs_pl"
+        c_xga = "xg_ag_vs_pl_pure" if (use_pure and "xg_ag_vs_pl_pure" in df_clubs.columns) else "xg_ag_vs_pl"
+        c_gatt = "global_att_pure" if (use_pure and "global_att_pure" in df_clubs.columns) else "global_att"
+        c_gdef = "global_def_pure" if (use_pure and "global_def_pure" in df_clubs.columns) else "global_def"
+        c_ld = "live_delta_xgd_pure" if (use_pure and "live_delta_xgd_pure" in df_clubs.columns) else "live_delta_xgd"
+
         r1c1, r1c2, r1c3 = st.columns([1.4, 1.3, 1.3])
         with r1c1:
             cl_search = st.text_input("Search club", "", key="epr_cl_search", placeholder="e.g. Arsenal, Dynamo, Club Brugge…")
@@ -343,7 +362,8 @@ def main() -> None:
         with r2c5:
             only_live = st.checkbox("Live only", value=False, key="epr_cl_live")
 
-        fc = df_clubs.copy()
+        df_clubs_sorted = df_clubs.sort_values([c_xgd, c_xgf], ascending=[False, False]).reset_index(drop=True)
+        fc = df_clubs_sorted.copy()
         if cl_scope.startswith("Dashboard"):
             fc = fc[fc["dashboard_active"].astype(bool)]
         if cl_countries:
@@ -366,7 +386,7 @@ def main() -> None:
         if top_n_choice != "All":
             fc = fc.head(int(top_n_choice))
 
-        st.caption(f"Showing {len(fc)} of {total_matched} matching clubs (sorted by Neutral xGD vs average Premier League team).")
+        st.caption(f"Showing {len(fc)} of {total_matched} matching clubs ({'Pure Global' if use_pure else 'UEFA-Adjusted + euΔ'}, sorted by Neutral xGD vs average Premier League team).")
         if fc.empty:
             st.info("No clubs match the current filters.")
         else:
@@ -377,20 +397,20 @@ def main() -> None:
                 for fid in fc["fotmob_id"]
             ]
             disp_cl = pd.DataFrame({
-                "#": fc["rank"].astype(int),
+                "#": fc[c_rank].astype(int),
                 "Crest": crests,
                 "Club": fc["team"],
                 "Country": fc["country"],
                 "League": fc["league"],
                 "Tier": fc["div_tier"].astype(int).map(lambda x: f"T{x}"),
-                "xGD vs PL": fc["xgd_vs_pl"].astype(float),
-                "xG For": fc["xg_for_vs_pl"].astype(float),
-                "xG Ag": fc["xg_ag_vs_pl"].astype(float),
-                "Global Att": fc["global_att"].astype(float),
-                "Global Def": fc["global_def"].astype(float),
+                "xGD vs PL": fc[c_xgd].astype(float),
+                "xG For": fc[c_xgf].astype(float),
+                "xG Ag": fc[c_xga].astype(float),
+                "Global Att": fc[c_gatt].astype(float),
+                "Global Def": fc[c_gdef].astype(float),
                 "League Anchor": fc["global_anchor"].astype(float),
                 "UEFA Δ": fc["eu_overall_delta"].astype(float),
-                "Live Δ": fc["live_delta_xgd"].astype(float),
+                "Live Δ": fc[c_ld].astype(float),
             })
             st.dataframe(
                 disp_cl,
@@ -413,10 +433,10 @@ def main() -> None:
             )
 
         with st.expander("Quick Matchup Simulator (Any 2 European Clubs)", expanded=False):
-            if len(df_clubs) >= 2:
+            if len(df_clubs_sorted) >= 2:
                 club_labels = [
-                    f"#{int(r.rank)} {r.team} ({r.country}, {r.league})"
-                    for r in df_clubs.itertuples()
+                    f"#{int(getattr(r, c_rank))} {r.team} ({r.country}, {r.league})"
+                    for r in df_clubs_sorted.itertuples()
                 ]
                 mc1, mc2, mc3 = st.columns([1.4, 1.4, 1.1])
                 with mc1:
@@ -425,10 +445,10 @@ def main() -> None:
                     idx_b = st.selectbox("Club B", range(len(club_labels)), index=min(2, len(club_labels) - 1), format_func=lambda i: club_labels[i], key="epr_sim_b")
                 with mc3:
                     venue = st.radio("Venue", ["Neutral (0.75/0.75)", "Club A Home (0.862/0.638)"], key="epr_sim_venue")
-                ca = df_clubs.iloc[idx_a]
-                cb = df_clubs.iloc[idx_b]
+                ca = df_clubs_sorted.iloc[idx_a]
+                cb = df_clubs_sorted.iloc[idx_b]
                 hsc, asc = (0.75, 0.75) if venue.startswith("Neutral") else (0.862, 0.638)
-                sim = compute_poisson_matchup(ca["global_att"], ca["global_def"], cb["global_att"], cb["global_def"], hsc, asc)
+                sim = compute_poisson_matchup(ca[c_gatt], ca[c_gdef], cb[c_gatt], cb[c_gdef], hsc, asc)
                 sk1, sk2, sk3, sk4, sk5 = st.columns(5)
                 sk1.metric(f"{ca['team']} Win", f"{sim['win_a']:.1f}%", f"xG {sim['xg_a']:.2f}")
                 sk2.metric("Draw", f"{sim['draw']:.1f}%")
