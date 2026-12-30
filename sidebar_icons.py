@@ -685,6 +685,39 @@ _FLAG_ICONS = {
         '<rect x="11.1" y="7.8" width="1.8" height="2.2" fill="#ffffff"/>'
         '</svg>'
     ),
+    # UEFA Champions League badge
+    "ucl_cup": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="18" rx="3" fill="#0b1f5b"/>'
+        '<circle cx="12" cy="9" r="5.6" fill="none" stroke="#dbeafe" stroke-width="1.1"/>'
+        '<polygon points="12,4.4 13.1,7.3 16.2,7.3 13.7,9.1 14.6,12.1 12,10.2 9.4,12.1 10.3,9.1 7.8,7.3 10.9,7.3" fill="#ffffff"/>'
+        '</svg>'
+    ),
+    # UEFA Europa League badge
+    "uel_cup": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="18" rx="3" fill="#18181b"/>'
+        '<path d="M2 12 C7 10, 12 4, 22 6 L22 10 C13 8, 8 13, 2 15 Z" fill="#f97316"/>'
+        '<circle cx="16.5" cy="11.5" r="2.2" fill="#fb923c"/>'
+        '</svg>'
+    ),
+    # UEFA Conference League badge
+    "uecl_cup": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="18" rx="3" fill="#111827"/>'
+        '<path d="M2 12 C7 10, 12 4, 22 6 L22 10 C13 8, 8 13, 2 15 Z" fill="#10b981"/>'
+        '<circle cx="16.5" cy="11.5" r="2.2" fill="#34d399"/>'
+        '</svg>'
+    ),
+    # European Power Rankings badge (EU blue + gold ranking bars)
+    "eu_power": _svg_data_uri(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 18">'
+        '<rect width="24" height="18" rx="3" fill="#003399"/>'
+        '<rect x="5" y="10" width="3.4" height="5" rx="0.6" fill="#ffcc00"/>'
+        '<rect x="10.3" y="4.5" width="3.4" height="10.5" rx="0.6" fill="#ffcc00"/>'
+        '<rect x="15.6" y="7.5" width="3.4" height="7.5" rx="0.6" fill="#ffcc00"/>'
+        '</svg>'
+    ),
 }
 
 _PAGE_ICONS = [
@@ -697,6 +730,10 @@ _PAGE_ICONS = [
     ("UCL_Main_Info", "uefa"),
     ("UEFA_Predictor", "uefa"),
     ("UCL_Transfer_Room", "uefa"),
+    ("Champions_League", "ucl_cup"),
+    ("Europa_League", "uel_cup"),
+    ("Conference_League", "uecl_cup"),
+    ("European_Power_Rankings", "eu_power"),
     ("Premier_League", "eng"),
     ("Championship", "eng"),
     ("League_One", "eng"),

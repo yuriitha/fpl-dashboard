@@ -195,11 +195,65 @@ def _load_team_colors_maps(
     return code_map, light_map, dark_map
 
 
-def apply_team_code_and_color_fallbacks(df: pd.DataFrame) -> pd.DataFrame:
-    code_map, light_map, dark_map = _load_team_colors_maps(_team_colors_file_sig())
+UEFA_CODE_OVERRIDES: dict[str, str] = {
+    "Auxerre": "AUX",
+    "Dynamo Brest": "DBR",
+    "Inter Escaldes": "IES",
+    "Levadia": "LVD",
+    "Levante": "LVT",
+    "Levski Sofia": "LSF",
+    "Valletta": "VLT",
+    "Valur": "VLR",
+    "Bala": "BLA",
+    "Balzan FC": "BLZ",
+    "Basaksehir": "IBK",
+    "Brann": "BRN",
+    "Celta Vigo": "CLV",
+    "Celje": "CLJ",
+    "Din. Minsk": "DMN",
+    "Dinamo Batumi": "DBA",
+    "Dundalk": "DDK",
+    "Floriana": "FLR",
+    "Folgore": "FLG",
+    "Linfield": "LNF",
+    "Maritimo": "MRT",
+    "Metalurgi Rustavi": "MRU",
+    "Partizani": "PRZ",
+    "Renova": "RNV",
+    "Shakhtyor Soligorsk": "SHS",
+    "Shamakhi": "SHM",
+    "Shamrock Rovers": "SHR",
+    "Sloboda Tuzla": "SLT",
+    "Slovacko": "SLV",
+    "Spartak Moscow": "SPM",
+    "Spartak Trnava": "SPT",
+    "Spartaks Jurmala": "SPJ",
+    "Sporting Vaslui": "SPV",
+    "St Josephs": "SJO",
+    "Stjarnan": "STR",
+    "Vitoria Guimaraes": "VTG",
+    "Wolfsberger AC": "WAC",
+}
 
-    h_code_new = df["home_team"].map(code_map)
-    a_code_new = df["away_team"].map(code_map)
+
+def _series_to_epoch_sec(s: pd.Series) -> np.ndarray:
+    if s.empty:
+        return np.zeros(0, dtype="int64")
+    epoch = pd.Timestamp("1970-01-01", tz="UTC") if getattr(s.dt, "tz", None) is not None else pd.Timestamp("1970-01-01")
+    return (s - epoch).dt.total_seconds().fillna(0).astype("int64").to_numpy()
+
+
+def apply_team_code_and_color_fallbacks(df: pd.DataFrame, is_uefa: bool = False) -> pd.DataFrame:
+    code_map, light_map, dark_map = _load_team_colors_maps(_team_colors_file_sig())
+    eff_is_uefa = bool(is_uefa)
+    if not eff_is_uefa and "country" in df.columns and not df.empty:
+        c_non_na = df["country"].dropna()
+        if not c_non_na.empty and (c_non_na == "Europe").all():
+            eff_is_uefa = True
+    eff_code_map = {**code_map, **UEFA_CODE_OVERRIDES} if eff_is_uefa else code_map
+
+    h_code_new = df["home_team"].map(eff_code_map)
+    a_code_new = df["away_team"].map(eff_code_map)
 
     if "home_team_code" not in df.columns:
         df["home_team_code"] = h_code_new.fillna(df["home_team"].str[:3].str.upper())
@@ -384,7 +438,7 @@ def load_data(league_name: str, div_key: str, cache_ver: int = 3):
     _dk_country = str(div_key).split("__")[0] if div_key else ""
     if _dk_country and "country" in df.columns:
         df = df[df["country"] == _dk_country].copy()
-    df = apply_team_code_and_color_fallbacks(df)
+    df = apply_team_code_and_color_fallbacks(df, is_uefa=(_dk_country == "Europe"))
 
     last_update_str = ""
     try:
@@ -597,6 +651,11 @@ def _build_season_archive(df_all: pd.DataFrame, current_season: str, df_hist_cal
     if df_work.empty:
         return {}
 
+    is_uefa_arch = False
+    if "country" in df_all.columns and not df_all.empty:
+        c_vals = df_all["country"].dropna()
+        is_uefa_arch = (not c_vals.empty) and (str(c_vals.iloc[0]) == "Europe")
+
     try:
         if df_work["match_dt"].dt.tz is None:
             m_kyiv = df_work["match_dt"].dt.tz_localize("Europe/Kyiv", nonexistent="shift_forward", ambiguous="NaT")
@@ -604,10 +663,10 @@ def _build_season_archive(df_all: pd.DataFrame, current_season: str, df_hist_cal
         else:
             m_kyiv = df_work["match_dt"]
             m_utc = m_kyiv.dt.tz_convert("UTC")
-        df_work["ts_utc"] = (m_utc.astype("int64") // 10**9).fillna(0).astype("int64")
+        df_work["ts_utc"] = _series_to_epoch_sec(m_utc)
     except Exception:
         m_kyiv = df_work["match_dt"]
-        df_work["ts_utc"] = (df_work["match_dt"].astype("int64") // 10**9).fillna(0).astype("int64")
+        df_work["ts_utc"] = _series_to_epoch_sec(df_work["match_dt"])
 
     if user_tz is not None:
         try:
@@ -640,10 +699,28 @@ def _build_season_archive(df_all: pd.DataFrame, current_season: str, df_hist_cal
     cal_work = df_hist_cal.copy()
     cal_work["_season_str"] = cal_work["season"].astype(str)
     ko_utc = pd.to_datetime(cal_work["kickoff_time"], errors="coerce", utc=True)
-    cal_work["_ko_ts"] = np.where(ko_utc.notna(), ko_utc.astype("int64") // 10**9, 0)
+    cal_work["_ko_ts"] = _series_to_epoch_sec(ko_utc)
     cal_by_season: dict[str, pd.DataFrame] = {
         str(k): grp for k, grp in cal_work.groupby("_season_str", sort=False)
     }
+
+    if is_uefa_arch:
+        for s_val, cal_grp in cal_by_season.items():
+            if s_val not in df_by_season:
+                continue
+            pos_ts = cal_grp["_ko_ts"][cal_grp["_ko_ts"] > 0]
+            if not pos_ts.empty:
+                min_cal_ts = int(pos_ts.min())
+                grp_f = df_by_season[s_val]
+                grp_f = grp_f[grp_f["ts_utc"] >= min_cal_ts - 5 * 86400]
+                if not grp_f.empty:
+                    df_by_season[s_val] = grp_f
+                    reg_f = grp_f[~grp_f["_is_ct"]] if has_ct else grp_f
+                    codes_f = {str(x).strip() for x in reg_f["home_team_code"].dropna().tolist()} | {
+                        str(x).strip() for x in reg_f["away_team_code"].dropna().tolist()
+                    }
+                    codes_f.discard("")
+                    season_teams_map[s_val] = codes_f
 
     cur_s = str(current_season or "")
     cal_seasons = sorted(cal_by_season.keys(), reverse=True)
@@ -873,7 +950,41 @@ def build_bundle(
     current_season = seasons[-1] if seasons else None
     prev_season = seasons[-2] if len(seasons) >= 2 else None
 
+    is_uefa = False
+    if "country" in df_pl.columns and not df_pl.empty:
+        _c_non_na = df_pl["country"].dropna()
+        is_uefa = (not _c_non_na.empty) and (str(_c_non_na.iloc[0]) == "Europe")
+
     curr_season_df = df_pl[df_pl["season"] == current_season] if current_season else df_pl
+
+    # For UEFA competitions, restrict current-season view to main-stage (League Phase + Knockouts)
+    # clubs/dates from df_fix so July-August qualifying rounds do not pollute ratings/matches tables.
+    if is_uefa and current_season is not None and df_fix is not None and not df_fix.empty:
+        if {"team_h_short", "team_a_short"}.issubset(df_fix.columns):
+            main_stage_codes = (
+                set(df_fix["team_h_short"].dropna().astype(str).str.strip())
+                | set(df_fix["team_a_short"].dropna().astype(str).str.strip())
+            )
+            if main_stage_codes:
+                ms_mask = (
+                    curr_season_df["home_team_code"].astype(str).str.strip().isin(main_stage_codes)
+                    & curr_season_df["away_team_code"].astype(str).str.strip().isin(main_stage_codes)
+                )
+                if "kickoff_time" in df_fix.columns:
+                    _fx_ko_ms = pd.to_datetime(df_fix["kickoff_time"], errors="coerce", utc=True).dropna()
+                    if not _fx_ko_ms.empty:
+                        _min_fx_dt = _fx_ko_ms.min().tz_localize(None) - pd.Timedelta(days=5)
+                        _md_cmp = curr_season_df["match_date"]
+                        if getattr(_md_cmp.dt, "tz", None) is not None:
+                            _md_cmp = _md_cmp.dt.tz_convert("UTC").dt.tz_localize(None)
+                        ms_mask = ms_mask & (_md_cmp >= _min_fx_dt)
+                curr_filtered = curr_season_df[ms_mask]
+                if not curr_filtered.empty:
+                    curr_season_df = curr_filtered.copy()
+                    df_pl = pd.concat(
+                        [df_pl[df_pl["season"] != current_season], curr_season_df],
+                        ignore_index=True,
+                    )
 
     # Automatic season-end detection: stop rating lines and switch calendar to full-season view
     # when all current-season matches are played AND FotMob has either rolled over to next season
@@ -1253,7 +1364,7 @@ def build_bundle(
     if not hist_cur.empty:
         has_orig_col = "orig_event" in hist_cur.columns
         hc_ko = pd.to_datetime(hist_cur["kickoff_time"], errors="coerce", utc=True) if "kickoff_time" in hist_cur.columns else pd.Series(pd.NaT, index=hist_cur.index)
-        hc_ts = np.where(hc_ko.notna(), hc_ko.astype("int64") // 10**9, 0)
+        hc_ts = _series_to_epoch_sec(hc_ko)
         _hc_ev = hist_cur["event"].tolist() if "event" in hist_cur.columns else [""] * len(hist_cur)
         _hc_h = hist_cur["team_h_code"].tolist() if "team_h_code" in hist_cur.columns else [""] * len(hist_cur)
         _hc_a = hist_cur["team_a_code"].tolist() if "team_a_code" in hist_cur.columns else [""] * len(hist_cur)
@@ -1272,7 +1383,7 @@ def build_bundle(
     elif df_fix is not None and not df_fix.empty and "event" in df_fix.columns:
         has_orig_col = "orig_event" in df_fix.columns
         fx_ko = pd.to_datetime(df_fix["kickoff_time"], errors="coerce", utc=True) if "kickoff_time" in df_fix.columns else pd.Series(pd.NaT, index=df_fix.index)
-        fx_ts = np.where(fx_ko.notna(), fx_ko.astype("int64") // 10**9, 0)
+        fx_ts = _series_to_epoch_sec(fx_ko)
         _fx_ev = df_fix["event"].tolist()
         _fx_h = df_fix["team_h_short"].tolist() if "team_h_short" in df_fix.columns else [None] * len(df_fix)
         _fx_a = df_fix["team_a_short"].tolist() if "team_a_short" in df_fix.columns else [None] * len(df_fix)
@@ -1300,7 +1411,7 @@ def build_bundle(
             cr_utc = cr_dt.dt.tz_localize("Europe/Kyiv", nonexistent="shift_forward", ambiguous="NaT").dt.tz_convert("UTC")
         else:
             cr_utc = cr_dt.dt.tz_convert("UTC")
-        cr_ts = np.where(cr_utc.notna(), cr_utc.astype("int64") // 10**9, 0)
+        cr_ts = _series_to_epoch_sec(cr_utc)
     except Exception:
         cr_ts = np.zeros(len(curr_rows), dtype="int64")
 
