@@ -1,9 +1,11 @@
+import ctypes
 import gc
 import gzip
 import json
 import math
 import os
 import re
+import threading
 import time
 from datetime import datetime, timezone
 from urllib.parse import urlencode
@@ -384,6 +386,18 @@ def _release_pyarrow_memory() -> None:
         pass
 
 
+_BUNDLE_BUILD_SEMAPHORE = threading.Semaphore(2)
+
+
+def _trim_memory() -> None:
+    gc.collect()
+    _release_pyarrow_memory()
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except Exception:
+        pass
+
+
 def _downcast_floats(df: pd.DataFrame) -> pd.DataFrame:
     if df is not None and not df.empty:
         f64_cols = df.select_dtypes(include=["float64"]).columns
@@ -408,7 +422,7 @@ def _read_parquet_pruned(source, columns: list[str]) -> pd.DataFrame:
     return df
 
 
-@st.cache_data(ttl=300, max_entries=3)
+@st.cache_data(ttl=60, max_entries=1)
 def load_data(league_name: str, div_key: str, cache_ver: int = 3):
     slug = _league_slug_from_div_key(div_key, league_name)
     df = None
@@ -470,7 +484,7 @@ def load_data(league_name: str, div_key: str, cache_ver: int = 3):
     return df, last_update_str or "Recent"
 
 
-@st.cache_data(ttl=300, max_entries=4)
+@st.cache_data(ttl=60, max_entries=1)
 def load_fixtures_model(fixtures_endpoint: str, fixtures_local_filename: str, version_key: str | None = None):
     try:
         df = api_read_parquet(f"{API_BASE}{fixtures_endpoint}")
@@ -492,7 +506,7 @@ def load_fixtures_model(fixtures_endpoint: str, fixtures_local_filename: str, ve
         return pd.DataFrame()
 
 
-@st.cache_data(ttl=86400, max_entries=3)
+@st.cache_data(ttl=300, max_entries=1)
 def load_historical_calendar(historical_slug: str, cache_ver: int = 6) -> pd.DataFrame:
     if not historical_slug:
         return pd.DataFrame()
@@ -517,7 +531,7 @@ def load_historical_calendar(historical_slug: str, cache_ver: int = 6) -> pd.Dat
         return pd.DataFrame()
 
 
-@st.cache_data(ttl=300, max_entries=3)
+@st.cache_data(ttl=60, max_entries=1)
 def load_ratings_snapshots(country: str, league_name: str, version_key: str | None = None) -> pd.DataFrame:
     qs = urlencode({"country": country, "league": league_name})
     df = None
@@ -5922,7 +5936,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 </html>
 """
 
-@st.cache_data(ttl=300, max_entries=6, show_spinner=False)
+@st.cache_data(ttl=300, max_entries=8, show_spinner=False)
 def _build_league_bundle_gz(
     league_name: str,
     div_key: str,
@@ -5938,42 +5952,42 @@ def _build_league_bundle_gz(
     user_tz_name: str,
 ) -> tuple[bytes, str, bool]:
     country = str(div_key).split("__")[0] if div_key else ""
-    tasks = {
-        "data": lambda: load_data(league_name, div_key, cache_ver=5),
-        "fix": lambda: load_fixtures_model(fixtures_endpoint, fixtures_local_filename, version_key=cur_ver),
-        "snaps": lambda: load_ratings_snapshots(country, league_name, snap_ver),
-    }
-    if historical_slug:
-        tasks["hist"] = lambda: load_historical_calendar(historical_slug, cache_ver=6)
-    res = run_parallel(tasks, max_workers=4)
-    df_raw, last_update_str = res["data"]
-    df_fixtures = res["fix"]
-    df_snapshots = res["snaps"]
-    df_hist_cal = res.get("hist", pd.DataFrame())
-    fb_dict = dict(fallback_fotmob_items) if fallback_fotmob_items else None
-    co_dict = dict(color_override_items) if color_override_items else None
-    try:
-        utz = ZoneInfo(user_tz_name)
-    except Exception:
-        utz = get_user_tz()
-    bundle = build_bundle(
-        df_raw,
-        df_fixtures,
-        last_update_str,
-        league_name=league_name,
-        store_key=store_key,
-        fallback_fotmob_ids=fb_dict,
-        color_overrides=co_dict,
-        df_hist_cal=df_hist_cal,
-        df_snapshots=df_snapshots,
-        user_tz=utz,
-    )
-    is_empty = bool(df_raw.empty)
-    bundle_json = json.dumps(bundle, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
-    gz_bytes = gzip.compress(bundle_json.encode("utf-8"), compresslevel=6)
-    del bundle, bundle_json
-    _release_pyarrow_memory()
-    gc.collect()
+    with _BUNDLE_BUILD_SEMAPHORE:
+        tasks = {
+            "data": lambda: load_data(league_name, div_key, cache_ver=5),
+            "fix": lambda: load_fixtures_model(fixtures_endpoint, fixtures_local_filename, version_key=cur_ver),
+            "snaps": lambda: load_ratings_snapshots(country, league_name, snap_ver),
+        }
+        if historical_slug:
+            tasks["hist"] = lambda: load_historical_calendar(historical_slug, cache_ver=6)
+        res = run_parallel(tasks, max_workers=2)
+        df_raw, last_update_str = res["data"]
+        df_fixtures = res["fix"]
+        df_snapshots = res["snaps"]
+        df_hist_cal = res.get("hist", pd.DataFrame())
+        fb_dict = dict(fallback_fotmob_items) if fallback_fotmob_items else None
+        co_dict = dict(color_override_items) if color_override_items else None
+        try:
+            utz = ZoneInfo(user_tz_name)
+        except Exception:
+            utz = get_user_tz()
+        bundle = build_bundle(
+            df_raw,
+            df_fixtures,
+            last_update_str,
+            league_name=league_name,
+            store_key=store_key,
+            fallback_fotmob_ids=fb_dict,
+            color_overrides=co_dict,
+            df_hist_cal=df_hist_cal,
+            df_snapshots=df_snapshots,
+            user_tz=utz,
+        )
+        is_empty = bool(df_raw.empty)
+        bundle_json = json.dumps(bundle, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+        gz_bytes = gzip.compress(bundle_json.encode("utf-8"), compresslevel=6)
+        del df_raw, df_fixtures, df_snapshots, df_hist_cal, res, bundle, bundle_json
+        _trim_memory()
     return gz_bytes, last_update_str, is_empty
 
 
@@ -6028,8 +6042,7 @@ def render_league_page(
     rendered_html = inject_tz_cookie_sync(HTML_TEMPLATE.replace("__BUNDLE_JSON__", bundle_json))
     components.html(rendered_html, height=900, scrolling=False)
     del bundle_json, rendered_html
-    _release_pyarrow_memory()
-    gc.collect()
+    _trim_memory()
 
     @st.fragment(run_every=180)
     def _league_strength_auto_refresh():

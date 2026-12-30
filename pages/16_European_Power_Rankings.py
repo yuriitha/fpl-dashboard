@@ -1,3 +1,5 @@
+import ctypes
+import gc
 import importlib as _importlib
 import math
 import os as _os
@@ -98,7 +100,7 @@ _HISTORY_PALETTE = [
 ]
 
 
-@st.cache_data(ttl=300, show_spinner=False)
+@st.cache_data(ttl=300, max_entries=1, show_spinner=False)
 def load_power_rankings() -> dict:
     resp = api_get(f"{API_BASE}/european_power_rankings", timeout=15)
     resp.raise_for_status()
@@ -515,3 +517,8 @@ def main() -> None:
 
 
 main()
+gc.collect()
+try:
+    ctypes.CDLL("libc.so.6").malloc_trim(0)
+except Exception:
+    pass
