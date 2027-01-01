@@ -2102,6 +2102,7 @@ def build_bundle(
                         snap_7d = pd.concat([snap_older, snap_recent], ignore_index=True).sort_values("ts_dt")
                     else:
                         snap_7d = snap_recent.sort_values("ts_dt")
+                    max_ts_min = str(snap_7d["ts_min"].iloc[-1]) if not snap_7d.empty else ""
                     for c_str, grp_l in snap_7d.groupby("code"):
                         c_str = str(c_str)
                         _att_l = grp_l["att_live"].to_numpy(dtype=float)
@@ -2111,7 +2112,7 @@ def build_bundle(
                             if "overall_live" in grp_l.columns
                             else (_att_l - _def_l)
                         )
-                        live_history[c_str] = [
+                        pts_live = [
                             [ts_v, a_v, df_v, o_v]
                             for ts_v, a_v, df_v, o_v in zip(
                                 grp_l["ts_min"].tolist(),
@@ -2120,6 +2121,11 @@ def build_bundle(
                                 np.round(_ovr_l, 3).tolist(),
                             )
                         ]
+                        if pts_live and max_ts_min and pts_live[-1][0] < max_ts_min:
+                            last_dt_c = grp_l["ts_dt"].iloc[-1]
+                            if pd.notna(last_dt_c) and (max_ts - last_dt_c) <= pd.Timedelta(hours=24):
+                                pts_live.append([max_ts_min, pts_live[-1][1], pts_live[-1][2], pts_live[-1][3]])
+                        live_history[c_str] = pts_live
 
     # Fallback: ensure today's live calibrated rating point (R_live) is present unless team played today
     try:
