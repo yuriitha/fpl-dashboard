@@ -118,15 +118,27 @@ def _apply_xg_soft_ceiling(x: float, x0: float = 2.40, gamma: float = 0.78) -> f
 def _transform_uefa_dom_rating(
     att: float,
     def_r: float,
-    dom_b: float = 0.95,
-    tmp_b: float = 0.90,
+    dom_b: float = 0.84,
+    tmp_b: float = 0.72,
     t_ref: float = 1.38,
+    div_std: float | None = None,
+    div_t_mean: float | None = None,
+    tmp_lg_b: float = 0.35,
+    std_ref: float = 0.23,
+    std_exp: float = 0.25,
 ) -> tuple[float, float]:
     a_f = max(1e-6, float(att))
     d_f = max(1e-6, float(def_r))
     t_log = 0.5 * (math.log(a_f) + math.log(d_f))
     s_log = 0.5 * (math.log(a_f) - math.log(d_f))
-    t_new = math.log(max(0.5, t_ref)) + tmp_b * (t_log - math.log(max(0.5, t_ref)))
+    if div_std is not None and std_exp != 0.0:
+        s_log = s_log / ((max(0.08, float(div_std)) / std_ref) ** std_exp)
+    t_ref_l = math.log(max(0.5, t_ref))
+    if div_t_mean is not None:
+        ltmp = float(div_t_mean)
+        t_new = t_ref_l + tmp_b * (t_log - ltmp) + tmp_lg_b * (ltmp - t_ref_l)
+    else:
+        t_new = t_ref_l + tmp_b * (t_log - t_ref_l)
     s_new = dom_b * s_log
     return math.exp(t_new + s_new), math.exp(t_new - s_new)
 
@@ -328,6 +340,9 @@ def main() -> None:
                 "Global Anchor": fl["global_anchor"].astype(float),
                 "Country Anchor": fl["country_anchor"].astype(float),
                 "Div Anchor": fl["div_anchor"].astype(float),
+                "Tempo Disc": pd.to_numeric(fl["league_tempo_disc"], errors="coerce") if "league_tempo_disc" in fl.columns else np.nan,
+                "Spread (σ)": pd.to_numeric(fl["league_spread_std"], errors="coerce") if "league_spread_std" in fl.columns else np.nan,
+                "Slope": pd.to_numeric(fl["league_slope"], errors="coerce") if "league_slope" in fl.columns else np.nan,
                 "1Y Δ": pd.to_numeric(fl["anchor_delta_1y"], errors="coerce"),
                 "Avg xGD vs PL": fl["xgd_vs_pl"].astype(float),
                 "xG For": fl["xg_for_vs_pl"].astype(float),
@@ -349,6 +364,9 @@ def main() -> None:
                     "Global Anchor": st.column_config.ProgressColumn("Global Anchor", min_value=0.0, max_value=1.0, format="%.3f"),
                     "Country Anchor": st.column_config.NumberColumn("Country Anc", format="%.3f"),
                     "Div Anchor": st.column_config.NumberColumn("Div Anc", format="%.3f"),
+                    "Tempo Disc": st.column_config.NumberColumn("Tempo Disc", format="%.3f", help="League goal-tempo multiplier relative to England (1.000)."),
+                    "Spread (σ)": st.column_config.NumberColumn("Spread (σ)", format="%.3f", help="Domestic log-strength dispersion used to normalize top-heavy leagues."),
+                    "Slope": st.column_config.NumberColumn("Slope", format="%.3f", help="Learned transfer slope from domestic strength to UEFA."),
                     "1Y Δ": st.column_config.NumberColumn("1Y Δ", format="%+.3f"),
                     "Avg xGD vs PL": st.column_config.NumberColumn("xGD vs PL", format="%+.2f"),
                     "xG For": st.column_config.NumberColumn("xG For", format="%.2f"),
@@ -504,15 +522,35 @@ def main() -> None:
                 ca = sim_row_map[key_a]
                 cb = sim_row_map[key_b]
 
+                pl_base = data.get("pl_baseline") or {}
+                b_t_rel = float(pl_base.get("beta_t_rel", 0.72))
+                b_t_lg = float(pl_base.get("beta_t_lg", 0.35))
+                s_ref = float(pl_base.get("std_ref", 0.23))
+                s_exp = float(pl_base.get("std_exp", 0.25))
+
                 def _uefa_proj_rating(row) -> tuple[float, float]:
                     d_att = row.get("dom_att")
                     d_def = row.get("dom_def")
                     ga = float(row.get("global_anchor", 1.0) or 1.0)
+                    t_disc = float(row.get("league_tempo_disc", 1.0) or 1.0)
+                    d_std = row.get("div_spread_std")
+                    d_tm = row.get("div_t_mean")
+                    slp = float(row.get("league_slope", pl_base.get("beta_s", 0.84)) or 0.84)
                     if pd.notna(d_att) and pd.notna(d_def) and float(d_att) > 0 and float(d_def) > 0:
-                        ta, td = _transform_uefa_dom_rating(float(d_att), float(d_def))
+                        ta, td = _transform_uefa_dom_rating(
+                            float(d_att),
+                            float(d_def),
+                            dom_b=slp,
+                            tmp_b=b_t_rel,
+                            div_std=(float(d_std) if pd.notna(d_std) else None),
+                            div_t_mean=(float(d_tm) if pd.notna(d_tm) else None),
+                            tmp_lg_b=b_t_lg,
+                            std_ref=s_ref,
+                            std_exp=s_exp,
+                        )
                         ea = 0.0 if use_pure else float(row.get("eu_att_delta", 0.0) or 0.0)
                         ed = 0.0 if use_pure else float(row.get("eu_def_delta", 0.0) or 0.0)
-                        return ta * math.exp(ea) * ga, (td / max(1e-6, ga)) * math.exp(ed)
+                        return ta * math.exp(ea) * ga * t_disc, (td / max(1e-6, ga)) * math.exp(ed) * t_disc
                     return float(row[c_gatt]), float(row[c_gdef])
 
                 pa_att, pa_def = _uefa_proj_rating(ca)
