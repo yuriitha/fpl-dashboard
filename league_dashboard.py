@@ -2444,10 +2444,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .ratings-tbl th[data-rsort="def"],
   .ratings-tbl th[data-rsort="overall"],
   .ratings-tbl td:nth-child(n+3) {
-    text-align: right;
+    text-align: center;
     font-variant-numeric: tabular-nums;
   }
-  .ratings-tbl .r-val-wrap { justify-content: flex-end; }
+  .ratings-tbl .r-val-wrap { justify-content: center; }
   .r-delta.pos { color: var(--green); background: rgba(16, 185, 129, 0.14); }
   .r-delta.neg { color: var(--red); background: rgba(225, 29, 72, 0.13); }
   .r-delta.flat { color: var(--muted); background: rgba(100, 116, 139, 0.10); }
