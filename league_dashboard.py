@@ -4090,15 +4090,19 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const isXgMode = state.ratingMode === "xg";
       const isUefaBundle = Boolean(BUNDLE.is_uefa);
       const sNeut = Number((snap && snap.neutral_sc) || sd.neutralSc || 0.75);
-      const gMeanAtt = activeTeams.length
-        ? Math.exp(activeTeams.reduce((acc, t) => acc + Math.log(Math.max(1e-4, Number(t.att) || 1.0)), 0) / activeTeams.length)
+      const refAtt = activeTeams.length
+        ? (isUefaBundle
+            ? Math.exp(activeTeams.reduce((acc, t) => acc + Math.log(Math.max(1e-4, Number(t.att) || 1.0)), 0) / activeTeams.length)
+            : activeTeams.reduce((acc, t) => acc + (Number(t.att) || 1.0), 0) / activeTeams.length)
         : 1.35;
-      const gMeanDef = activeTeams.length
-        ? Math.exp(activeTeams.reduce((acc, t) => acc + Math.log(Math.max(1e-4, Number(t.def) || 1.0)), 0) / activeTeams.length)
+      const refDef = activeTeams.length
+        ? (isUefaBundle
+            ? Math.exp(activeTeams.reduce((acc, t) => acc + Math.log(Math.max(1e-4, Number(t.def) || 1.0)), 0) / activeTeams.length)
+            : activeTeams.reduce((acc, t) => acc + (Number(t.def) || 1.0), 0) / activeTeams.length)
         : 1.35;
-      const kAtt = isXgMode ? (gMeanDef * sNeut) : 1.0;
-      const kDef = isXgMode ? (gMeanAtt * sNeut) : 1.0;
-      const leagueAvgXg = gMeanAtt * gMeanDef * sNeut;
+      const kAtt = isXgMode ? (refDef * sNeut) : 1.0;
+      const kDef = isXgMode ? (refAtt * sNeut) : 1.0;
+      const leagueAvgXg = refAtt * refDef * sNeut;
 
       const displayTeams = isXgMode
         ? (() => {
