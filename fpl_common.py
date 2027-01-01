@@ -313,9 +313,22 @@ def _get_http_session() -> requests.Session:
     return sess
 
 
+def _release_pyarrow_memory() -> None:
+    try:
+        import pyarrow as pa
+        pa.default_memory_pool().release_unused()
+    except Exception:
+        pass
+
+
+@st.cache_resource
+def _get_shared_executor() -> ThreadPoolExecutor:
+    return ThreadPoolExecutor(max_workers=2)
+
+
 def run_parallel(
     tasks: dict[str, Callable[[], Any]],
-    max_workers: int = 4,
+    max_workers: int = 2,
 ) -> dict[str, Any]:
     if not tasks:
         return {}
@@ -343,9 +356,9 @@ def run_parallel(
             return fn()
         return _runner
 
-    with ThreadPoolExecutor(max_workers=min(max_workers, len(tasks))) as pool:
-        futures = {k: pool.submit(_wrap(fn)) for k, fn in tasks.items()}
-        return {k: fut.result() for k, fut in futures.items()}
+    pool = _get_shared_executor()
+    futures = {k: pool.submit(_wrap(fn)) for k, fn in tasks.items()}
+    return {k: fut.result() for k, fut in futures.items()}
 
 
 def api_get(path_or_url: str, **kwargs) -> requests.Response:
@@ -367,23 +380,34 @@ def api_read_parquet(
 ) -> pd.DataFrame:
     url = _resolve_api_url(path_or_url)
     r = _get_http_session().get(url, headers=api_headers(), timeout=timeout)
-    r.raise_for_status()
-    bio = io.BytesIO(r.content)
-    if columns is not None:
-        try:
-            return pd.read_parquet(bio, columns=columns)
-        except Exception:
-            bio.seek(0)
-            df = pd.read_parquet(bio)
-            keep = [c for c in columns if c in df.columns]
-            return df[keep].copy() if keep else df
-    return pd.read_parquet(bio)
+    bio = None
+    try:
+        r.raise_for_status()
+        bio = io.BytesIO(r.content)
+        if columns is not None:
+            try:
+                return pd.read_parquet(bio, columns=columns)
+            except Exception:
+                bio.seek(0)
+                df = pd.read_parquet(bio)
+                keep = [c for c in columns if c in df.columns]
+                return df[keep].copy() if keep else df
+        return pd.read_parquet(bio)
+    finally:
+        if bio is not None:
+            try:
+                bio.close()
+            except Exception:
+                pass
+        r.close()
+        del r, bio
+        _release_pyarrow_memory()
 
 
 _LOCAL_STREAMLIT_DIR = "/opt/streamlit"
 
 
-@st.cache_data(ttl=120, max_entries=2)
+@st.cache_data(ttl=120, max_entries=1)
 def load_shared_fpl_metadata() -> dict:
     try:
         r = api_get(f"{API_BASE}/fpl_metadata", timeout=8)
@@ -401,7 +425,7 @@ def load_shared_fpl_metadata() -> dict:
     return {}
 
 
-@st.cache_data(ttl=180, max_entries=2)
+@st.cache_data(ttl=180, max_entries=1)
 def load_shared_fpl_players_df() -> pd.DataFrame:
     try:
         return api_read_parquet(f"{API_BASE}/fpl_players")
@@ -412,7 +436,7 @@ def load_shared_fpl_players_df() -> pd.DataFrame:
         raise
 
 
-@st.cache_data(ttl=180, max_entries=2)
+@st.cache_data(ttl=180, max_entries=1)
 def load_shared_ucl_metadata() -> dict:
     try:
         r = api_get(f"{API_BASE}/ucl_metadata", timeout=8)
@@ -430,7 +454,7 @@ def load_shared_ucl_metadata() -> dict:
     return {}
 
 
-@st.cache_data(ttl=180, max_entries=2)
+@st.cache_data(ttl=180, max_entries=1)
 def load_shared_ucl_players_df() -> pd.DataFrame:
     try:
         return api_read_parquet(f"{API_BASE}/ucl_players")

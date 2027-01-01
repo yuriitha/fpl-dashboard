@@ -305,9 +305,6 @@ def _fetch_league_strength_version(div_key: str, fixtures_endpoint: str):
             ver = {
                 k: v_json.get(k)
                 for k in (
-                    "model_updated_at",
-                    "last_processed_date",
-                    "last_processed_match",
                     "div_scraped",
                     "ts_etag",
                     "ts_lm",
@@ -328,10 +325,8 @@ def _fetch_league_strength_version(div_key: str, fixtures_endpoint: str):
         if meta_resp.status_code == 200:
             meta_json = meta_resp.json()
             div_data = meta_json.get("divisions", {}).get(div_key, {})
-            ver["model_updated_at"] = meta_json.get("model_updated_at")
-            ver["last_processed_date"] = meta_json.get("last_processed_date")
-            ver["last_processed_match"] = meta_json.get("last_processed_match")
-            ver["div_scraped"] = div_data.get("last_scraped")
+            if div_data.get("last_scraped") is not None:
+                ver["div_scraped"] = div_data.get("last_scraped")
     except Exception:
         pass
     if slug:
@@ -389,7 +384,7 @@ def _release_pyarrow_memory() -> None:
         pass
 
 
-_BUNDLE_BUILD_SEMAPHORE = threading.Semaphore(2)
+_BUNDLE_BUILD_SEMAPHORE = threading.Semaphore(1)
 
 
 def _trim_memory() -> None:
@@ -425,7 +420,6 @@ def _read_parquet_pruned(source, columns: list[str]) -> pd.DataFrame:
     return df
 
 
-@st.cache_data(ttl=60, max_entries=1)
 def load_data(league_name: str, div_key: str, cache_ver: int = 3, version_key: str | None = None):
     slug = _league_slug_from_div_key(div_key, league_name)
     df = None
@@ -487,7 +481,6 @@ def load_data(league_name: str, div_key: str, cache_ver: int = 3, version_key: s
     return df, last_update_str or "Recent"
 
 
-@st.cache_data(ttl=60, max_entries=1)
 def load_fixtures_model(fixtures_endpoint: str, fixtures_local_filename: str, version_key: str | None = None):
     try:
         df = api_read_parquet(f"{API_BASE}{fixtures_endpoint}")
@@ -509,7 +502,6 @@ def load_fixtures_model(fixtures_endpoint: str, fixtures_local_filename: str, ve
         return pd.DataFrame()
 
 
-@st.cache_data(ttl=300, max_entries=1)
 def load_historical_calendar(historical_slug: str, cache_ver: int = 6) -> pd.DataFrame:
     if not historical_slug:
         return pd.DataFrame()
@@ -534,7 +526,6 @@ def load_historical_calendar(historical_slug: str, cache_ver: int = 6) -> pd.Dat
         return pd.DataFrame()
 
 
-@st.cache_data(ttl=60, max_entries=1)
 def load_ratings_snapshots(country: str, league_name: str, version_key: str | None = None) -> pd.DataFrame:
     qs = urlencode({"country": country, "league": league_name})
     df = None
@@ -6027,7 +6018,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 </html>
 """
 
-@st.cache_data(ttl=300, max_entries=8, show_spinner=False)
+@st.cache_data(ttl=600, max_entries=4, show_spinner=False)
 def _build_league_bundle_gz(
     league_name: str,
     div_key: str,
@@ -6044,18 +6035,10 @@ def _build_league_bundle_gz(
 ) -> tuple[bytes, str, bool]:
     country = str(div_key).split("__")[0] if div_key else ""
     with _BUNDLE_BUILD_SEMAPHORE:
-        tasks = {
-            "data": lambda: load_data(league_name, div_key, cache_ver=5, version_key=cur_ver),
-            "fix": lambda: load_fixtures_model(fixtures_endpoint, fixtures_local_filename, version_key=cur_ver),
-            "snaps": lambda: load_ratings_snapshots(country, league_name, snap_ver),
-        }
-        if historical_slug:
-            tasks["hist"] = lambda: load_historical_calendar(historical_slug, cache_ver=6)
-        res = run_parallel(tasks, max_workers=2)
-        df_raw, last_update_str = res["data"]
-        df_fixtures = res["fix"]
-        df_snapshots = res["snaps"]
-        df_hist_cal = res.get("hist", pd.DataFrame())
+        df_raw, last_update_str = load_data(league_name, div_key, cache_ver=5, version_key=cur_ver)
+        df_fixtures = load_fixtures_model(fixtures_endpoint, fixtures_local_filename, version_key=cur_ver)
+        df_snapshots = load_ratings_snapshots(country, league_name, snap_ver)
+        df_hist_cal = load_historical_calendar(historical_slug, cache_ver=6) if historical_slug else pd.DataFrame()
         fb_dict = dict(fallback_fotmob_items) if fallback_fotmob_items else None
         co_dict = dict(color_override_items) if color_override_items else None
         try:
@@ -6077,7 +6060,7 @@ def _build_league_bundle_gz(
         is_empty = bool(df_raw.empty)
         bundle_json = json.dumps(bundle, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
         gz_bytes = gzip.compress(bundle_json.encode("utf-8"), compresslevel=6)
-        del df_raw, df_fixtures, df_snapshots, df_hist_cal, res, bundle, bundle_json
+        del df_raw, df_fixtures, df_snapshots, df_hist_cal, bundle, bundle_json
         _trim_memory()
     return gz_bytes, last_update_str, is_empty
 
@@ -6100,7 +6083,8 @@ def render_league_page(
     snap_ver = None
     if cur_ver:
         try:
-            snap_ver = json.loads(cur_ver).get("model_updated_at")
+            _vj = json.loads(cur_ver)
+            snap_ver = _vj.get("ts_lm") or _vj.get("ts_etag") or _vj.get("div_scraped")
         except Exception:
             snap_ver = None
     user_tz_name = get_user_tz_name()
@@ -6135,16 +6119,12 @@ def render_league_page(
     del bundle_json, rendered_html
     _trim_memory()
 
-    @st.fragment(run_every=180)
+    @st.fragment(run_every=300)
     def _league_strength_auto_refresh():
         latest_ver = _fetch_league_strength_version(div_key, fixtures_endpoint)
         cur_ver = st.session_state.get(session_ver_key)
         if latest_ver and cur_ver and latest_ver != cur_ver:
             st.session_state[session_ver_key] = latest_ver
-            _build_league_bundle_gz.clear()
-            load_data.clear()
-            load_fixtures_model.clear()
-            load_ratings_snapshots.clear()
             st.rerun(scope="app")
 
     _league_strength_auto_refresh()

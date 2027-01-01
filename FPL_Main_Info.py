@@ -161,7 +161,7 @@ def load_players_df() -> pd.DataFrame:
     return load_shared_fpl_players_df()
 
 
-@st.cache_data(ttl=180, max_entries=2)
+@st.cache_data(ttl=180, max_entries=1)
 def load_player_stats_meta() -> dict[int, dict]:
     data = {}
     try:
@@ -186,7 +186,7 @@ def load_player_stats_meta() -> dict[int, dict]:
     return out
 
 
-@st.cache_data(ttl=180, max_entries=2)
+@st.cache_data(ttl=180, max_entries=1)
 def load_fixtures_model() -> pd.DataFrame:
     try:
         return api_read_parquet(f"{API_BASE}/fpl_fixtures_model")
@@ -200,7 +200,7 @@ def load_fixtures_model() -> pd.DataFrame:
         return pd.DataFrame()
 
 
-@st.cache_data(ttl=300, max_entries=2)
+@st.cache_data(ttl=300, max_entries=1)
 def load_pl_bookmaker_odds() -> dict[tuple[str, str], tuple[tuple[float, float], tuple[float, float]]]:
     cols = [
         "country", "league", "match_result",

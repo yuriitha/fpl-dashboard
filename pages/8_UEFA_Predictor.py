@@ -275,7 +275,7 @@ def _fetch_predictor_version():
     return None
 
 
-@st.cache_data(ttl=60, max_entries=2)
+@st.cache_data(ttl=120, max_entries=1)
 def load_all_predictor_bundle():
     manifest = None
     try:
@@ -311,7 +311,7 @@ def load_all_predictor_bundle():
             jobs.append((tour, int(md)))
 
     datasets = {tour: {} for tour in available_tournaments}
-    with ThreadPoolExecutor(max_workers=8) as pool:
+    with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(lambda jm: _fetch_single_md(jm[0], jm[1]), jobs))
 
     for (tour, md), raw_data in zip(jobs, results):

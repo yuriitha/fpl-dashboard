@@ -1,8 +1,6 @@
 import streamlit as st
 import pandas as pd
 import numpy as np
-import matplotlib.pyplot as plt
-import matplotlib.colors as mcolors
 import json
 import urllib.request
 
@@ -848,32 +846,6 @@ else:
     display_columns = base_cols + _pick_view(sample_1y, att_1y, def_1y) + _pick_view(sample_3y, att_3y, def_3y) + tail_cols
 
 existing_cols = [c for c in display_columns if c in filtered_df.columns]
-
-def soft_gradient(s, cmap_name='Blues', alpha=0.25, max_cap=None, reverse=False):
-    if s.empty:
-        return ['' for _ in s]
-    s_min, s_max = s.min(), s.max()
-    if max_cap is not None and not pd.isna(s_max):
-        s_max = min(s_max, max_cap)
-    if pd.isna(s_min) or pd.isna(s_max) or s_min >= s_max:
-        return ['' for _ in s]
-
-    cmap = plt.get_cmap(cmap_name)
-    norm = mcolors.Normalize(vmin=s_min, vmax=s_max)
-
-    styles = []
-    for val in s:
-        if pd.isna(val):
-            styles.append('')
-        else:
-            val_clamped = min(val, s_max) if max_cap is not None else val
-            norm_val = norm(val_clamped)
-            if reverse:
-                norm_val = 1.0 - norm_val
-            r, g, b, _ = cmap(norm_val)
-            styles.append(f'background-color: rgba({int(r*255)}, {int(g*255)}, {int(b*255)}, {alpha})')
-    return styles
-
 
 def soft_blue_gradient(s, min_alpha=0.05, max_alpha=0.36, max_cap=None):
     if s.empty:

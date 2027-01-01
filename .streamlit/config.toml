@@ -1,5 +1,13 @@
+[global]
+minCachedMessageSize = 5000000
+maxCachedMessageAge = 0
+
+[runner]
+postScriptGC = true
+
 [server]
 enableXsrfProtection = true
+disconnectedSessionTTL = 30
 
 [client]
 showErrorDetails = false
