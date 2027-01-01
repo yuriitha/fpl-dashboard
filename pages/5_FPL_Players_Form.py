@@ -390,7 +390,7 @@ def get_available(exclude_key=None):
                 mask &= (df['Play Pos'].isin(cv_pl_pos) | df['Play Pos'].isna())
             else:
                 mask &= df['Play Pos'].isin(cv_pl_pos)
-    if exclude_key != 'search_name_form': mask &= df['full_name'].str.contains(cv_search, case=False, na=False)
+    if exclude_key != 'search_name_form': mask &= df['full_name'].str.contains(cv_search, case=False, na=False, regex=False)
 
     _slider_cols = {
         'f_mins1y_form':   ('min_played_1y',         DEFAULTS['f_mins1y_form']),
@@ -430,7 +430,7 @@ def get_base_df(exclude_key=None):
     mask = (
         df['element_type'].isin(cv_pos) &
         df['team_short_name'].isin(cv_teams) &
-        df['full_name'].str.contains(cv_search, case=False, na=False)
+        df['full_name'].str.contains(cv_search, case=False, na=False, regex=False)
     )
 
     if cv_pl_pos:
@@ -686,7 +686,7 @@ mask = (
     df['element_type'].isin(selected_positions if selected_positions else []) &
     df['team_short_name'].isin(selected_teams  if selected_teams  else []) &
     play_pos_mask &
-    (df['full_name'].str.contains(search_name, case=False, na=False))
+    (df['full_name'].str.contains(search_name, case=False, na=False, regex=False))
 )
 
 filter_vars = [

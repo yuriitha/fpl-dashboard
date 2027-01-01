@@ -187,9 +187,12 @@ def _load_team_colors_maps(
                 df_c = pd.read_csv(p)
                 for r in df_c.to_dict("records"):
                     t_name = str(r["team_name"]).strip()
-                    code_map[t_name] = str(r.get("abbr", t_name[:3])).strip().upper()
-                    light_map[t_name] = str(r.get("color_light", r.get("color", "#64748b"))).strip()
-                    dark_map[t_name] = str(r.get("color_dark", r.get("color", "#94a3b8"))).strip()
+                    _abbr_raw = r.get("abbr")
+                    _cl_raw = r.get("color_light", r.get("color"))
+                    _cd_raw = r.get("color_dark", r.get("color"))
+                    code_map[t_name] = (str(_abbr_raw).strip().upper() if pd.notna(_abbr_raw) and str(_abbr_raw).strip() else t_name[:3].upper())
+                    light_map[t_name] = (str(_cl_raw).strip() if pd.notna(_cl_raw) and str(_cl_raw).strip() else "#64748b")
+                    dark_map[t_name] = (str(_cd_raw).strip() if pd.notna(_cd_raw) and str(_cd_raw).strip() else "#94a3b8")
                 if code_map:
                     break
             except Exception:
@@ -423,7 +426,7 @@ def _read_parquet_pruned(source, columns: list[str]) -> pd.DataFrame:
 
 
 @st.cache_data(ttl=60, max_entries=1)
-def load_data(league_name: str, div_key: str, cache_ver: int = 3):
+def load_data(league_name: str, div_key: str, cache_ver: int = 3, version_key: str | None = None):
     slug = _league_slug_from_div_key(div_key, league_name)
     df = None
     if slug:
@@ -630,6 +633,15 @@ def _build_season_archive(df_all: pd.DataFrame, current_season: str, df_hist_cal
         arr = np.round(pd.to_numeric(df_src[col], errors="coerce").to_numpy(dtype=float), nd)
         if np.isnan(arr).any():
             arr = np.where(np.isnan(arr), default_val, arr)
+        return arr.tolist()
+
+    def _round_nullable_list(df_src: pd.DataFrame, col: str, nd: int) -> list[float | None]:
+        n = len(df_src)
+        if col not in df_src.columns:
+            return [None] * n
+        arr = np.round(pd.to_numeric(df_src[col], errors="coerce").to_numpy(dtype=float), nd)
+        if np.isnan(arr).any():
+            return [None if v != v else float(v) for v in arr.tolist()]
         return arr.tolist()
 
     def _round_opt_list(df_src: pd.DataFrame, col: str, nd: int, fallbacks: list[float]) -> list[float]:
@@ -850,10 +862,10 @@ def _build_season_archive(df_all: pd.DataFrame, current_season: str, df_hist_cal
         # Vectorized numeric column extraction (eliminates 72,960 _rf() calls)
         h_xg_arr = _round_list(df_s, "home_xg", 2)
         a_xg_arr = _round_list(df_s, "away_xg", 2)
-        h_xgo_arr = _round_list(df_s, "home_xg_odds", 2)
-        a_xgo_arr = _round_list(df_s, "away_xg_odds", 2)
-        h_d_arr = _round_list(df_s, "home_delta", 2)
-        a_d_arr = _round_list(df_s, "away_delta", 2)
+        h_xgo_arr = _round_nullable_list(df_s, "home_xg_odds", 2)
+        a_xgo_arr = _round_nullable_list(df_s, "away_xg_odds", 2)
+        h_d_arr = _round_nullable_list(df_s, "home_delta", 2)
+        a_d_arr = _round_nullable_list(df_s, "away_delta", 2)
         h_cs_arr = _round_list(df_s, "home_cs", 1)
         a_cs_arr = _round_list(df_s, "away_cs", 1)
         h_att_fb = [start_ratings.get(c, [1.3, 1.3, 0.0])[0] for c in hc_arr]
@@ -1776,6 +1788,16 @@ def build_bundle(
             calendar["gw_dates"] = gw_dates
             pair_to_odds = {}
             for cr in curr_rows.to_dict("records"):
+                cr_res = cr.get("match_result")
+                if pd.notna(cr_res) and str(cr_res).strip() and str(cr_res).strip().lower() not in ("none", "nan"):
+                    continue
+                cr_gw = cr.get("gw")
+                if pd.isna(cr_gw):
+                    continue
+                try:
+                    gw_int = int(cr_gw)
+                except (TypeError, ValueError):
+                    continue
                 ch = str(cr.get("home_team_code", "")).strip()
                 ca = str(cr.get("away_team_code", "")).strip()
                 if not ch or not ca:
@@ -1789,7 +1811,7 @@ def build_bundle(
                     ac_o = cr.get("away_cs_odds")
                     h_cs_v = round(float(hc_o), 1) if pd.notna(hc_o) else round(float(np.exp(-a_xg_v) * 100.0), 1)
                     a_cs_v = round(float(ac_o), 1) if pd.notna(ac_o) else round(float(np.exp(-h_xg_v) * 100.0), 1)
-                    pair_to_odds[(ch, ca)] = ((h_xg_v, h_cs_v), (a_xg_v, a_cs_v))
+                    pair_to_odds[(gw_int, ch, ca)] = ((h_xg_v, h_cs_v), (a_xg_v, a_cs_v))
 
             def _make_cal_entry(opp_code: str, is_home: bool, dt_s: str, m_xg: float, m_cs: float, m_xg_r: float, m_cs_r: float, m_xg_f: float, m_cs_f: float, odds_pair):
                 if odds_pair is not None:
@@ -1832,7 +1854,7 @@ def build_bundle(
                 ac = str(r.get("team_a_short", "")).strip()
                 kd = r.get("kickoff_dt")
                 dt_str = f"{kd.day} {kd.strftime('%b')}" if pd.notna(kd) else ""
-                odds_match = pair_to_odds.get((hc, ac))
+                odds_match = pair_to_odds.get((int(r["event"]), hc, ac))
                 if hc in cal_map:
                     cal_map[hc].setdefault(gw_key, []).append(
                         _make_cal_entry(
@@ -1860,7 +1882,41 @@ def build_bundle(
             calendar["fixtures"] = cal_map
 
     # Historical ratings for ALL PL teams (current 20 + historical 22) across seasons
-    hist_home = df_played[
+    _df_played_hist = df_played
+    if is_uefa and df_hist_cal is not None and not df_hist_cal.empty and "season" in df_hist_cal.columns:
+        _hist_min_dt: dict[str, pd.Timestamp] = {}
+        _hist_clubs: dict[str, set[str]] = {}
+        for _hs, _hgrp in df_hist_cal.groupby(df_hist_cal["season"].astype(str)):
+            if "kickoff_time" in _hgrp.columns:
+                _hko = pd.to_datetime(_hgrp["kickoff_time"], errors="coerce", utc=True).dropna()
+                if not _hko.empty:
+                    _hist_min_dt[_hs] = _hko.min().tz_localize(None) - pd.Timedelta(days=5)
+            if {"team_h_code", "team_a_code"}.issubset(_hgrp.columns):
+                _hist_clubs[_hs] = (
+                    set(_hgrp["team_h_code"].dropna().astype(str).str.strip())
+                    | set(_hgrp["team_a_code"].dropna().astype(str).str.strip())
+                )
+        if _hist_min_dt or _hist_clubs:
+            _p_s = _df_played_hist["season"].astype(str)
+            _p_dt = pd.to_datetime(_df_played_hist["match_date"], errors="coerce")
+            if getattr(_p_dt.dt, "tz", None) is not None:
+                _p_dt = _p_dt.dt.tz_convert("UTC").dt.tz_localize(None)
+            _p_hc = _df_played_hist["home_team_code"].astype(str).str.strip()
+            _p_ac = _df_played_hist["away_team_code"].astype(str).str.strip()
+            _keep = pd.Series(True, index=_df_played_hist.index)
+            for _hs in _hist_min_dt.keys() | _hist_clubs.keys():
+                _sm = _p_s == _hs
+                if not _sm.any():
+                    continue
+                _ok = pd.Series(True, index=_df_played_hist.index)
+                if _hs in _hist_min_dt:
+                    _ok &= (_p_dt >= _hist_min_dt[_hs])
+                if _hs in _hist_clubs and _hist_clubs[_hs]:
+                    _ok &= _p_hc.isin(_hist_clubs[_hs]) & _p_ac.isin(_hist_clubs[_hs])
+                _keep &= (~_sm) | _ok
+            _df_played_hist = _df_played_hist[_keep]
+
+    hist_home = _df_played_hist[
         ["match_date", "season", "home_team_code", "home_team", "home_color_light", "home_color_dark", "home_rating_att_post", "home_rating_def_post"]
     ].rename(columns={
         "match_date": "date",
@@ -1871,7 +1927,7 @@ def build_bundle(
         "home_rating_att_post": "att",
         "home_rating_def_post": "def",
     })
-    hist_away = df_played[
+    hist_away = _df_played_hist[
         ["match_date", "season", "away_team_code", "away_team", "away_color_light", "away_color_dark", "away_rating_att_post", "away_rating_def_post"]
     ].rename(columns={
         "match_date": "date",
@@ -1965,8 +2021,17 @@ def build_bundle(
     played_dates_by_code: dict[str, set[str]] = {}
     if cur_s_str and not df_hist.empty:
         cur_hist = df_hist[df_hist["season"].astype(str) == cur_s_str]
-        for c_val, grp_h in cur_hist.groupby("code"):
-            played_dates_by_code[str(c_val)] = set(grp_h["d_str"].astype(str).unique())
+        try:
+            _hd = pd.to_datetime(cur_hist["date"], errors="coerce")
+            if _hd.dt.tz is None:
+                _hd_disp = _hd.dt.tz_localize("Europe/Kyiv", nonexistent="shift_forward", ambiguous="NaT").dt.tz_convert(_utz)
+            else:
+                _hd_disp = _hd.dt.tz_convert(_utz)
+            _hd_str = _fast_iso_dates(_hd_disp.fillna(_hd))
+        except Exception:
+            _hd_str = cur_hist["d_str"].astype(str).tolist()
+        for c_val, d_val in zip(cur_hist["code"].astype(str).tolist(), _hd_str):
+            played_dates_by_code.setdefault(c_val, set()).add(d_val)
 
     live_history: dict[str, list[list]] = {}
     cur_s_idx = season_to_idx.get(cur_s_str, 0)
@@ -2086,7 +2151,8 @@ def build_bundle(
                         round(float(t["overall"]), 3),
                         1,
                     ])
-            pts.sort(key=lambda p: p[0])
+    for _pts_sort in history.values():
+        _pts_sort.sort(key=lambda p: p[0])
     available_seasons = ([cur_s_str] if cur_s_str else []) + [
         s for s in seasons_hist if str(s) != cur_s_str and str(s) in season_archive
     ]
@@ -3296,6 +3362,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       ...Object.fromEntries(ALL_HIST_TEAMS.map(t => [t.code, t])),
     };
 
+    function esc(s) {
+      return String(s == null ? "" : s)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
     function gwLabel(g) {
       return String(g) === "PO" ? "Play-offs" : ("GW " + g);
     }
@@ -3522,24 +3596,26 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         let minIsoG = "";
         let maxIsoG = "";
         rowsG.forEach(t => {
-          const iso = String(t[3] || "");
+          const iso = isCompactArch ? String(t[1] || "").slice(0, 10) : String(t[3] || "");
           if (iso) {
             if (!minIsoG || iso < minIsoG) minIsoG = iso;
             if (!maxIsoG || iso > maxIsoG) maxIsoG = iso;
           }
-          const hc = t[4];
-          const ac = t[5];
-          const hasOdds = (Number(t[9]) > 0 && Number(t[10]) > 0);
-          const mHxg = Number(t[7]) || 0;
-          const mAxg = Number(t[8]) || 0;
-          const mHcs = Number(t[13]) || 0;
-          const mAcs = Number(t[14]) || 0;
-          const hXg = hasOdds ? _r2(Number(t[9])) : _r2(mHxg);
-          const aXg = hasOdds ? _r2(Number(t[10])) : _r2(mAxg);
+          const hc = isCompactArch ? t[2] : t[4];
+          const ac = isCompactArch ? t[3] : t[5];
+          const scoreStr = isCompactArch ? String(t[4] || "") : String(t[6] || "");
+          const mHxg = Number(isCompactArch ? t[5] : t[7]) || 0;
+          const mAxg = Number(isCompactArch ? t[6] : t[8]) || 0;
+          const oHxg = isCompactArch ? t[7] : t[9];
+          const oAxg = isCompactArch ? t[8] : t[10];
+          const mHcs = Number(isCompactArch ? t[11] : t[13]) || 0;
+          const mAcs = Number(isCompactArch ? t[12] : t[14]) || 0;
+          const hasOdds = (oHxg != null && oAxg != null && Number(oHxg) > 0 && Number(oAxg) > 0);
+          const hXg = hasOdds ? _r2(Number(oHxg)) : _r2(mHxg);
+          const aXg = hasOdds ? _r2(Number(oAxg)) : _r2(mAxg);
           const hCs = hasOdds ? Math.round(Math.exp(-aXg) * 1000) / 10 : Math.round(mHcs * 10) / 10;
           const aCs = hasOdds ? Math.round(Math.exp(-hXg) * 1000) / 10 : Math.round(mAcs * 10) / 10;
           const dtMon = _isoToDayMon(iso);
-          const scoreStr = String(t[6] || "");
           if (histFix[hc]) {
             if (!histFix[hc][gKey]) histFix[hc][gKey] = [];
             histFix[hc][gKey].push({
@@ -3741,7 +3817,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (typeof s.calSortKey === "string") state.calSortKey = s.calSortKey;
         if (typeof s.calSortAsc === "boolean") state.calSortAsc = s.calSortAsc;
         if (["ovr", "att", "def"].includes(s.histMetric)) state.histMetric = s.histMetric;
-        if (["season", "6m", "12m", "seasons"].includes(s.histRange)) state.histRange = s.histRange;
+        if (["season", "6m", "12m", "seasons", "live"].includes(s.histRange)) state.histRange = s.histRange;
         if (Array.isArray(s.histTeams)) {
           state.histTeams = s.histTeams.filter(c => ALL_TEAM_MAP[c]);
         }
@@ -4044,12 +4120,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 : null;
               return { ...t, att, def, overall: att - def, [dwKey]: dwScaled };
             });
-            if (isUefaBundle) {
-              const ovrOrder = [...mapped].sort((a, b) => b.overall - a.overall);
-              const rankMap = new Map(ovrOrder.map((t, i) => [t.code, i + 1]));
-              return mapped.map(t => ({ ...t, ovr_rank: rankMap.get(t.code) || t.ovr_rank }));
-            }
-            return mapped;
+            const ovrOrder = [...mapped].sort((a, b) => b.overall - a.overall);
+            const rankMap = new Map(ovrOrder.map((t, i) => [t.code, i + 1]));
+            return mapped.map(t => ({ ...t, ovr_rank: rankMap.get(t.code) || t.ovr_rank }));
           })()
         : activeTeams;
 
@@ -4110,8 +4183,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                     return `
                       <tr class="${isHl ? "hl-row" : ""}" data-hl-team="${t.code}">
                         <td style="color:var(--muted);font-weight:700;">${t.ovr_rank}</td>
-                        <td class="td-left" title="${t.name}">
-                          ${crestHTML(t.code, 18, 6)}<span class="r-team-full"><b>${t.name}</b></span><span class="r-team-abbr"><b>${t.code}</b></span>
+                        <td class="td-left" title="${esc(t.name)}">
+                          ${crestHTML(t.code, 18, 6)}<span class="r-team-full"><b>${esc(t.name)}</b></span><span class="r-team-abbr"><b>${esc(t.code)}</b></span>
                         </td>
                         <td style="background:${heatBgScaled(t.att, attScale)};">
                           <span class="r-val-wrap"><b>${t.att.toFixed(2)}</b>${formatRatingDelta(dw ? dw.att : null, false)}</span>
@@ -4156,10 +4229,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                       const isHl = state.hlTeam && (m.home_code === state.hlTeam || m.away_code === state.hlTeam);
                       return `
                         <tr class="${isHl ? "hl-row" : ""}">
-                          <td style="color:var(--muted);font-size:11.5px;"><span class="m-date-full">${m.date_str}</span><span class="m-date-short">${m.date_short}</span>${m.round_label ? `<span class="po-round-badge">${m.round_label}</span>` : ""}</td>
-                          <td class="td-right m-team-cell" title="${m.home}">${crestHTML(m.home_code, 18, 6)}<b class="m-team-full">${m.home}</b><b class="m-team-abbr">${m.home_code}</b></td>
-                          <td class="m-score-cell"><b>${m.score || "—"}</b></td>
-                          <td class="td-left m-team-cell" title="${m.away}"><b class="m-team-full">${m.away}</b><b class="m-team-abbr">${m.away_code}</b>${crestHTML(m.away_code, 18, 0, 6)}</td>
+                          <td style="color:var(--muted);font-size:11.5px;"><span class="m-date-full">${esc(m.date_str)}</span><span class="m-date-short">${esc(m.date_short)}</span>${m.round_label ? `<span class="po-round-badge">${esc(m.round_label)}</span>` : ""}</td>
+                          <td class="td-right m-team-cell" title="${esc(m.home)}">${crestHTML(m.home_code, 18, 6)}<b class="m-team-full">${esc(m.home)}</b><b class="m-team-abbr">${esc(m.home_code)}</b></td>
+                          <td class="m-score-cell"><b>${esc(m.score || "—")}</b></td>
+                          <td class="td-left m-team-cell" title="${esc(m.away)}"><b class="m-team-full">${esc(m.away)}</b><b class="m-team-abbr">${esc(m.away_code)}</b>${crestHTML(m.away_code, 18, 0, 6)}</td>
                           <td>
                             <span class="match-pair">
                               <span class="hm-pill" style="background:${heatBgScaled(m.home_xg, xgScale)};">${m.home_xg.toFixed(2)}</span>
@@ -4619,10 +4692,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const isLiveMode = state.histRange === "live";
       const srcHistory = isLiveMode ? LIVE_HISTORY : HISTORY;
 
-      let latestHistDate = "2026-12-01";
+      let latestHistDate = "";
       Object.values(srcHistory).forEach(arr => {
         if (arr.length && arr[arr.length - 1].d > latestHistDate) latestHistDate = arr[arr.length - 1].d;
       });
+      if (!latestHistDate) latestHistDate = new Date().toISOString().slice(0, 10);
       const cutoffDaysAgo = (days) => {
         const dt = new Date(parseHistTs(latestHistDate) - days * 86400000);
         return dt.toISOString().slice(0, 10);
@@ -4872,9 +4946,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
           <div class="chips-wrap">
             ${TEAMS.map(t => `
-              <button type="button" class="chip ${selected.has(t.code) ? "on" : ""}" data-htoggle="${t.code}" title="${t.name}">
+              <button type="button" class="chip ${selected.has(t.code) ? "on" : ""}" data-htoggle="${esc(t.code)}" title="${esc(t.name)}">
                 ${crestHTML(t.code, 14, 0)}
-                <span>${t.code}</span>
+                <span>${esc(t.code)}</span>
               </button>
             `).join("")}
           </div>
@@ -4897,9 +4971,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               <span style="font-size:11px;font-weight:700;color:var(--muted);margin-right:2px;">Historical:</span>
               <button type="button" class="pill pill-btn" id="btn-h-clr-hist" style="padding:2px 8px;font-size:11px;">Clear</button>
               ${availHistTeams.map(t => `
-                <button type="button" class="chip ${selected.has(t.code) ? "on" : ""}" data-htoggle="${t.code}" title="${t.name}" style="padding:2.5px 7px;font-size:11px;">
+                <button type="button" class="chip ${selected.has(t.code) ? "on" : ""}" data-htoggle="${esc(t.code)}" title="${esc(t.name)}" style="padding:2.5px 7px;font-size:11px;">
                   ${crestHTML(t.code, 13, 0)}
-                  <span>${t.code}</span>
+                  <span>${esc(t.code)}</span>
                 </button>
               `).join("")}
             </div>
@@ -5244,7 +5318,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
               <div class="team-detail-card" style="${mobFixCardStyle}">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
                   <div style="font-size:16px;font-weight:900;">
-                    ${crestHTML(sel.code, 22, 7)}${sel.name}
+                    ${crestHTML(sel.code, 22, 7)}${esc(sel.name)}
                   </div>
                   <span class="pill" style="color:var(--primary);border-color:var(--primary);">#${sel.ovr_rank} Overall</span>
                 </div>
@@ -5770,7 +5844,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const f1 = Math.max(0, Math.min(1, (x1 - meta.PL) / plotW));
       const t0 = meta.minTs + f0 * (meta.maxTs - meta.minTs);
       const t1 = meta.minTs + f1 * (meta.maxTs - meta.minTs);
-      if (t1 - t0 >= 6 * 86400000) {
+      const minBrush = state.histRange === "live" ? 3600000 : 6 * 86400000;
+      if (t1 - t0 >= minBrush) {
         state.histZoomMinTs = Math.max(meta.fullMinTs, t0);
         state.histZoomMaxTs = Math.min(meta.fullMaxTs, t1);
         state.histHoverIdx = null;
@@ -5970,7 +6045,7 @@ def _build_league_bundle_gz(
     country = str(div_key).split("__")[0] if div_key else ""
     with _BUNDLE_BUILD_SEMAPHORE:
         tasks = {
-            "data": lambda: load_data(league_name, div_key, cache_ver=5),
+            "data": lambda: load_data(league_name, div_key, cache_ver=5, version_key=cur_ver),
             "fix": lambda: load_fixtures_model(fixtures_endpoint, fixtures_local_filename, version_key=cur_ver),
             "snaps": lambda: load_ratings_snapshots(country, league_name, snap_ver),
         }

@@ -2114,6 +2114,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const seenNonce = Number(localStorage.getItem(keys.nonce) || "0");
         if (srvNonce > seenNonce) {
           localStorage.removeItem(keys.store);
+          localStorage.removeItem(`oa_cap_v1_${mt.entry_id}_gw${mt.picks_gw}`);
           localStorage.setItem(keys.nonce, String(srvNonce));
           return {};
         }

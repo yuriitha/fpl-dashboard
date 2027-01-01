@@ -297,7 +297,7 @@ def get_available(exclude_key=None):
     if exclude_key != 'f_ppm':
         mask &= (df['PPM'] >= cv_ppm[0]) & (df['PPM'] <= cv_ppm[1])
     if exclude_key != 'search':
-        mask &= df['Player'].str.contains(cv_search, case=False, na=False)
+        mask &= df['Player'].str.contains(cv_search, case=False, na=False, regex=False)
     return df[mask]
 
 def get_base_df(exclude_key=None):
@@ -313,7 +313,7 @@ def get_base_df(exclude_key=None):
     mask = (
         df['Pos'].isin(cv_pos) &
         df['Team'].isin(cv_teams) &
-        df['Player'].str.contains(cv_search, case=False, na=False)
+        df['Player'].str.contains(cv_search, case=False, na=False, regex=False)
     )
     if cv_pl_pos:
         if len(cv_pl_pos) == len(all_pl_pos):
@@ -544,7 +544,7 @@ mask = (
     df['Pos'].isin(selected_positions if selected_positions else []) &
     df['Team'].isin(selected_teams if selected_teams else []) &
     play_pos_mask &
-    (df['Player'].str.contains(search_name, case=False, na=False))
+    (df['Player'].str.contains(search_name, case=False, na=False, regex=False))
 )
 for _cn, _val, _lim in [
     ('Price', f_cost, GB['f_cost']),

@@ -1105,7 +1105,7 @@ HTML_TEMPLATE = r"""<!doctype html>
       let yc = 0, rc = 0, aw = 0, at = 0, dw = 0, dl = 0, xg_mins = 0, pl_pct = 100;
       let est_bps = 0, bbps = 0, xcs_sum = 0, xg_mp = 0;
 
-      let gwPts = 0;
+      let gwPts = 0, svPtsSum = 0;
 
       if (ui.tf === "season" || ui.tab === "fpl") {
         const list = GW_ROWS[String(p.id)] || [];
@@ -1134,6 +1134,7 @@ HTML_TEMPLATE = r"""<!doctype html>
             const csPt = (p.pos === "GK" || p.pos === "DEF") ? (row[21] * 4) : (p.pos === "MID" ? row[21] : 0);
             const gcPen = (p.pos === "GK" || p.pos === "DEF") ? -Math.floor(row[22] / 2) : 0;
             const svPt = p.pos === "GK" ? Math.floor(row[24] / 3) : 0;
+            if (p.pos === "GK") svPtsSum += svPt;
             const psPt = p.pos === "GK" ? (row[27] * 5) : 0;
             const dcPt = row[20] * 2;
             gwPts += (m >= 60 ? 2 : 1) + row[4] * gPt + row[6] * 3 + csPt + gcPen + svPt + psPt + dcPt - row[28] - row[29] * 3;
@@ -1225,7 +1226,9 @@ HTML_TEMPLATE = r"""<!doctype html>
         m_sv_pct: (svs + gc) > 0 ? (svs / (svs + gc)) * 100.0 : null,
         m_svsb: val(svsb),
         m_xgp: val(xgp, dXgMins),
-        m_sv_pts: ui.mode === "p90" ? per90(svs / 3.0) : Math.floor(svs / 3.0),
+        m_sv_pts: (ui.tf === "season" || ui.tab === "fpl")
+          ? (ui.mode === "p90" ? per90(svPtsSum) : svPtsSum)
+          : (ui.mode === "p90" ? per90(svs / 3.0) : Math.floor(svs / 3.0)),
         m_ps: ps,
         bps90: eff_bps_90,
         m_bps,

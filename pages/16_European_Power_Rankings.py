@@ -1,5 +1,6 @@
 import ctypes
 import gc
+import html
 import importlib as _importlib
 import math
 import os as _os
@@ -107,6 +108,42 @@ def load_power_rankings() -> dict:
     return resp.json()
 
 
+def _apply_xg_soft_ceiling(x: float, x0: float = 2.40, gamma: float = 0.78) -> float:
+    x_f = float(x)
+    if x0 > 0.0 and gamma < 1.0 and x_f > x0:
+        return x0 * ((x_f / x0) ** gamma)
+    return x_f
+
+
+def _transform_uefa_dom_rating(
+    att: float,
+    def_r: float,
+    dom_b: float = 0.95,
+    tmp_b: float = 0.90,
+    t_ref: float = 1.38,
+) -> tuple[float, float]:
+    a_f = max(1e-6, float(att))
+    d_f = max(1e-6, float(def_r))
+    t_log = 0.5 * (math.log(a_f) + math.log(d_f))
+    s_log = 0.5 * (math.log(a_f) - math.log(d_f))
+    t_new = math.log(max(0.5, t_ref)) + tmp_b * (t_log - math.log(max(0.5, t_ref)))
+    s_new = dom_b * s_log
+    return math.exp(t_new + s_new), math.exp(t_new - s_new)
+
+
+def _poisson_pmf_vec(lam: float, k_max: int) -> np.ndarray:
+    if lam <= 0.0:
+        arr = np.zeros(k_max, dtype=np.float64)
+        arr[0] = 1.0
+        return arr
+    log_lam = math.log(lam)
+    ks = np.arange(k_max, dtype=np.float64)
+    log_p = -lam + ks * log_lam - np.array([math.lgamma(k + 1.0) for k in range(k_max)], dtype=np.float64)
+    p = np.exp(log_p)
+    s = p.sum()
+    return (p / s) if s > 0 else p
+
+
 def compute_poisson_matchup(
     att_a: float,
     def_a: float,
@@ -114,14 +151,14 @@ def compute_poisson_matchup(
     def_b: float,
     home_sc: float = 0.75,
     away_sc: float = 0.75,
-    max_goals: int = 9,
+    max_goals: int | None = None,
 ) -> dict:
-    lam_a = max(0.05, float(att_a) * float(def_b) * float(home_sc))
-    lam_b = max(0.05, float(att_b) * float(def_a) * float(away_sc))
-    pa = np.array([math.exp(-lam_a) * (lam_a ** k) / math.factorial(k) for k in range(max_goals)])
-    pb = np.array([math.exp(-lam_b) * (lam_b ** k) / math.factorial(k) for k in range(max_goals)])
-    pa = pa / pa.sum()
-    pb = pb / pb.sum()
+    lam_a = _apply_xg_soft_ceiling(max(0.05, float(att_a) * float(def_b) * float(home_sc)))
+    lam_b = _apply_xg_soft_ceiling(max(0.05, float(att_b) * float(def_a) * float(away_sc)))
+    hi_lam = max(lam_a, lam_b)
+    k_max = max_goals if max_goals is not None else max(15, int(math.ceil(hi_lam + 6.0 * math.sqrt(hi_lam))) + 1)
+    pa = _poisson_pmf_vec(lam_a, k_max)
+    pb = _poisson_pmf_vec(lam_b, k_max)
     mat = np.outer(pa, pb)
     win_a = float(np.tril(mat, k=-1).sum()) * 100.0
     draw = float(np.trace(mat)) * 100.0
@@ -155,11 +192,13 @@ def main() -> None:
     st.markdown(
         f"<div style='display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:0.5rem;'>"
         f"<h2 style='margin:0;padding:0;'>European Power Rankings</h2>"
-        f"<span style='font-size:0.82rem;opacity:0.7;'>Updated {upd_disp} · Baseline: England Premier League = 1.000</span>"
+        f"<span style='font-size:0.82rem;opacity:0.7;'>Updated {html.escape(upd_disp)} · Baseline: England Premier League = 1.000</span>"
         f"</div>",
         unsafe_allow_html=True,
     )
     render_data_health_banner(model_updated_at, sla_minutes=240, label="European Power Rankings", data_empty=(not clubs_raw))
+    if not leagues_raw and not clubs_raw:
+        st.stop()
 
     top_league = leagues_raw[0] if leagues_raw else {}
     clubs_sorted_pure = sorted(clubs_raw, key=lambda c: float(c.get("xgd_vs_pl_pure", c.get("xgd_vs_pl", 0.0))), reverse=True)
@@ -184,13 +223,13 @@ def main() -> None:
           </div>
           <div class="epr-kpi">
             <div class="epr-kpi-lbl">#1 League Anchor</div>
-            <div class="epr-kpi-val">{top_league.get('league', 'Premier League')}</div>
-            <div class="epr-kpi-sub">{top_league.get('country', 'England')} · {float(top_league.get('global_anchor', 1.0)):.3f}</div>
+            <div class="epr-kpi-val">{html.escape(str(top_league.get('league', 'Premier League')))}</div>
+            <div class="epr-kpi-sub">{html.escape(str(top_league.get('country', 'England')))} · {float(top_league.get('global_anchor', 1.0)):.3f}</div>
           </div>
           <div class="epr-kpi">
             <div class="epr-kpi-lbl">#1 Club (Pure Global)</div>
-            <div class="epr-kpi-val">{top_club_pure.get('team', '-')}</div>
-            <div class="epr-kpi-sub">xGD {float(top_club_pure.get('xgd_vs_pl_pure', top_club_pure.get('xgd_vs_pl', 0.0))):+.2f} · +euΔ: {top_club_eu.get('team', '-')} ({float(top_club_eu.get('xgd_vs_pl', 0.0)):+.2f})</div>
+            <div class="epr-kpi-val">{html.escape(str(top_club_pure.get('team', '-')))}</div>
+            <div class="epr-kpi-sub">xGD {float(top_club_pure.get('xgd_vs_pl_pure', top_club_pure.get('xgd_vs_pl', 0.0))):+.2f} · +euΔ: {html.escape(str(top_club_eu.get('team', '-')))} ({float(top_club_eu.get('xgd_vs_pl', 0.0)):+.2f})</div>
           </div>
         </div>
         """,
@@ -204,33 +243,37 @@ def main() -> None:
 
     # ── TAB 1: LEAGUE ANCHORS ────────────────────────────────────────────────
     with tab_lg:
-        c1, c2, c3 = st.columns([1.4, 1.0, 1.6])
-        with c1:
-            lg_scope = st.radio(
-                "Scope",
-                ["Dashboard Active (60)", f"All Model Divisions ({n_all_lg})"],
-                horizontal=True,
-                key="epr_lg_scope",
-            )
-        with c2:
-            avail_tiers = sorted(df_leagues["div_tier"].dropna().astype(int).unique().tolist()) if not df_leagues.empty else [1, 2, 3, 4]
-            lg_tiers = st.multiselect("Tier", avail_tiers, default=avail_tiers, key="epr_lg_tiers", format_func=lambda x: f"T{x}")
-        with c3:
-            lg_search = st.text_input("Search country / league", "", key="epr_lg_search", placeholder="e.g. England, LaLiga2, Ukraine…")
+        if df_leagues.empty:
+            st.info("No league anchor data available.")
+            fl = pd.DataFrame()
+        else:
+            c1, c2, c3 = st.columns([1.4, 1.0, 1.6])
+            with c1:
+                lg_scope = st.radio(
+                    "Scope",
+                    [f"Dashboard Active ({n_dash})", f"All Model Divisions ({n_all_lg})"],
+                    horizontal=True,
+                    key="epr_lg_scope",
+                )
+            with c2:
+                avail_tiers = sorted(df_leagues["div_tier"].dropna().astype(int).unique().tolist())
+                lg_tiers = st.multiselect("Tier", avail_tiers, default=avail_tiers, key="epr_lg_tiers", format_func=lambda x: f"T{x}")
+            with c3:
+                lg_search = st.text_input("Search country / league", "", key="epr_lg_search", placeholder="e.g. England, LaLiga2, Ukraine…")
 
-        fl = df_leagues.copy()
-        if lg_scope.startswith("Dashboard"):
-            fl = fl[fl["dashboard_active"].astype(bool)]
-        if lg_tiers:
-            fl = fl[fl["div_tier"].astype(int).isin(lg_tiers)]
-        if lg_search.strip():
-            q = lg_search.strip().lower()
-            fl = fl[
-                fl["country"].astype(str).str.lower().str.contains(q, regex=False)
-                | fl["league"].astype(str).str.lower().str.contains(q, regex=False)
-            ]
-        fl = fl.sort_values(["global_anchor", "xgd_vs_pl"], ascending=[False, False]).reset_index(drop=True)
-        fl["rank"] = np.arange(1, len(fl) + 1)
+            fl = df_leagues.copy()
+            if lg_scope.startswith("Dashboard"):
+                fl = fl[fl["dashboard_active"].astype(bool)]
+            if lg_tiers:
+                fl = fl[fl["div_tier"].astype(int).isin(lg_tiers)]
+            if lg_search.strip():
+                q = lg_search.strip().lower()
+                fl = fl[
+                    fl["country"].astype(str).str.lower().str.contains(q, regex=False)
+                    | fl["league"].astype(str).str.lower().str.contains(q, regex=False)
+                ]
+            fl = fl.sort_values(["global_anchor", "xgd_vs_pl"], ascending=[False, False]).reset_index(drop=True)
+            fl["rank"] = np.arange(1, len(fl) + 1)
 
         if fl.empty:
             st.info("No divisions match the current filters.")
@@ -349,7 +392,7 @@ def main() -> None:
         with r2c1:
             cl_scope = st.radio(
                 "Scope",
-                ["All 109 Divisions", "Dashboard Active (60)"],
+                [f"All {n_all_lg} Divisions", f"Dashboard Active ({n_dash})"],
                 horizontal=True,
                 key="epr_cl_scope",
             )
@@ -362,8 +405,14 @@ def main() -> None:
         with r2c5:
             only_live = st.checkbox("Live only", value=False, key="epr_cl_live")
 
-        df_clubs_sorted = df_clubs.sort_values([c_xgd, c_xgf], ascending=[False, False]).reset_index(drop=True)
-        fc = df_clubs_sorted.copy()
+        if df_clubs.empty:
+            st.info("No club rankings data available.")
+            df_clubs_sorted = pd.DataFrame()
+            fc = pd.DataFrame()
+            total_matched = 0
+        else:
+            df_clubs_sorted = df_clubs.sort_values([c_xgd, c_xgf], ascending=[False, False]).reset_index(drop=True)
+            fc = df_clubs_sorted.copy()
         if cl_scope.startswith("Dashboard"):
             fc = fc[fc["dashboard_active"].astype(bool)]
         if cl_countries:
@@ -434,21 +483,42 @@ def main() -> None:
 
         with st.expander("Quick Matchup Simulator (Any 2 European Clubs)", expanded=False):
             if len(df_clubs_sorted) >= 2:
-                club_labels = [
-                    f"#{int(getattr(r, c_rank))} {r.team} ({r.country}, {r.league})"
+                def _club_key(r) -> str:
+                    dk = getattr(r, "div_key", None) or f"{r.country}::{r.league}"
+                    tid = getattr(r, "team_id", None) or r.team
+                    return f"{dk}::{tid}"
+
+                sim_keys = [_club_key(r) for r in df_clubs_sorted.itertuples()]
+                sim_label_map = {
+                    _club_key(r): f"#{int(getattr(r, c_rank))} {r.team} ({r.country}, {r.league})"
                     for r in df_clubs_sorted.itertuples()
-                ]
+                }
+                sim_row_map = {k: df_clubs_sorted.iloc[i] for i, k in enumerate(sim_keys)}
                 mc1, mc2, mc3 = st.columns([1.4, 1.4, 1.1])
                 with mc1:
-                    idx_a = st.selectbox("Club A", range(len(club_labels)), index=0, format_func=lambda i: club_labels[i], key="epr_sim_a")
+                    key_a = st.selectbox("Club A", sim_keys, index=0, format_func=lambda k: sim_label_map.get(k, k), key="epr_sim_a_id")
                 with mc2:
-                    idx_b = st.selectbox("Club B", range(len(club_labels)), index=min(2, len(club_labels) - 1), format_func=lambda i: club_labels[i], key="epr_sim_b")
+                    key_b = st.selectbox("Club B", sim_keys, index=min(2, len(sim_keys) - 1), format_func=lambda k: sim_label_map.get(k, k), key="epr_sim_b_id")
                 with mc3:
                     venue = st.radio("Venue", ["Neutral (0.75/0.75)", "Club A Home (0.862/0.638)"], key="epr_sim_venue")
-                ca = df_clubs_sorted.iloc[idx_a]
-                cb = df_clubs_sorted.iloc[idx_b]
+                ca = sim_row_map[key_a]
+                cb = sim_row_map[key_b]
+
+                def _uefa_proj_rating(row) -> tuple[float, float]:
+                    d_att = row.get("dom_att")
+                    d_def = row.get("dom_def")
+                    ga = float(row.get("global_anchor", 1.0) or 1.0)
+                    if pd.notna(d_att) and pd.notna(d_def) and float(d_att) > 0 and float(d_def) > 0:
+                        ta, td = _transform_uefa_dom_rating(float(d_att), float(d_def))
+                        ea = 0.0 if use_pure else float(row.get("eu_att_delta", 0.0) or 0.0)
+                        ed = 0.0 if use_pure else float(row.get("eu_def_delta", 0.0) or 0.0)
+                        return ta * math.exp(ea) * ga, (td / max(1e-6, ga)) * math.exp(ed)
+                    return float(row[c_gatt]), float(row[c_gdef])
+
+                pa_att, pa_def = _uefa_proj_rating(ca)
+                pb_att, pb_def = _uefa_proj_rating(cb)
                 hsc, asc = (0.75, 0.75) if venue.startswith("Neutral") else (0.862, 0.638)
-                sim = compute_poisson_matchup(ca[c_gatt], ca[c_gdef], cb[c_gatt], cb[c_gdef], hsc, asc)
+                sim = compute_poisson_matchup(pa_att, pa_def, pb_att, pb_def, hsc, asc)
                 sk1, sk2, sk3, sk4, sk5 = st.columns(5)
                 sk1.metric(f"{ca['team']} Win", f"{sim['win_a']:.1f}%", f"xG {sim['xg_a']:.2f}")
                 sk2.metric("Draw", f"{sim['draw']:.1f}%")

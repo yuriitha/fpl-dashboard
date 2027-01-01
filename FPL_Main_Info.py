@@ -204,7 +204,7 @@ def load_fixtures_model() -> pd.DataFrame:
 def load_pl_bookmaker_odds() -> dict[tuple[str, str], tuple[tuple[float, float], tuple[float, float]]]:
     cols = [
         "country", "league", "match_result",
-        "home_team_code", "away_team_code",
+        "home_team", "away_team",
         "home_xg_odds", "away_xg_odds",
         "home_cs_odds", "away_cs_odds",
     ]
@@ -229,12 +229,46 @@ def load_pl_bookmaker_odds() -> dict[tuple[str, str], tuple[tuple[float, float],
     pl = df_m[(df_m.get("country") == "England") & (df_m.get("league") == "Premier League")]
     if pl.empty:
         return {}
+    name_to_code: dict[str, str] = {}
+    base_dir = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
+    for tc_p in (
+        os.path.join(base_dir, "team_colors.csv"),
+        os.path.join(LOCAL_STREAMLIT_DIR, "team_colors.csv"),
+    ):
+        if os.path.exists(tc_p):
+            try:
+                tc_df = pd.read_csv(tc_p)
+                for tr in tc_df.to_dict("records"):
+                    tn = _safe_str(tr.get("team_name"))
+                    ab = _safe_str(tr.get("abbr")).upper()
+                    if tn and ab:
+                        name_to_code[tn] = ab
+                if name_to_code:
+                    break
+            except Exception:
+                pass
+    _pl_fallbacks = {
+        "Arsenal": "ARS", "Aston Villa": "AVL", "Bournemouth": "BOU", "Brentford": "BRE",
+        "Brighton": "BHA", "Burnley": "BUR", "Chelsea": "CHE", "Coventry": "COV",
+        "Crystal Palace": "CRY", "Everton": "EVE", "Fulham": "FUL", "Hull City": "HUL",
+        "Ipswich": "IPS", "Leeds": "LEE", "Leicester": "LEI", "Liverpool": "LIV",
+        "Luton": "LUT", "Manchester City": "MCI", "Manchester United": "MUN",
+        "Newcastle Utd": "NEW", "Nottingham": "NFO", "Sheffield Utd": "SHU",
+        "Southampton": "SOU", "Sunderland": "SUN", "Tottenham": "TOT",
+        "West Ham": "WHU", "Wolves": "WOL",
+    }
     res_s = pl["match_result"].astype(str).str.strip().str.lower()
     unplayed = pl[pl["match_result"].isna() | res_s.isin(("", "none", "nan"))]
     out: dict[tuple[str, str], tuple[tuple[float, float], tuple[float, float]]] = {}
     for r in unplayed.to_dict("records"):
         ch = _safe_str(r.get("home_team_code")).upper()
         ca = _safe_str(r.get("away_team_code")).upper()
+        if not ch:
+            hn = _safe_str(r.get("home_team"))
+            ch = name_to_code.get(hn) or _pl_fallbacks.get(hn, "")
+        if not ca:
+            an = _safe_str(r.get("away_team"))
+            ca = name_to_code.get(an) or _pl_fallbacks.get(an, "")
         if not ch or not ca:
             continue
         hx = _safe_float(r.get("home_xg_odds"), 0.0)
@@ -322,8 +356,16 @@ def build_bundle(
                 "h": hs, "a": as_, "h_xg": h_xg, "a_xg": a_xg,
                 "h_cs": h_cs, "a_cs": a_cs, "ko": ko_str, "has_odds": has_odds,
             })
-            next_team_map[hs] = {"opp": f"{as_} (H)", "xg": h_xg, "cs": h_cs}
-            next_team_map[as_] = {"opp": f"{hs} (A)", "xg": a_xg, "cs": a_cs}
+            if hs in next_team_map:
+                _ph = next_team_map[hs]
+                next_team_map[hs] = {"opp": f"{_ph['opp']}, {as_} (H)", "xg": round(_ph["xg"] + h_xg, 2), "cs": round(_ph["cs"] + h_cs, 1)}
+            else:
+                next_team_map[hs] = {"opp": f"{as_} (H)", "xg": h_xg, "cs": h_cs}
+            if as_ in next_team_map:
+                _pa = next_team_map[as_]
+                next_team_map[as_] = {"opp": f"{_pa['opp']}, {hs} (A)", "xg": round(_pa["xg"] + a_xg, 2), "cs": round(_pa["cs"] + a_cs, 1)}
+            else:
+                next_team_map[as_] = {"opp": f"{hs} (A)", "xg": a_xg, "cs": a_cs}
 
         run_df = fx[(fx["event_num"] >= next_gw) & (fx["event_num"] <= next_gw + 5)].sort_values(["event_num", "kickoff_time"])
         for r in run_df.to_dict("records"):

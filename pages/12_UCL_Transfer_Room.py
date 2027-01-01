@@ -739,15 +739,20 @@ def _extract_ucl_guid(raw: str) -> str:
     return m.group(0).lower() if m else ""
 
 
+@st.cache_data(ttl=120, max_entries=4)
+def _fetch_ucl_my_team_cached(clean_guid: str) -> dict:
+    r = api_get(f"{API_BASE}/ucl_my_team/{clean_guid}", timeout=28)
+    if r.ok:
+        return r.json()
+    raise RuntimeError(f"HTTP {r.status_code}")
+
+
 def load_ucl_my_team(guid_or_url: str) -> dict:
     clean_guid = _extract_ucl_guid(guid_or_url)
     if not clean_guid:
         return {"ok": False, "error": "Could not find a valid 36-char UEFA GUID in your input or URL."}
     try:
-        r = api_get(f"{API_BASE}/ucl_my_team/{clean_guid}", timeout=28)
-        if r.ok:
-            return r.json()
-        return {"ok": False, "error": f"HTTP {r.status_code}"}
+        return _fetch_ucl_my_team_cached(clean_guid)
     except Exception as e:
         return {"ok": False, "error": str(e)}
 

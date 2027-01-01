@@ -367,7 +367,16 @@ st.session_state["predictor_data_ver"] = bundle.get("manifest_ver") or _fetch_pr
 _first_tour = (bundle.get("tournaments") or [None])[0]
 _first_md = ((bundle.get("meta") or {}).get(_first_tour) or {}).get("current_matchday") if _first_tour else None
 _first_ds = ((bundle.get("datasets") or {}).get(_first_tour) or {}).get(str(_first_md)) or ((bundle.get("datasets") or {}).get(_first_tour) or {}).get(_first_md) or {}
-render_data_health_banner(_first_ds.get("last_updated_raw") or _first_ds.get("last_updated"), sla_minutes=180, label="UEFA Predictor", data_empty=False)
+_first_upd_raw = _first_ds.get("last_updated_raw") or _first_ds.get("last_updated")
+_first_upd_iso = _first_upd_raw
+if _first_upd_raw:
+    try:
+        from zoneinfo import ZoneInfo as _ZI
+        _dt_p = datetime.strptime(str(_first_upd_raw).strip(), "%d/%m/%Y %H:%M").replace(tzinfo=_ZI("Europe/Kyiv"))
+        _first_upd_iso = _dt_p.isoformat()
+    except Exception:
+        pass
+render_data_health_banner(_first_upd_iso, sla_minutes=180, label="UEFA Predictor", data_empty=False)
 
 _utz = get_user_tz()
 _out_datasets = {
@@ -2199,11 +2208,21 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return { smartM, bcM, pops, popDetails, optSmart, optEV, bestVisible, safe, diff, capScore, extraEv, plateauSet, plateauAlts, plateauCount: plateauList.length, plateauGap, plateauTol, stage3Used, evAlt, evGap };
     }
 
+    function esc(s) {
+      return String(s == null ? "" : s)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
     function crestHTML(url, shortCode, large = false) {
       const cls = large ? "crest-wrap-lg" : "crest-wrap";
-      const fb = `<svg viewBox="0 0 32 34" style="width:100%;height:100%"><path d="M16 2 L29 6 V17 C29 24 23 30 16 32 C9 30 3 24 3 17 V6 Z" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/><text x="16" y="21" text-anchor="middle" font-size="11" font-weight="800" fill="#f8fafc">${shortCode.slice(0, 3)}</text></svg>`;
+      const sc = esc(String(shortCode || "").slice(0, 3));
+      const fb = `<svg viewBox="0 0 32 34" style="width:100%;height:100%"><path d="M16 2 L29 6 V17 C29 24 23 30 16 32 C9 30 3 24 3 17 V6 Z" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/><text x="16" y="21" text-anchor="middle" font-size="11" font-weight="800" fill="#f8fafc">${sc}</text></svg>`;
       if (!url) return `<span class="${cls}">${fb}</span>`;
-      return `<span class="${cls}"><img class="crest-img" src="${url}" alt="${shortCode}" onerror="this.style.display='none';this.nextElementSibling.style.display='block';" /><span style="display:none;width:100%;height:100%;">${fb}</span></span>`;
+      return `<span class="${cls}"><img class="crest-img" src="${esc(url)}" alt="${sc}" onerror="this.style.display='none';this.nextElementSibling.style.display='block';" /><span style="display:none;width:100%;height:100%;">${fb}</span></span>`;
     }
 
     function heatColor(val, minV, maxV) {
@@ -2403,14 +2422,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const opts = Array.isArray(ex.options) ? ex.options : [];
         const maxPts = Number(ex.max_points || 0) * multView;
         const factBadge = ex.winner_fact
-          ? `<span class="badge badge-fact">Fact: ${ex.winner_fact}</span>`
+          ? `<span class="badge badge-fact">Fact: ${esc(ex.winner_fact)}</span>`
           : "";
 
         if (!ex.supported) {
           return `
             <div class="extra-q-item">
               <div class="extra-q-head">
-                <div><span class="extra-q-title">${ex.name}</span><span class="extra-q-pts">(up to ${maxPts} pts)</span></div>
+                <div><span class="extra-q-title">${esc(ex.name)}</span><span class="extra-q-pts">(up to ${maxPts} pts)</span></div>
                 <div class="extra-q-badges">${factBadge}<span class="badge">Model pending</span></div>
               </div>
             </div>
@@ -2707,8 +2726,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                     <tr data-pick-match="${idx}">
                       <td>${tParts.length === 2 ? `<div class="cs-stack"><span>${tParts[0]}</span><span class="cs-sep"> </span><span>${tParts[1]}</span></div>` : timeStr}</td>
                       <td>
-                        <span class="desk-inline"><b>${m.home_team}</b> – <b>${m.away_team}</b></span>
-                        <span class="mob-inline"><span class="cs-crests" title="${m.home_team} – ${m.away_team}">${crestHTML(m.home_logo, m.home_short)}<span class="cs-vs">–</span>${crestHTML(m.away_logo, m.away_short)}</span></span>
+                        <span class="desk-inline"><b>${esc(m.home_team)}</b> – <b>${esc(m.away_team)}</b></span>
+                        <span class="mob-inline"><span class="cs-crests" title="${esc(m.home_team)} – ${esc(m.away_team)}">${crestHTML(m.home_logo, m.home_short)}<span class="cs-vs">–</span>${crestHTML(m.away_logo, m.away_short)}</span></span>
                       </td>
                       <td><div class="cs-stack"><span>${Number(m.xg_home).toFixed(2)}</span><span class="cs-sep"> – </span><span>${Number(m.xg_away).toFixed(2)}</span></div></td>
                       <td class="cs-col-1x2">${hw}% / ${dw}% / ${aw}%</td>
@@ -2717,7 +2736,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                       <td style="font-weight:700;">${(m.ev_matrix[k] || 0).toFixed(2)}</td>
                       <td><div class="cs-stack"><span>${prV}%</span><span class="cs-sep"> / </span><span>${rkV}%</span></div></td>
                       <td><span class="desk-inline">${crowdBadgeHTML(m, a, k, false)}</span><span class="mob-inline">${crowdBadgeHTML(m, a, k, true)}</span></td>
-                      ${hasExtraCol ? `<td>${exPick ? `<b style="color:var(--green);">${exPick.label}</b> <span style="color:var(--muted);font-size:10.5px;">(${exPick.ev.toFixed(2)})</span>` : "—"}</td>` : ""}
+                      ${hasExtraCol ? `<td>${exPick ? `<b style="color:var(--green);">${esc(exPick.label)}</b> <span style="color:var(--muted);font-size:10.5px;">(${exPick.ev.toFixed(2)})</span>` : "—"}</td>` : ""}
                     </tr>
                   `;
                 }).join("")}

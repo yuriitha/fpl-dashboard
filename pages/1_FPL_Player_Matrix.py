@@ -2606,7 +2606,7 @@ def main() -> None:
         active_tid,
         int(st.session_state.get("tr_clear_swaps_nonce", 0)),
     )
-    html = HTML_TEMPLATE.replace("__BUNDLE_JSON__", json.dumps(bundle, ensure_ascii=False))
+    html = HTML_TEMPLATE.replace("__BUNDLE_JSON__", json.dumps(bundle, ensure_ascii=False).replace("</", "<\\/"))
     if not active_tid or not my_team_err:
         html = inject_cookie_sync(html, {COOKIE_FPL_TEAM_ID: active_tid})
     else:
