@@ -723,11 +723,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     vertical-align: middle;
   }
   .cs-table th { color: var(--muted); font-weight: 700; }
-  .cs-table th:nth-child(6), .cs-table td:nth-child(6),
-  .cs-table th:nth-child(7), .cs-table td:nth-child(7) {
+  .cs-table th.cs-num, .cs-table td.cs-num {
     text-align: right;
     font-variant-numeric: tabular-nums;
   }
+  .cs-pts-high { color: var(--green); font-weight: 800; }
+  .cs-pts-pos  { color: var(--green); font-weight: 700; }
+  .cs-pts-zero { color: var(--muted); font-weight: 600; }
+  .cs-act-score { color: var(--muted); font-size: 11px; font-weight: 600; }
   .cs-table tr:hover td { background: var(--card-2); cursor: pointer; }
   .cs-crests { display: inline-flex; align-items: center; justify-content: center; gap: 3px; }
   .cs-vs { color: var(--muted); font-size: 10px; }
@@ -1433,6 +1436,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .cs-stack { display: flex; flex-direction: column; align-items: center; line-height: 1.15; }
     .cs-stack .cs-sep { display: none; }
     .cs-score { font-size: 11px !important; }
+    .cs-act-score { font-size: 8.5px; }
     .detail-pane { gap: 7px; }
     .inspector-head { gap: 4px; flex-wrap: nowrap; }
     .inspector-title { font-size: 13.5px; gap: 5px; flex-wrap: wrap; min-width: 0; }
@@ -2569,6 +2573,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
       const sortedMaster = getSortedItems(items);
       const hasExtraCol = sortedMaster.some(({ m }) => getPrimaryExtraPick(m) !== null);
+      const hasPlayedCol = sortedMaster.some(({ m }) => getActualScore(m) !== null);
 
       if (state.activeMatchIdx >= items.length) state.activeMatchIdx = 0;
       const activeItem = items[state.activeMatchIdx];
@@ -2581,6 +2586,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       // Tour KPI totals (no Backtest bar)
       const top1BoosterIdx = boosterRanking[0]?.idx ?? 0;
       let totalSev = 0, totalEv = 0, sumSafety = 0, sumBeatPop = 0, beatPopCnt = 0;
+      let totalActPts = 0, totalActPts2x = 0, playedCnt = 0;
       items.forEach(({ idx, m, a }) => {
         const k = a.bestVisible;
         const mult = idx === top1BoosterIdx ? 2 : 1;
@@ -2590,6 +2596,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (a.bcM && a.bcM[k] != null) {
           sumBeatPop += Number(a.bcM[k]);
           beatPopCnt += 1;
+        }
+        const actSc = getActualScore(m);
+        if (actSc) {
+          const ap = scoreActualPoints(k, actSc, a.pops) || 0;
+          totalActPts += ap;
+          totalActPts2x += ap * mult;
+          playedCnt += 1;
         }
       });
       const avgSafety = (sumSafety / items.length).toFixed(1);
@@ -2693,7 +2706,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         ${state.showCheatSheet ? `
           <section class="card cheatsheet-wrap">
             <div class="section-head">
-              <div class="section-title">Matchday Overview — ${state.tour} MD${state.md}</div>
+              <div class="section-title">Matchday Overview — ${state.tour} MD${state.md}${playedCnt > 0 ? `<span class="badge badge-fact" style="margin-left:8px;" title="Actual points scored by shown picks across ${playedCnt} finished match(es) (${totalActPts2x} pts with Top-1 2× Booster)">Actual: ${totalActPts} pts (${totalActPts2x} w/ 2×)</span>` : ""}</div>
               <button type="button" id="btn-close-cs" class="sort-btn">Close ✕</button>
             </div>
             <table class="cs-table tabular">
@@ -2704,8 +2717,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                   <th title="Model projected expected goals (Home – Away)">xG</th>
                   <th class="cs-col-1x2" title="Match result probabilities: Home Win / Draw / Away Win">1 / X / 2</th>
                   <th title="Recommended scoreline prediction">Pick</th>
-                  <th title="Smart EV: risk-adjusted expected Predictor points including differential &amp; underdog bonuses">S-EV</th>
-                  <th title="Classic EV: pure mathematical expected points from scoreline probabilities">EV</th>
+                  ${hasPlayedCol ? `<th title="Actual UEFA Predictor points earned by the shown pick (actual score in parentheses)">Points</th>` : ""}
+                  <th class="cs-num" title="Smart EV: risk-adjusted expected Predictor points including differential &amp; underdog bonuses">S-EV</th>
+                  <th class="cs-num" title="Classic EV: pure mathematical expected points from scoreline probabilities">EV</th>
                   <th title="Exact-score hit probability (P%) vs 0-point risk probability (R%)"><span class="desk-inline">P% / R%</span><span class="mob-inline">P/R</span></th>
                   <th title="Crowd pick popularity and +5 Underdog Bonus (for exact scores outside Popular)"><span class="desk-inline">Popular / Bonus</span><span class="mob-inline">Bonus</span></th>
                   ${hasExtraCol ? `<th title="Qualification / extra-time edge factor">Extra<span class="desk-inline"> Q</span></th>` : ""}
@@ -2715,6 +2729,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 ${sortedMaster.map(({ idx, m, a }) => {
                   const k = a.bestVisible;
                   const exPick = getPrimaryExtraPick(m);
+                  const actScore = getActualScore(m);
+                  const actPts = actScore ? scoreActualPoints(k, actScore, a.pops) : null;
+                  const isTop1B = idx === top1BoosterIdx;
                   const timeStr = formatLocalTime(m);
                   const tParts = timeStr.split(" ");
                   const hw = Number(m.market_probs?.home_win ?? 0).toFixed(1);
@@ -2732,8 +2749,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                       <td><div class="cs-stack"><span>${Number(m.xg_home).toFixed(2)}</span><span class="cs-sep"> – </span><span>${Number(m.xg_away).toFixed(2)}</span></div></td>
                       <td class="cs-col-1x2">${hw}% / ${dw}% / ${aw}%</td>
                       <td><span class="mi-score-wrap"><b class="cs-score">${k}</b>${closeCallBadgeHTML(a, k)}${boosterRankMap.has(idx) ? " " + (["🥇","🥈","🥉"][boosterRankMap.get(idx)]) : ""}</span></td>
-                      <td style="color:var(--primary);font-weight:800;">${(a.smartM[k] || 0).toFixed(2)}</td>
-                      <td style="font-weight:700;">${(m.ev_matrix[k] || 0).toFixed(2)}</td>
+                      ${hasPlayedCol ? (actPts !== null ? `<td title="Actual score: ${actScore}${isTop1B ? ` · With 2× Booster: +${actPts * 2} pts` : ""}"><div class="cs-stack"><span class="${actPts >= 10 ? "cs-pts-high" : (actPts > 0 ? "cs-pts-pos" : "cs-pts-zero")}">${actPts > 0 ? `+${actPts}` : "0"}</span><span class="cs-sep"> </span><span class="cs-act-score">(${actScore})</span></div></td>` : `<td style="color:var(--muted);">—</td>`) : ""}
+                      <td class="cs-num" style="color:var(--primary);font-weight:800;">${(a.smartM[k] || 0).toFixed(2)}</td>
+                      <td class="cs-num" style="font-weight:700;">${(m.ev_matrix[k] || 0).toFixed(2)}</td>
                       <td><div class="cs-stack"><span>${prV}%</span><span class="cs-sep"> / </span><span>${rkV}%</span></div></td>
                       <td><span class="desk-inline">${crowdBadgeHTML(m, a, k, false)}</span><span class="mob-inline">${crowdBadgeHTML(m, a, k, true)}</span></td>
                       ${hasExtraCol ? `<td>${exPick ? `<b style="color:var(--green);">${esc(exPick.label)}</b> <span style="color:var(--muted);font-size:10.5px;">(${exPick.ev.toFixed(2)})</span>` : "—"}</td>` : ""}
