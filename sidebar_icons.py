@@ -469,6 +469,14 @@ _UECL_DARK_B64 = (
     "AAAAAElFTkSuQmCC"
 )
 
+_MARKET_MOVERS_URI = _svg_data_uri(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+    '<rect x="6" y="8" width="52" height="48" rx="10" fill="#0f172a" stroke="#10b981" stroke-width="3"/>'
+    '<polyline points="14,44 26,32 35,38 50,20" fill="none" stroke="#10b981" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>'
+    '<polyline points="40,20 50,20 50,30" fill="none" stroke="#38bdf8" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>'
+    '</svg>'
+)
+
 _EU_POWER_URI = _svg_data_uri(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
     '<path d="M10 8 C22 4, 42 4, 54 8 L54 32 C54 47, 42 56, 32 61 C22 56, 10 47, 10 32 Z" '
@@ -985,6 +993,7 @@ _PAGE_ICONS = [
     ("Europa_League", "uel_cup"),
     ("Conference_League", "uecl_cup"),
     ("European_Power_Rankings", "eu_power"),
+    ("Market_Movers", "market_movers"),
     ("Premier_League", "eng"),
     ("Championship", "eng"),
     ("League_One", "eng"),
@@ -1160,6 +1169,8 @@ def _build_css(theme: str = "auto") -> str:
                 dark_overrides.append(f"  {selectors} {{ background-image: {uecl_dark_uri}; }}")
         elif icon_key == "eu_power":
             rules.append(_emblem_image_rule(selectors, _EU_POWER_URI))
+        elif icon_key == "market_movers":
+            rules.append(_emblem_image_rule(selectors, _MARKET_MOVERS_URI))
         else:
             rules.append(f"{selectors} {{ background-image: {_FLAG_ICONS[icon_key]}; }}")
 

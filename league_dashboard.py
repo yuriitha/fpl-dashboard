@@ -941,6 +941,197 @@ def _build_season_archive(df_all: pd.DataFrame, current_season: str, df_hist_cal
     return archive
 
 
+def _build_season_forecast(
+    df_fix: pd.DataFrame | None,
+    code_to_name: dict[str, str],
+    is_uefa: bool,
+    league_name: str,
+    n_sims: int = 5000,
+) -> dict | None:
+    """Vectorized Monte Carlo final-table forecast from current-season df_fix."""
+    if df_fix is None or df_fix.empty or "team_h_score" not in df_fix.columns:
+        return None
+    df = df_fix.copy()
+    if "cancelled" in df.columns:
+        df = df[~df["cancelled"].fillna(False).astype(bool)].copy()
+    if is_uefa and "event" in df.columns:
+        ev_num = pd.to_numeric(df["event"], errors="coerce")
+        if "round_label" in df.columns:
+            ms_mask = df["round_label"].astype(str).str.startswith("MD") | (ev_num <= 8)
+        else:
+            ms_mask = ev_num <= 8
+        if ms_mask.any():
+            df = df[ms_mask].copy()
+    if df.empty:
+        return None
+
+    name_to_code = {str(v).strip().lower(): str(k).strip() for k, v in (code_to_name or {}).items() if v}
+    valid_codes = set((code_to_name or {}).keys())
+
+    def _resolve(rd, model_k, name_k, short_k, code_k):
+        for k in (code_k, short_k):
+            v = rd.get(k)
+            if v is not None and pd.notna(v):
+                s = str(v).strip()
+                if s in valid_codes:
+                    return s
+        for k in (model_k, name_k):
+            v = rd.get(k)
+            if v is not None and pd.notna(v):
+                s = str(v).strip().lower()
+                if s in name_to_code:
+                    return name_to_code[s]
+        for k in (code_k, short_k, model_k, name_k):
+            v = rd.get(k)
+            if v is not None and pd.notna(v):
+                s = str(v).strip()
+                if s:
+                    return s
+        return ""
+
+    h_codes, a_codes = [], []
+    label_by_code = dict(code_to_name or {})
+    for rd in df.to_dict("records"):
+        hc = _resolve(rd, "team_h_model", "team_h_name", "team_h_short", "team_h_code")
+        ac = _resolve(rd, "team_a_model", "team_a_name", "team_a_short", "team_a_code")
+        h_codes.append(hc)
+        a_codes.append(ac)
+        if hc and hc not in label_by_code:
+            label_by_code[hc] = str(rd.get("team_h_model") or rd.get("team_h_name") or hc).strip()
+        if ac and ac not in label_by_code:
+            label_by_code[ac] = str(rd.get("team_a_model") or rd.get("team_a_name") or ac).strip()
+
+    df["_hc"] = h_codes
+    df["_ac"] = a_codes
+    df = df[(df["_hc"] != "") & (df["_ac"] != "")].copy()
+    if df.empty:
+        return None
+
+    team_list = sorted(set(df["_hc"].tolist()) | set(df["_ac"].tolist()))
+    t_idx = {c: i for i, c in enumerate(team_list)}
+    n_teams = len(team_list)
+    if n_teams < 2:
+        return None
+
+    played = np.zeros(n_teams, dtype=np.int32)
+    gf = np.zeros(n_teams, dtype=np.int32)
+    ga = np.zeros(n_teams, dtype=np.int32)
+    pts = np.zeros(n_teams, dtype=np.int32)
+
+    fin_col = df["finished"].fillna(False).astype(bool) if "finished" in df.columns else pd.Series(False, index=df.index)
+    hs_num = pd.to_numeric(df["team_h_score"], errors="coerce")
+    as_num = pd.to_numeric(df["team_a_score"], errors="coerce")
+    hx_num = pd.to_numeric(df["home_xg"], errors="coerce") if "home_xg" in df.columns else pd.Series(np.nan, index=df.index)
+    ax_num = pd.to_numeric(df["away_xg"], errors="coerce") if "away_xg" in df.columns else pd.Series(np.nan, index=df.index)
+    is_played = fin_col & hs_num.notna() & as_num.notna()
+
+    rem_hi, rem_ai, rem_hxg, rem_axg = [], [], [], []
+    for hc, ac, ip, hs, as_, hx, ax in zip(
+        df["_hc"].tolist(), df["_ac"].tolist(), is_played.tolist(),
+        hs_num.tolist(), as_num.tolist(), hx_num.tolist(), ax_num.tolist(),
+    ):
+        hi, ai = t_idx[hc], t_idx[ac]
+        if ip:
+            hg, ag = int(hs), int(as_)
+            played[hi] += 1
+            played[ai] += 1
+            gf[hi] += hg
+            ga[hi] += ag
+            gf[ai] += ag
+            ga[ai] += hg
+            if hg > ag:
+                pts[hi] += 3
+            elif hg < ag:
+                pts[ai] += 3
+            else:
+                pts[hi] += 1
+                pts[ai] += 1
+        elif hx is not None and ax is not None and math.isfinite(float(hx)) and math.isfinite(float(ax)) and float(hx) > 0 and float(ax) > 0:
+            rem_hi.append(hi)
+            rem_ai.append(ai)
+            rem_hxg.append(float(hx))
+            rem_axg.append(float(ax))
+
+    gd = gf - ga
+    n_played = int(is_played.sum())
+    n_rem = len(rem_hi)
+    if n_played == 0 and n_rem == 0:
+        return None
+
+    N = int(max(1000, n_sims))
+    rng = np.random.default_rng(abs(hash((str(league_name), n_played, n_rem))) % (2**32))
+    sim_pts = np.broadcast_to(pts[:, None], (n_teams, N)).astype(np.float64).copy()
+    sim_gd = np.broadcast_to(gd[:, None], (n_teams, N)).astype(np.float64).copy()
+    sim_gf = np.broadcast_to(gf[:, None], (n_teams, N)).astype(np.float64).copy()
+
+    if n_rem > 0:
+        hi_arr = np.asarray(rem_hi, dtype=np.int32)
+        ai_arr = np.asarray(rem_ai, dtype=np.int32)
+        hg_s = rng.poisson(np.asarray(rem_hxg, dtype=np.float64)[:, None], size=(n_rem, N))
+        ag_s = rng.poisson(np.asarray(rem_axg, dtype=np.float64)[:, None], size=(n_rem, N))
+        d_s = hg_s - ag_s
+        np.add.at(sim_pts, hi_arr, np.where(d_s > 0, 3.0, np.where(d_s == 0, 1.0, 0.0)))
+        np.add.at(sim_pts, ai_arr, np.where(d_s < 0, 3.0, np.where(d_s == 0, 1.0, 0.0)))
+        np.add.at(sim_gd, hi_arr, d_s)
+        np.add.at(sim_gd, ai_arr, -d_s)
+        np.add.at(sim_gf, hi_arr, hg_s)
+        np.add.at(sim_gf, ai_arr, ag_s)
+
+    score_key = sim_pts + sim_gd * 1e-4 + sim_gf * 1e-7 + rng.uniform(0.0, 1e-9, size=(n_teams, N))
+    order = np.argsort(-score_key, axis=0)
+    ranks = np.empty_like(order)
+    ranks[order, np.arange(N)[None, :]] = np.arange(1, n_teams + 1)[:, None]
+
+    ln_low = str(league_name or "").lower()
+    second_tier_keys = ("championship", "laliga2", "serie b", "2. bundesliga", "ligue 2", "league one", "league two", "3. liga")
+    if is_uefa:
+        mode = "uefa"
+        zones = {"top8": 8, "top24": 24}
+    else:
+        mode = "league"
+        top_cut = 2 if any(k in ln_low for k in second_tier_keys) else (4 if n_teams >= 18 else 3)
+        second_cut = 6 if n_teams >= 18 else 4
+        rel_cut = 3 if n_teams >= 18 else 2
+        zones = {"top_cut": top_cut, "second_cut": second_cut, "rel_cut": rel_cut}
+
+    out_teams = []
+    for i, c in enumerate(team_list):
+        t_pts, t_gd, t_r = sim_pts[i], sim_gd[i], ranks[i]
+        rec = {
+            "code": c,
+            "name": label_by_code.get(c, c),
+            "played": int(played[i]),
+            "pts": int(pts[i]),
+            "gd": int(gd[i]),
+            "xpts": round(float(np.mean(t_pts)), 1),
+            "p10": round(float(np.percentile(t_pts, 10)), 0),
+            "p90": round(float(np.percentile(t_pts, 90)), 0),
+            "xgd": round(float(np.mean(t_gd)), 1),
+            "avg_pos": round(float(np.mean(t_r)), 1),
+            "p_title": round(float(np.mean(t_r == 1)) * 100.0, 1),
+        }
+        if is_uefa:
+            rec["p_top8"] = round(float(np.mean(t_r <= 8)) * 100.0, 1)
+            rec["p_po"] = round(float(np.mean((t_r >= 9) & (t_r <= 24))) * 100.0, 1)
+            rec["p_top24"] = round(float(np.mean(t_r <= 24)) * 100.0, 1)
+            rec["p_elim"] = round(float(np.mean(t_r >= 25)) * 100.0, 1)
+        else:
+            rec["p_top"] = round(float(np.mean(t_r <= zones["top_cut"])) * 100.0, 1)
+            rec["p_euro"] = round(float(np.mean(t_r <= zones["second_cut"])) * 100.0, 1)
+            rec["p_rel"] = round(float(np.mean(t_r > (n_teams - zones["rel_cut"]))) * 100.0, 1)
+        out_teams.append(rec)
+
+    out_teams.sort(key=lambda r: (-r["xpts"], -r["xgd"], -r["pts"], r["name"]))
+    return {
+        "mode": mode,
+        "n_sims": N,
+        "n_played": n_played,
+        "n_remaining": n_rem,
+        "zones": zones,
+        "teams": out_teams,
+    }
+
+
 def build_bundle(
     df_all: pd.DataFrame,
     df_fix: pd.DataFrame,
@@ -2154,6 +2345,12 @@ def build_bundle(
         s for s in seasons_hist if str(s) != cur_s_str and str(s) in season_archive
     ]
 
+    forecast = None
+    try:
+        forecast = _build_season_forecast(df_fix, code_to_name, is_uefa=bool(is_uefa), league_name=league_name, n_sims=5000)
+    except Exception:
+        forecast = None
+
     return {
         "store_key": store_key,
         "last_updated": last_update_str,
@@ -2183,6 +2380,7 @@ def build_bundle(
         "gw_ratings": gw_ratings,
         "calendar": calendar,
         "history": history,
+        "forecast": forecast,
     }
 
 
@@ -3328,6 +3526,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     const GW_MATCHES = BUNDLE.gw_matches || {};
     const GW_RATINGS = BUNDLE.gw_ratings || {};
     const CALENDAR = BUNDLE.calendar || { active_gw: 1, max_gw: 38, fixtures: {} };
+    const FORECAST = BUNDLE.forecast || null;
     const _HIST_SEASONS = BUNDLE.history_seasons || BUNDLE.seasons || [];
     const _RAW_HISTORY = BUNDLE.history || {};
     const HISTORY = BUNDLE.history_fmt === "compact_v1"
@@ -3692,13 +3891,15 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     const state = {
       isLight: true,
-      activeTab: "overview", // overview | calendar | history | quadrant
+      activeTab: "overview", // overview | calendar | history | quadrant | forecast
       selectedSeason: CURRENT_SEASON,
       selectedGw: DEFAULT_GW_STR,
       deltaWindow: "14d", // 7d | 14d | 30d
       ratingMode: "raw", // raw | xg
       sortRatingCol: "overall",
       sortRatingAsc: false,
+      sortForecastCol: "xpts",
+      sortForecastAsc: false,
       hlTeam: null,
       calMetric: "xg", // xg | cs
       calMode: "abs",  // abs | rel
@@ -3781,7 +3982,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         if (!raw) return;
         const s = JSON.parse(raw);
         if (!s || typeof s !== "object") return;
-        if (["overview", "calendar", "history", "quadrant"].includes(s.activeTab)) state.activeTab = s.activeTab;
+        if (["overview", "calendar", "history", "quadrant", "forecast"].includes(s.activeTab)) state.activeTab = s.activeTab;
         if (typeof s.selectedSeason === "string" && AVAILABLE_SEASONS.includes(s.selectedSeason)) {
           state.selectedSeason = s.selectedSeason;
         }
@@ -5418,6 +5619,101 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       `;
     }
 
+    function _fmtPctFc(val) {
+      const v = Number(val || 0);
+      if (v <= 0) return "—";
+      if (v < 0.1) return "&lt;0.1%";
+      if (v >= 99.95) return "100%";
+      return `${v.toFixed(1)}%`;
+    }
+
+    function _fcTint(val, rgb) {
+      const v = Math.max(0, Math.min(100, Number(val || 0)));
+      if (v <= 0) return "";
+      const a = state.isLight ? (0.04 + 0.34 * (v / 100)) : (0.06 + 0.42 * (v / 100));
+      return `background:rgba(${rgb},${a.toFixed(3)});`;
+    }
+
+    function renderForecastTab() {
+      if (!FORECAST || !Array.isArray(FORECAST.teams) || !FORECAST.teams.length) {
+        return `<div class="card panel" style="padding:20px;color:var(--muted);">Season Forecast is unavailable for this league.</div>`;
+      }
+      const isUefaFc = FORECAST.mode === "uefa";
+      const z = FORECAST.zones || {};
+      const col = state.sortForecastCol || "xpts";
+      const asc = Boolean(state.sortForecastAsc);
+      const rows = [...FORECAST.teams].sort((a, b) => {
+        if (col === "name") return asc ? String(a.name).localeCompare(String(b.name)) : String(b.name).localeCompare(String(a.name));
+        const av = Number(a[col] ?? 0), bv = Number(b[col] ?? 0);
+        return asc ? (av - bv) : (bv - av);
+      });
+      const fa = (c) => col === c ? (asc ? " ▲" : " ▼") : "";
+      const hdrs = isUefaFc
+        ? `<th data-fsort="p_top8" title="Direct Round of 16 (Top 8)">Top 8%${fa("p_top8")}</th>
+           <th data-fsort="p_po" title="Knockout Phase Play-offs (9th–24th)">Play-off%${fa("p_po")}</th>
+           <th data-fsort="p_top24" title="Progress to Knockouts (Top 24)">Top 24%${fa("p_top24")}</th>
+           <th data-fsort="p_elim" title="Eliminated (25th+)">Elim%${fa("p_elim")}</th>`
+        : `<th data-fsort="p_title" title="Champion probability">Title%${fa("p_title")}</th>
+           <th data-fsort="p_top" title="Top ${z.top_cut || 4} probability">Top ${z.top_cut || 4}%${fa("p_top")}</th>
+           <th data-fsort="p_euro" title="Top ${z.second_cut || 6} probability">Top ${z.second_cut || 6}%${fa("p_euro")}</th>
+           <th data-fsort="p_rel" title="Bottom ${z.rel_cut || 3} relegation probability">Rel%${fa("p_rel")}</th>`;
+
+      return `
+        <div class="card panel ratings-panel">
+          <div class="panel-head">
+            <div class="panel-title">Season Forecast <span style="font-size:11.5px;font-weight:600;color:var(--muted);margin-left:6px;">Monte Carlo · ${FORECAST.n_sims.toLocaleString()} sims · ${FORECAST.n_played} played / ${FORECAST.n_remaining} remaining</span></div>
+            <div class="ctrl-group">
+              ${state.hlTeam ? `<button type="button" class="pill pill-btn" id="btn-clear-hl" style="color:var(--primary);border-color:var(--primary);">${state.hlTeam} ✕</button>` : ""}
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-tbl ratings-tbl">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th class="td-left" data-fsort="name">Team${fa("name")}</th>
+                  <th data-fsort="played">P${fa("played")}</th>
+                  <th data-fsort="pts">Pts${fa("pts")}</th>
+                  <th data-fsort="gd">GD${fa("gd")}</th>
+                  <th data-fsort="xpts" title="Projected final points (10th–90th percentile)">xPts (10–90%)${fa("xpts")}</th>
+                  <th data-fsort="xgd" title="Projected final goal difference">xGD${fa("xgd")}</th>
+                  <th data-fsort="avg_pos" title="Average final league position">Avg #${fa("avg_pos")}</th>
+                  ${hdrs}
+                </tr>
+              </thead>
+              <tbody>
+                ${rows.map((t, idx) => {
+                  const hl = state.hlTeam === t.code ? " hl-row" : "";
+                  const zCells = isUefaFc
+                    ? `<td style="${_fcTint(t.p_top8, "16,185,129")}font-weight:700;">${_fmtPctFc(t.p_top8)}</td>
+                       <td style="${_fcTint(t.p_po, "59,130,246")}font-weight:600;">${_fmtPctFc(t.p_po)}</td>
+                       <td style="${_fcTint(t.p_top24, "16,185,129")}font-weight:600;">${_fmtPctFc(t.p_top24)}</td>
+                       <td style="${_fcTint(t.p_elim, "225,29,72")}font-weight:600;">${_fmtPctFc(t.p_elim)}</td>`
+                    : `<td style="${_fcTint(t.p_title, "245,158,11")}font-weight:700;">${_fmtPctFc(t.p_title)}</td>
+                       <td style="${_fcTint(t.p_top, "16,185,129")}font-weight:700;">${_fmtPctFc(t.p_top)}</td>
+                       <td style="${_fcTint(t.p_euro, "59,130,246")}font-weight:600;">${_fmtPctFc(t.p_euro)}</td>
+                       <td style="${_fcTint(t.p_rel, "225,29,72")}font-weight:600;">${_fmtPctFc(t.p_rel)}</td>`;
+                  return `
+                    <tr class="${hl}" data-hl-team="${t.code}" style="cursor:pointer;">
+                      <td style="color:var(--muted);font-weight:600;">${idx + 1}</td>
+                      <td class="td-left"><div class="team-cell">${crestHTML(t.code, 18, 2)}<span>${t.name}</span></div></td>
+                      <td>${t.played}</td>
+                      <td style="font-weight:700;">${t.pts}</td>
+                      <td>${t.gd > 0 ? `+${t.gd}` : t.gd}</td>
+                      <td style="font-weight:800;color:var(--primary);">${Number(t.xpts).toFixed(1)} <span style="font-size:10.5px;font-weight:500;color:var(--muted);">(${t.p10}–${t.p90})</span></td>
+                      <td>${t.xgd > 0 ? `+${Number(t.xgd).toFixed(1)}` : Number(t.xgd).toFixed(1)}</td>
+                      <td style="color:var(--muted);">${Number(t.avg_pos).toFixed(1)}</td>
+                      ${zCells}
+                    </tr>
+                  `;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
     function render() {
       if (!AVAILABLE_SEASONS.includes(state.selectedSeason)) state.selectedSeason = CURRENT_SEASON;
       const sd = getSeasonData(state.selectedSeason);
@@ -5431,6 +5727,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       if (state.activeTab === "overview") bodyHtml = renderOverviewTab();
       else if (state.activeTab === "calendar") bodyHtml = renderCalendarTab();
       else if (state.activeTab === "history") bodyHtml = renderHistoryTab();
+      else if (state.activeTab === "forecast") bodyHtml = renderForecastTab();
       else bodyHtml = renderQuadrantTab();
 
       const showSeasonPicker = (state.activeTab === "overview" || state.activeTab === "quadrant" || state.activeTab === "calendar");
@@ -5463,6 +5760,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             <button type="button" class="tab-btn ${state.activeTab === "calendar" ? "active" : ""}" data-tab="calendar">Calendar</button>
             <button type="button" class="tab-btn ${state.activeTab === "history" ? "active" : ""}" data-tab="history">Ratings History</button>
             <button type="button" class="tab-btn ${state.activeTab === "quadrant" ? "active" : ""}" data-tab="quadrant">League Chart</button>
+            ${FORECAST && FORECAST.teams && FORECAST.teams.length ? `<button type="button" class="tab-btn ${state.activeTab === "forecast" ? "active" : ""}" data-tab="forecast">Season Forecast</button>` : ""}
           </div>
           <div class="nav-right">
             ${seasonCtrlHtml}
@@ -5529,6 +5827,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const col = rsort.dataset.rsort;
         if (state.sortRatingCol === col) state.sortRatingAsc = !state.sortRatingAsc;
         else { state.sortRatingCol = col; state.sortRatingAsc = (col === "def" || col === "name"); }
+        render(); return;
+      }
+
+      const fsort = e.target.closest("[data-fsort]");
+      if (fsort) {
+        const col = fsort.dataset.fsort;
+        if (state.sortForecastCol === col) state.sortForecastAsc = !state.sortForecastAsc;
+        else { state.sortForecastCol = col; state.sortForecastAsc = (col === "name" || col === "avg_pos"); }
         render(); return;
       }
 
