@@ -666,6 +666,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     color: var(--green);
     border: 1px solid rgba(16, 185, 129, 0.35);
   }
+  .badge-flip {
+    border-style: dashed;
+  }
   .badge-pop {
     background: var(--card-2);
     color: var(--gold);
@@ -1986,7 +1989,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return tourMap[String(state.md)] || Object.values(tourMap)[0] || { tournament: state.tour, matchday: state.md, last_updated: "Unknown", matches: [] };
     }
 
-    function calcCrraUtility(distObj, gamma = 0.82, mult = 1) {
+    function calcCrraUtility(distObj, gamma = 0.92, mult = 1) {
       if (!distObj) return null;
       let sumProb = 0;
       let u = 0;
@@ -2025,13 +2028,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     function calcSmartEV(ev, prob, risk, distObj = null, beatCrowd = null) {
-      const crra = calcCrraUtility(distObj, 0.82, 1);
+      const crra = calcCrraUtility(distObj, 0.92, 1);
       const base = crra !== null
         ? crra
-        : (ev * Math.pow(Math.max(0, (100 - risk) / 100), 0.80) * Math.pow(1 + prob / 100, 0.50));
-      const probBoost = Math.pow(1 + (prob || 0) / 100, 0.65);
-      const crowdTilt = beatCrowd != null ? (1 + 0.40 * ((beatCrowd - 50) / 100)) : 1;
-      return base * probBoost * crowdTilt;
+        : (ev * Math.pow(Math.max(0, (100 - risk) / 100), 0.50));
+      const crowdTilt = beatCrowd != null ? (1 + 0.20 * ((beatCrowd - 50) / 100)) : 1;
+      return base * crowdTilt;
     }
 
     function calcCapScore(ev, prob, risk, distObj = null, beatCrowd = null) {
@@ -2072,6 +2074,25 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       if ((hp - ap) === (ht - at)) pts += 3;
       if (hp === ht && ap === at && !popsSet.has(predScore)) pts += 5;
       return pts;
+    }
+
+    function scoreExtraActualPoints(m) {
+      const extras = (m && Array.isArray(m.extra_predictions)) ? m.extra_predictions : [];
+      if (!extras.length) return { pts: 0, resolvedCount: 0 };
+      const norm = (s) => String(s == null ? "" : s).trim().toLowerCase().replace(/\s*-\s*/g, "-");
+      let pts = 0;
+      let resolvedCount = 0;
+      for (const ex of extras) {
+        if (!ex || !ex.supported || !ex.best_option || ex.winner_fact == null) continue;
+        const bestOpt = (Array.isArray(ex.options) ? ex.options : []).find(o => o.label === ex.best_option);
+        if (!bestOpt) continue;
+        const wTitle = typeof ex.winner_fact === "object" ? ex.winner_fact.title : ex.winner_fact;
+        const wVal = typeof ex.winner_fact === "object" ? ex.winner_fact.value : ex.winner_fact;
+        resolvedCount += 1;
+        const hit = (bestOpt.val != null && String(bestOpt.val) === String(wVal)) || norm(bestOpt.label) === norm(wTitle);
+        if (hit) pts += Number(bestOpt.points || 0);
+      }
+      return { pts, resolvedCount };
     }
 
     const USER_TZ_SHORT = (() => {
@@ -2242,10 +2263,24 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       return `rgba(${r}, ${g}, ${b}, ${alpha})`;
     }
 
+    function isPopularFlipRisk(m, a, scoreKey) {
+      if (getActualScore(m) !== null || a.pops.has(scoreKey)) return false;
+      const prob = Number((m.prob_matrix || {})[scoreKey] || 0);
+      const popVals = Object.values(a.popDetails || {}).map(Number).filter(v => Number.isFinite(v) && v > 0);
+      const minPop = popVals.length ? Math.min(...popVals) : 99;
+      return prob >= 10.0 && minPop <= 13;
+    }
+
     function crowdBadgeHTML(m, a, scoreKey, compact = false) {
       if (a.pops.has(scoreKey)) {
         const pct = a.popDetails[scoreKey];
         return `<span class="badge badge-pop">👥 Popular${pct != null ? " " + pct + "%" : ""}</span>`;
+      }
+      if (isPopularFlipRisk(m, a, scoreKey)) {
+        const prob = Number((m.prob_matrix || {})[scoreKey] || 0);
+        const popVals = Object.values(a.popDetails || {}).map(Number).filter(v => Number.isFinite(v) && v > 0);
+        const minPop = popVals.length ? Math.min(...popVals) : 99;
+        return `<span class="badge badge-underdog badge-flip" title="Underdog (+5 bonus), but high probability (${prob.toFixed(1)}%) near the 10% UEFA Popular cutoff (lowest Popular: ${minPop}%) — may flip into Popular before kickoff">Underdog${compact ? " ⚠" : " ⚠ Flip?"}</span>`;
       }
       return `<span class="badge badge-underdog">Underdog</span>`;
     }
@@ -2587,6 +2622,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       const top1BoosterIdx = boosterRanking[0]?.idx ?? 0;
       let totalSev = 0, totalEv = 0, sumSafety = 0, sumBeatPop = 0, beatPopCnt = 0;
       let totalActPts = 0, totalActPts2x = 0, playedCnt = 0;
+      let totalExtraActPts = 0, totalExtraActPts2x = 0, extraResolvedCnt = 0;
       items.forEach(({ idx, m, a }) => {
         const k = a.bestVisible;
         const mult = idx === top1BoosterIdx ? 2 : 1;
@@ -2603,6 +2639,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           totalActPts += ap;
           totalActPts2x += ap * mult;
           playedCnt += 1;
+        }
+        const exRes = scoreExtraActualPoints(m);
+        if (exRes.resolvedCount > 0) {
+          totalExtraActPts += exRes.pts;
+          totalExtraActPts2x += exRes.pts * mult;
+          extraResolvedCnt += exRes.resolvedCount;
         }
       });
       const avgSafety = (sumSafety / items.length).toFixed(1);
@@ -2706,7 +2748,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         ${state.showCheatSheet ? `
           <section class="card cheatsheet-wrap">
             <div class="section-head">
-              <div class="section-title">Matchday Overview — ${state.tour} MD${state.md}${playedCnt > 0 ? `<span class="badge badge-fact" style="margin-left:8px;" title="Actual points scored by shown picks across ${playedCnt} finished match(es) (${totalActPts2x} pts with Top-1 2× Booster)">Actual: ${totalActPts} pts (${totalActPts2x} w/ 2×)</span>` : ""}</div>
+              <div class="section-title">Matchday Overview — ${state.tour} MD${state.md}${playedCnt > 0 ? (extraResolvedCnt > 0 ? `<span class="badge badge-fact" style="margin-left:8px;" title="Scorelines: ${totalActPts} (${totalActPts2x} w/ 2×) + Extra: ${totalExtraActPts} (${totalExtraActPts2x} w/ 2×) across ${playedCnt} finished match(es)">Actual: ${totalActPts + totalExtraActPts} pts (${totalActPts2x + totalExtraActPts2x} w/ 2×)</span>` : `<span class="badge badge-fact" style="margin-left:8px;" title="Actual points scored by shown picks across ${playedCnt} finished match(es) (${totalActPts2x} pts with Top-1 2× Booster)">Actual: ${totalActPts} pts (${totalActPts2x} w/ 2×)</span>`) : ""}</div>
               <button type="button" id="btn-close-cs" class="sort-btn">Close ✕</button>
             </div>
             <table class="cs-table tabular">
@@ -2729,6 +2771,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                 ${sortedMaster.map(({ idx, m, a }) => {
                   const k = a.bestVisible;
                   const exPick = getPrimaryExtraPick(m);
+                  const exRes = scoreExtraActualPoints(m);
                   const actScore = getActualScore(m);
                   const actPts = actScore ? scoreActualPoints(k, actScore, a.pops) : null;
                   const isTop1B = idx === top1BoosterIdx;
@@ -2754,7 +2797,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
                       <td class="cs-num" style="font-weight:700;">${(m.ev_matrix[k] || 0).toFixed(2)}</td>
                       <td><div class="cs-stack"><span>${prV}%</span><span class="cs-sep"> / </span><span>${rkV}%</span></div></td>
                       <td><span class="desk-inline">${crowdBadgeHTML(m, a, k, false)}</span><span class="mob-inline">${crowdBadgeHTML(m, a, k, true)}</span></td>
-                      ${hasExtraCol ? `<td>${exPick ? `<b style="color:var(--green);">${esc(exPick.label)}</b> <span style="color:var(--muted);font-size:10.5px;">(${exPick.ev.toFixed(2)})</span>` : "—"}</td>` : ""}
+                      ${hasExtraCol ? `<td>${exPick ? (exRes.resolvedCount > 0 ? `<b style="color:var(--green);">${esc(exPick.label)}</b> <span class="${exRes.pts > 0 ? "cs-pts-pos" : "cs-pts-zero"}" title="Fact: ${esc(typeof exPick.ex.winner_fact === "object" ? exPick.ex.winner_fact.title : exPick.ex.winner_fact)}">(${exRes.pts > 0 ? `+${exRes.pts}` : "0"})</span>` : `<b style="color:var(--green);">${esc(exPick.label)}</b> <span style="color:var(--muted);font-size:10.5px;">(${exPick.ev.toFixed(2)})</span>`) : "—"}</td>` : ""}
                     </tr>
                   `;
                 }).join("")}
@@ -2805,9 +2848,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           <summary>ℹ️ How Smart EV, Booster 2× &amp; Points Tiers Work (0, 2, 3, 5, 6, 10, 15)</summary>
           <div class="guide-body">
             <div>
-              <b style="color:var(--text);">CRRA(0.82) Smart EV &amp; Booster 2×:</b><br/>
-              • <b>Smart EV</b> uses a 3-stage funnel: (1) keeps scores inside the relative <code>ΔEV ≤ 4%</code> plateau, (2) ranks them via CRRA utility <code>Σ P(pts)·(1+pts)^0.82 × (1+Prob)^0.65 × (1 + 0.40·(P(≥ Popular) − 0.50))</code>, and (3) for <code>ΔS ≤ 0.06</code> Close Calls tie-breaks by highest <code>P(≥ Popular)</code>.<br/>
-              • Score probabilities are computed over an extended <code>0..15</code> goal grid using power de-vigged markets across 1X2 and O/U 1.5–4.5 lines with match-specific <code>Dixon-Coles ρ</code>.<br/>
+              <b style="color:var(--text);">CRRA(0.92) Smart EV &amp; Booster 2×:</b><br/>
+              • <b>Smart EV</b> uses a 3-stage funnel: (1) keeps scores inside the relative <code>ΔEV ≤ 4%</code> plateau, (2) ranks them via CRRA utility <code>Σ P(pts)·(1+pts)^0.92 × (1 + 0.20·(P(≥ Popular) − 0.50))</code>, and (3) for <code>ΔS ≤ 0.06</code> Close Calls tie-breaks by highest <code>P(≥ Popular)</code>.<br/>
+              • Score probabilities are computed over an extended <code>0..15</code> goal grid using Shin de-vigged markets across 1X2 and O/U 1.5–4.5 lines with match-specific <code>Dixon-Coles ρ</code>.<br/>
               • <b>Booster 2×</b> doubles points for one match per matchday (<code>0</code> to <code>30</code> pts) and ranks fixtures by certainty-equivalent gain <code>CRRA CE-Gain (γ = 0.75) × (1 + 0.20·(P(≥ Popular) − 0.50))</code>.
             </div>
             <div>
